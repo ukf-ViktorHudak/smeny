@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html lang="sk"><head>
+<html lang="sk">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; font-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'self'; worker-src 'self'">
@@ -8,425 +9,947 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Smeny">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="theme-color" content="#f8fafc" id="tc">
+<meta name="theme-color" content="#05060a" id="tc">
 <meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <style>
-:root{--bg:#f8fafc;--card:#fff;--tx:#0f172a;--mut:#64748b;--bd:#e2e8f0;--sel:#3b82f6;--we:#e11d48;--warn:#d97706}
-body.dark{--bg:#0b1120;--card:#111a2e;--tx:#e2e8f0;--mut:#8291a8;--bd:#26324a;--we:#f87171;--warn:#fbbf24}
-.day,.cat,.chip,.sw{--cb:hsl(var(--h) 90% 94%);--cbd:hsl(var(--h) 80% 80%);--ct:hsl(var(--h) 75% 28%)}
-body.dark .day,body.dark .cat,body.dark .chip,body.dark .sw{--cb:hsl(var(--h) 35% 18%);--cbd:hsl(var(--h) 35% 32%);--ct:hsl(var(--h) 80% 82%)}
+/* ============ Farby a premenné (tmavý režim je predvolený) ============ */
+:root{
+  --bg:#05060a; --tx:#f5f5f7; --mut:rgba(235,235,245,.6); --mut2:rgba(235,235,245,.4);
+  --line:rgba(255,255,255,.08); --glass:rgba(255,255,255,.07); --glassB:rgba(255,255,255,.13); --glassHi:rgba(255,255,255,.16);
+  --bar:rgba(40,40,48,.55); --sheet:rgba(30,30,36,.88); --field:rgba(255,255,255,.06); --fieldB:rgba(255,255,255,.12);
+  --empty:rgba(255,255,255,.04); --emptyB:rgba(255,255,255,.08);
+  --acc:#0A84FF; --green:#30D158; --red:#FF6961; --we:#ff8a80; --glow:1; --shadow:rgba(0,0,0,.5);
+}
+body.light{
+  --bg:#f2f2f7; --tx:#0b0b0f; --mut:rgba(60,60,67,.62); --mut2:rgba(60,60,67,.45);
+  --line:rgba(60,60,67,.12); --glass:rgba(255,255,255,.75); --glassB:rgba(0,0,0,.06); --glassHi:rgba(255,255,255,.9);
+  --bar:rgba(255,255,255,.72); --sheet:rgba(246,246,250,.94); --field:rgba(118,118,128,.1); --fieldB:rgba(0,0,0,.08);
+  --empty:rgba(255,255,255,.7); --emptyB:rgba(0,0,0,.06);
+  --acc:#007AFF; --green:#248A3D; --red:#D70015; --we:#E0383E; --glow:.55; --shadow:rgba(0,0,0,.12);
+}
+/* farby prác – odvodené z odtieňa --h */
+.day,.jc,.chip,.dot,.sq{--cb:hsla(var(--h),85%,55%,.22);--cbd:hsla(var(--h),90%,70%,.32);--ct:hsl(var(--h),95%,84%);--chi:hsla(var(--h),100%,88%,.22);--solid:hsl(var(--h),75%,60%)}
+body.light .day,body.light .jc,body.light .chip,body.light .dot,body.light .sq{--cb:hsla(var(--h),85%,58%,.24);--cbd:hsla(var(--h),70%,45%,.32);--ct:hsl(var(--h),70%,27%);--chi:rgba(255,255,255,.5);--solid:hsl(var(--h),70%,52%)}
+
+/* ============ Základ ============ */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
-body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--tx);
- padding:calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 8px) calc(env(safe-area-inset-bottom) + 24px) calc(env(safe-area-inset-left) + 8px);
- -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-body.multi{padding-bottom:calc(env(safe-area-inset-bottom) + 170px)}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
 input,textarea,select{-webkit-user-select:text;user-select:text}
-.wrap{max-width:640px;margin:0 auto}
-header{display:flex;align-items:center;gap:6px;margin-bottom:10px}
-.ib{min-width:44px;height:44px;border-radius:12px;border:1px solid var(--bd);background:var(--card);color:var(--tx);font:inherit;font-size:20px;display:inline-grid;place-items:center;cursor:pointer;padding:0 10px;flex:none}
-#mt{flex:1;min-width:0;text-align:center;font-weight:700;font-size:19px;background:none;border:0;color:var(--tx);font-family:inherit;height:44px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#mt::after{content:" ▾";font-size:13px;color:var(--mut)}
-.card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:8px;margin-bottom:12px}
-.tb{display:flex;justify-content:space-between;align-items:center;margin:-2px 0 4px}
-.lnk{background:none;border:0;color:var(--sel);font:inherit;font-size:15px;font-weight:600;padding:0 8px;cursor:pointer;min-height:40px}
-.lnk.on{background:var(--sel);color:#fff;border-radius:10px;padding:0 14px}
-.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;touch-action:pan-y}
-.grid.multi{touch-action:none}
-.dow{text-align:center;font-size:11px;color:var(--mut);padding:2px 0 4px;font-weight:700}.dow.we{color:var(--we)}
-.day{height:72px;border:1px solid var(--bd);border-radius:10px;padding:3px 2px;display:flex;flex-direction:column;align-items:center;gap:1px;background:var(--card);overflow:hidden;cursor:pointer;position:relative}
-.day.out{opacity:.3;background:var(--bg);pointer-events:none}
-.day .n{font-size:14px;font-weight:600;line-height:22px;height:22px;min-width:22px;text-align:center}
-.day.has{background:var(--cb);border-color:var(--cbd);color:var(--ct)}
-.day.has .n{color:var(--ct)}
+button{font:inherit;color:inherit}
+a{color:var(--acc)}
+.glow{position:fixed;inset:0;pointer-events:none;opacity:var(--glow);z-index:0}
+.glow i{position:absolute;border-radius:50%;filter:blur(70px)}
+.mut{color:var(--mut)}
+.wrap{max-width:560px;margin:0 auto}
+
+/* ============ Karty (zobrazenia) ============ */
+#views{position:fixed;inset:0;z-index:1}
+.view{position:absolute;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+  padding:calc(env(safe-area-inset-top) + 14px) calc(env(safe-area-inset-right) + 14px) calc(env(safe-area-inset-bottom) + 120px) calc(env(safe-area-inset-left) + 14px);
+  transition:opacity .28s ease,transform .32s cubic-bezier(.2,.8,.2,1);opacity:0;pointer-events:none;transform:translateX(24px)}
+.view.on{opacity:1;pointer-events:auto;transform:none}
+.view.left{transform:translateX(-24px)}
+.stack{display:flex;flex-direction:column;gap:12px}
+
+/* hlavička */
+.hd{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;padding:0 4px;min-height:60px}
+.hd .sub{font-size:15px;font-weight:500;color:var(--mut)}
+.hd h1{margin:0;font-size:34px;font-weight:700;letter-spacing:-.02em;line-height:1.15}
+.hd .ttl{background:none;border:0;padding:0;text-align:left;cursor:pointer}
+.hd .ttl h1::after{content:" ▾";font-size:15px;color:var(--mut);font-weight:600}
+.gb{width:44px;height:44px;border-radius:22px;border:1px solid var(--glassB);background:var(--glass);backdrop-filter:blur(20px) saturate(160%);-webkit-backdrop-filter:blur(20px) saturate(160%);box-shadow:inset 0 1px 0 var(--glassHi);display:inline-grid;place-items:center;padding:0;cursor:pointer;flex:none}
+.gb svg{width:18px;height:18px}
+.row2{display:flex;justify-content:space-between;align-items:center;padding:0 4px}
+.lnk{background:none;border:0;color:var(--acc);font-size:15px;font-weight:600;padding:0;min-height:32px;cursor:pointer}
+.pill{height:40px;border-radius:20px;background:var(--acc);color:#fff;border:0;font-size:16px;font-weight:600;padding:0 18px;cursor:pointer}
+
+/* sklenená karta */
+.card{border-radius:20px;border:1px solid var(--glassB);background:var(--glass);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);box-shadow:inset 0 1px 0 var(--glassHi)}
+
+/* ============ Kalendár ============ */
+.calwrap{touch-action:pan-y;will-change:transform}
+.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.dow{text-align:center;font-size:11px;font-weight:600;color:var(--mut2);padding-bottom:2px}
+.dow.we{color:var(--we)}
+.day{height:62px;border-radius:16px;display:flex;flex-direction:column;align-items:center;padding:4px 2px;overflow:hidden;position:relative;cursor:pointer;
+  background:var(--empty);border:1px solid var(--emptyB);color:var(--tx);transition:transform .12s}
+.day:active{transform:scale(.96)}
+.day.out{opacity:.25;background:none;border-color:var(--line);pointer-events:none}
+.day.has{background:var(--cb);border-color:var(--cbd);box-shadow:inset 0 1px 0 var(--chi);color:var(--ct)}
+.day .n{font-size:15px;font-weight:600;line-height:22px;min-width:22px;height:22px;text-align:center;border-radius:11px}
 .day.we .n{color:var(--we)}
-.day .n.today{background:var(--sel);color:#fff;border-radius:50%}
-.day .c{font-size:9.5px;line-height:1.15;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;text-align:center;overflow-wrap:anywhere;font-weight:700;padding:0 1px}
-.day .h{font-size:10.5px;white-space:nowrap;font-weight:500}
-.day .h.warn{color:var(--warn);font-weight:700}
-.day .nt{position:absolute;top:4px;right:4px;width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.55}
-.day.sel{outline:3px solid var(--sel);outline-offset:-2px}
-.title{font-weight:700;margin:4px 4px 10px;font-size:16px}
-.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.box{border:1px solid var(--bd);border-radius:12px;padding:10px 12px;font-size:11px;font-weight:700;text-transform:uppercase;color:var(--mut);display:flex;flex-direction:column;gap:4px;min-width:0}
-.box b{font-size:24px;color:var(--tx);text-transform:none}
-.box.a{background:#eff6ff;border-color:#bfdbfe}.box.a b{color:#1d4ed8}
-.box.g{background:#ecfdf5;border-color:#a7f3d0}.box.g b{color:#047857}
-body.dark .box.a{background:#12233f;border-color:#1e3a8a}body.dark .box.a b{color:#93c5fd}
-body.dark .box.g{background:#0f2a22;border-color:#14532d}body.dark .box.g b{color:#6ee7b7}
-h3{font-size:11px;color:var(--mut);text-transform:uppercase;margin:16px 4px 8px;letter-spacing:.03em}
-.cats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.cat{background:var(--cb);border:1px solid var(--cbd);color:var(--ct);border-radius:12px;padding:10px 12px;font-size:13px;font-weight:700;min-width:0;overflow-wrap:anywhere}
-.cat b{display:block;font-size:22px;margin:2px 0}
-.cat small{display:block;font-weight:500;font-size:12px}
-.cat .w{color:var(--warn)}
-.nb{border:1px solid var(--bd);border-radius:12px;padding:10px 12px;font-size:14px}.nb>div{display:flex;justify-content:space-between;gap:8px;padding:2px 0}.nb>div:first-child{font-weight:600}.nb .m{color:#dc2626}body.dark .nb .m{color:#f87171}
-.oh{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) 40px;gap:6px;align-items:end;margin-bottom:8px}.oh .l{margin:0 0 4px;font-size:11px}.oh input{padding:8px;text-align:right}.oh select{padding:8px 24px 8px 8px;background-position:calc(100% - 14px) 50%,calc(100% - 8px) 50%}
-.cpv{margin-top:12px;padding:10px 12px;border-radius:10px;border:1px dashed var(--bd);font-size:14px;color:var(--mut);white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
-.note{font-size:12px;color:var(--mut);margin:12px 4px 2px}
-.bk{display:flex;align-items:center;gap:10px;background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:12px;padding:8px 8px 8px 12px;font-size:13px;margin-bottom:12px}
-body.dark .bk{background:#2a210a;border-color:#713f12;color:#fcd34d}
-.bk span{flex:1}
-#bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--bd);padding:10px calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 12px);display:none;flex-direction:column;gap:8px;box-shadow:0 -6px 24px #0002;z-index:10}
-#bar.on{display:flex}
-#bar>*{max-width:640px;width:100%;margin:0 auto}
-.bt{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--mut)}
-.bt b{color:var(--tx)}
-.chips{display:flex;gap:8px;flex-wrap:wrap}
-.chip{border:1px solid var(--cbd);background:var(--cb);color:var(--ct);border-radius:10px;padding:0 14px;min-height:44px;font:inherit;font-weight:700;font-size:15px;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.chip.on{box-shadow:0 0 0 3px var(--ct)}
-.chip.g{--h:215;filter:saturate(.15)}
-.ov{position:fixed;inset:0;background:#0f172a80;display:none;align-items:flex-end;justify-content:center;z-index:20}
-.ov.on{display:flex}
-.sheet{background:var(--card);width:100%;max-width:640px;max-height:92vh;max-height:92dvh;border-radius:18px 18px 0 0;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom)}
-.sh{display:flex;align-items:center;gap:6px;padding:10px 10px 10px 12px;border-bottom:1px solid var(--bd)}
-.sh h2{flex:1;margin:0;font-size:17px;text-align:center;min-width:0}
-.sb{padding:12px 16px 16px;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
-.sf{padding:10px 16px;display:flex;gap:8px;border-top:1px solid var(--bd)}
-.sf .btn{flex:1}
-.btn{min-height:46px;border-radius:12px;border:1px solid var(--bd);background:var(--card);color:var(--tx);font:inherit;font-size:16px;font-weight:600;cursor:pointer;padding:0 14px}
-.btn.pri{background:#2563eb;color:#fff;border-color:#2563eb}
-.btn.red{color:#dc2626}
-.l{display:block;font-size:12px;font-weight:700;color:var(--mut);text-transform:uppercase;margin:16px 0 6px}
-.l:first-child{margin-top:4px}
-.tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}.tr .l{margin-top:16px}
-input,select,textarea{font:inherit;font-size:16px;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:10px 12px;width:100%;min-height:46px;min-width:0}
-select{-webkit-appearance:none;appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--mut) 50%),linear-gradient(135deg,var(--mut) 50%,transparent 50%);background-position:calc(100% - 18px) 50%,calc(100% - 12px) 50%;background-size:6px 6px;background-repeat:no-repeat;padding-right:30px}
-input[type=time]{-webkit-appearance:none;appearance:none;text-align:center;font-size:22px;font-weight:700;height:56px;display:block}
+.day .n.today{background:var(--acc);color:#fff}
+.day .c{font-size:9.5px;font-weight:700;line-height:1.15;text-align:center;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.day .h{font-size:10px;line-height:1.25;opacity:.85;white-space:nowrap}
+.day .h.warn{color:#ffb340;opacity:1;font-weight:700}
+.day .nt{position:absolute;top:5px;right:5px;width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.6}
+.day.sel{outline:3px solid var(--acc);outline-offset:-2px}
+.calwrap.multi{touch-action:none}
+.sumc{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px}
+.sumc .l{font-size:12px;color:var(--mut)}
+.sumc .v{font-size:15px;font-weight:600;margin-top:2px}
+.sumc .big{font-size:20px;font-weight:700;color:var(--green)}
+
+/* ============ Prehľad ============ */
+.box3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.box{border-radius:18px;padding:10px 12px}
+.box .l{font-size:12px;color:var(--mut)}
+.box b{display:block;font-size:21px;font-weight:700;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prog{height:8px;border-radius:4px;background:var(--line);margin-top:8px;overflow:hidden;display:flex}
+.prog span{display:block;height:100%}
+.lines{padding:2px 16px;font-size:15px}
+.lines>div{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.lines>div:last-child{border-bottom:0}
+.lines .minus{color:var(--red)}
+.lines .tot{font-weight:700;align-items:center}
+.lines .tot span:last-child{font-size:21px;color:var(--green)}
+.jc{border-radius:20px;padding:11px 16px;background:var(--cb);border:1px solid var(--cbd);box-shadow:inset 0 1px 0 var(--chi);color:var(--ct);display:flex;justify-content:space-between;align-items:center;gap:10px}
+.jc .nm{font-size:16px;font-weight:700}
+.jc small{display:block;font-size:13px;opacity:.88;margin-top:1px}
+.jc .am{font-size:20px;font-weight:700;white-space:nowrap}
+.cpy{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.chip{min-height:44px;border-radius:22px;border:1px solid var(--cbd);background:var(--cb);color:var(--ct);font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 12px;cursor:pointer;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.chip.on{box-shadow:0 0 0 2px var(--tx)}
+.chip.gray{--cb:var(--field);--cbd:var(--fieldB);--ct:var(--mut)}
+.note{font-size:12.5px;color:var(--mut2);margin:2px 4px 0;line-height:1.4}
+.sec{margin:8px 4px -4px;font-size:13px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+
+/* ============ Nastavenia (zoznamy) ============ */
+.list{border-radius:20px;border:1px solid var(--glassB);background:var(--glass);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);box-shadow:inset 0 1px 0 var(--glassHi);padding:0 16px;font-size:17px;overflow:hidden}
+.li{display:flex;align-items:center;gap:12px;min-height:50px;border-bottom:1px solid var(--line);width:100%;background:none;border-left:0;border-right:0;border-top:0;padding:0;text-align:left;cursor:pointer;color:var(--tx);font-size:17px}
+.li:last-child{border-bottom:0}
+.li .f{flex:1;min-width:0}
+.li .s{font-size:13px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.li .r{color:var(--mut);font-size:16px;white-space:nowrap}
+.li.blue{color:var(--acc)}
+.li.red{color:var(--red)}
+.sq{width:28px;height:28px;border-radius:9px;background:var(--solid);flex:none}
+.chev{width:16px;height:16px;flex:none;color:var(--mut2)}
+.li select{position:absolute;inset:0;opacity:0;width:100%;font-size:16px}
+.li.rel{position:relative}
+/* prepínač v štýle iOS */
+.sw{-webkit-appearance:none;appearance:none;width:51px;height:31px;border-radius:16px;background:rgba(120,120,128,.32);position:relative;flex:none;cursor:pointer;margin:0;transition:background .2s}
+.sw::after{content:"";position:absolute;left:2px;top:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.25);transition:transform .2s}
+.sw:checked{background:var(--green)}
+.sw:checked::after{transform:translateX(20px)}
+.sw:disabled{opacity:.5}
+.inp{border-radius:12px;border:1px solid var(--fieldB);background:var(--field);color:var(--tx);font:inherit;font-size:16px;padding:0 12px;height:44px;width:100%;min-width:0}
+.inp.r{text-align:right}
+select.inp{-webkit-appearance:none;appearance:none}
+.li .inp{width:auto;flex:1;background:none;border:0;padding:0;text-align:right;color:var(--mut);height:48px}
+.dots{display:flex;justify-content:space-between;padding:12px 0 14px}
+.dot{width:30px;height:30px;border-radius:50%;background:var(--solid);border:0;padding:0;cursor:pointer}
+.dot.on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--tx)}
+.seg{display:grid;grid-template-columns:1fr 1fr;padding:3px;border-radius:12px;background:rgba(118,118,128,.24);margin:12px 0 4px}
+.seg button{height:34px;border:0;border-radius:9px;background:none;color:var(--mut);font-size:14px;font-weight:500;cursor:pointer}
+.seg button.on{background:rgba(255,255,255,.22);color:var(--tx);font-weight:600}
+body.light .seg button.on{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.per{display:grid;gap:6px;align-items:end;padding:10px 0;border-bottom:1px solid var(--line)}
+.per .lb{font-size:11px;font-weight:600;color:var(--mut);text-transform:uppercase;margin:0 0 4px 2px}
+.per .inp{height:40px;font-size:15px;padding:0 8px}
+.per .del{width:36px;height:40px;border:0;background:none;color:var(--red);cursor:pointer;font-size:18px}
+
+/* ============ Spodná lišta ============ */
+#tabs{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 14px);width:min(342px,calc(100% - 48px));height:64px;border-radius:32px;border:1px solid var(--glassHi);
+  background:var(--bar);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);box-shadow:inset 0 1px 0 var(--glassHi),0 10px 30px var(--shadow);
+  display:grid;grid-template-columns:repeat(3,1fr);padding:6px;z-index:10;touch-action:none;transition:transform .3s,opacity .3s}
+#tabs.hide{transform:translate(-50%,140%);opacity:0;pointer-events:none}
+#cap{position:absolute;top:6px;left:6px;height:50px;border-radius:25px;background:rgba(255,255,255,.14);transition:transform .35s cubic-bezier(.2,.9,.25,1.15)}
+body.light #cap{background:rgba(0,0,0,.07)}
+#cap.drag{transition:none}
+.tab{position:relative;border:0;background:none;color:var(--mut);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:600;cursor:pointer;transition:color .2s}
+.tab svg{width:22px;height:22px}
+.tab.on{color:var(--acc)}
+
+/* ============ Výber viacerých dní ============ */
+#selbar{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 12px);max-width:536px;margin:0 auto;border-radius:28px;border:1px solid var(--glassHi);background:var(--bar);
+  backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);box-shadow:inset 0 1px 0 var(--glassHi),0 10px 30px var(--shadow);padding:12px;z-index:11;
+  display:flex;flex-direction:column;gap:10px;transform:translateY(160%);transition:transform .32s cubic-bezier(.2,.8,.2,1)}
+body.multi #selbar{transform:none}
+#selchips{display:grid;grid-template-columns:repeat(auto-fit,minmax(70px,1fr));gap:6px}
+#selchips .chip{min-height:46px;border-radius:23px;padding:0 6px}
+
+/* ============ Vysúvacie panely (detail dňa, výber mesiaca) ============ */
+#dim{position:fixed;inset:0;background:rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity .3s;z-index:20}
+#dim.on{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-width:560px;margin:0 auto;max-height:calc(100% - env(safe-area-inset-top) - 24px);border-radius:28px 28px 0 0;background:var(--sheet);
+  backdrop-filter:blur(40px) saturate(170%);-webkit-backdrop-filter:blur(40px) saturate(170%);border-top:1px solid var(--glassHi);z-index:21;display:flex;flex-direction:column;
+  transform:translateY(105%);transition:transform .36s cubic-bezier(.2,.85,.25,1);padding-bottom:env(safe-area-inset-bottom)}
+.sheet.on{transform:none}
+.sheet.drag{transition:none}
+.grab{padding:8px 0 0;cursor:grab;touch-action:none}
+.grab i{display:block;width:38px;height:5px;border-radius:3px;background:var(--mut2);margin:0 auto}
+.shd{display:flex;align-items:center;gap:8px;padding:6px 12px 8px;touch-action:none}
+.shd h2{flex:1;margin:0;text-align:center;font-size:18px;font-weight:700}
+.sbody{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:4px 16px 12px;display:flex;flex-direction:column;gap:14px}
+.sfoot{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px 16px 14px;border-top:1px solid var(--line)}
+.btn{height:50px;border-radius:25px;font-size:16px;font-weight:600;border:0;cursor:pointer}
+.btn.red{background:rgba(255,105,97,.12);border:1px solid rgba(255,105,97,.3);color:var(--red)}
+.btn.blue{background:var(--acc);color:#fff;font-weight:700}
+.fl{font-size:12px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;margin:0 0 6px 2px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.dchips{display:flex;gap:8px;flex-wrap:wrap}
+.dchips .chip{min-height:40px;font-size:15px;padding:0 14px}
+input[type=time].inp{height:54px;font-size:24px;font-weight:700;text-align:center;-webkit-appearance:none;appearance:none;display:block}
 input[type=time]::-webkit-date-and-time-value{text-align:center}
-input[type=checkbox]{width:22px;height:22px;min-height:0;margin:0 10px 0 0;accent-color:var(--sel);flex:none}
-textarea{min-height:84px;resize:vertical;display:block}
-.res{margin-top:12px;padding:12px;border-radius:12px;background:var(--bg);font-size:15px;text-align:center;border:1px solid var(--bd)}
-.res b{font-size:22px}
-.res.w{color:var(--warn);font-weight:600}
-.row{border:1px solid var(--bd);border-radius:14px;padding:12px;margin-bottom:12px}
-.rh{display:flex;gap:6px;align-items:center}
-.del{background:none;border:0;font-size:20px;min-width:44px;min-height:44px;cursor:pointer;flex:none}
-.ck{display:flex;align-items:center;font-size:15px;margin:12px 0 4px;min-height:30px;cursor:pointer}
-.ck.dis{opacity:.6}
-.pay{display:grid;grid-template-columns:1.35fr 1fr;gap:8px;margin-top:8px}
-.sws{display:flex;flex-wrap:wrap;gap:9px;margin-top:12px}
-.sw{width:32px;height:32px;border-radius:50%;background:var(--cb);border:2px solid var(--cbd);cursor:pointer}
-.sw.on{border:3px solid var(--tx)}
-.hint{font-size:12.5px;color:var(--mut);margin:6px 0 0;line-height:1.4}
-.add{width:100%;border:2px dashed var(--bd);background:none;border-radius:14px;min-height:50px;color:var(--tx);font:inherit;font-weight:600;cursor:pointer}
-.sec{margin-top:24px}
-.sec h4{margin:0 0 8px;font-size:12px;text-transform:uppercase;color:var(--mut)}
-.bb{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
-.mg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.mo{min-height:50px;border-radius:12px;border:1px solid var(--bd);background:var(--card);color:var(--tx);font:inherit;font-size:15px;cursor:pointer}
-.mo.cu{color:var(--sel);font-weight:700}
-.mo.cur{background:var(--sel);color:#fff;border-color:var(--sel)}
-#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 24px);transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:40;max-width:90vw;text-align:center}
-body.multi #toast{bottom:calc(env(safe-area-inset-bottom) + 180px)}
-#toast.on{opacity:1}
-</style></head><body>
-<div class="wrap">
-<header>
- <button class="ib" id="pv" aria-label="Predchádzajúci mesiac">‹</button>
- <button id="mt"></button>
- <button class="ib" id="nx" aria-label="Ďalší mesiac">›</button>
- <button class="ib" id="st" aria-label="Nastavenia">⚙︎</button>
-</header>
-<div class="card">
- <div class="tb"><button class="lnk" id="td">Dnes</button><button class="lnk" id="ms">Vybrať viac dní</button></div>
- <div class="grid" id="g"></div>
-</div>
-<div class="card" id="stats"></div>
+.res{height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;background:rgba(48,209,88,.14);border:1px solid rgba(48,209,88,.3);color:var(--green)}
+.res.warn{background:rgba(255,179,64,.12);border-color:rgba(255,179,64,.3);color:#ffb340;font-size:13px;font-weight:600;text-align:center;line-height:1.2;padding:0 6px}
+.res.muted{background:var(--field);border-color:var(--fieldB);color:var(--mut);font-size:13px;font-weight:500}
+.solo{height:44px;border-radius:12px;border:1px solid var(--fieldB);background:var(--field);display:flex;align-items:center;justify-content:space-between;padding:0 8px 0 12px;font-size:15px}
+.solo small{display:block;color:var(--green);font-size:12px}
+textarea.inp{height:auto;min-height:56px;padding:10px 12px;resize:none;line-height:1.35}
+.cpv{display:flex;gap:8px;align-items:center;border-radius:14px;border:1px dashed var(--fieldB);padding:8px 8px 8px 12px}
+.cpv span{flex:1;font-size:13px;color:var(--mut);overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+.cpb{height:36px;border-radius:18px;border:0;background:rgba(10,132,255,.18);color:var(--acc);font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px;padding:0 12px;cursor:pointer;flex:none}
+.mgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:4px 16px 20px}
+.mo{min-height:50px;border-radius:14px;border:1px solid var(--fieldB);background:var(--field);font-size:15px;cursor:pointer}
+.mo.cu{color:var(--acc);font-weight:700}
+.mo.cur{background:var(--acc);border-color:var(--acc);color:#fff}
+
+/* ============ Podstránky nastavení ============ */
+.push{position:fixed;inset:0;z-index:15;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+  padding:calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 14px) calc(env(safe-area-inset-bottom) + 40px) calc(env(safe-area-inset-left) + 14px);
+  transform:translateX(100%);visibility:hidden;transition:transform .38s cubic-bezier(.2,.85,.25,1),visibility 0s linear .38s;box-shadow:-10px 0 30px var(--shadow)}
+.push.on{transform:none;visibility:visible;transition:transform .38s cubic-bezier(.2,.85,.25,1)}
+.ptop{display:flex;justify-content:space-between;align-items:center;min-height:44px}
+.back{display:flex;align-items:center;gap:2px;background:none;border:0;color:var(--acc);font-size:17px;padding:0;height:44px;cursor:pointer}
+.back svg{width:20px;height:20px}
+.ph{display:flex;align-items:center;gap:12px;margin:2px 4px 6px}
+.ph h1{margin:0;font-size:30px;font-weight:700;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis}
+.ph .sq{width:36px;height:36px;border-radius:11px}
+
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 92px);transform:translateX(-50%) translateY(10px);background:rgba(20,20,24,.92);color:#fff;padding:10px 16px;border-radius:14px;font-size:14px;opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;z-index:40;max-width:88vw;text-align:center}
+#toast.on{opacity:1;transform:translateX(-50%)}
+body.multi #toast{bottom:calc(env(safe-area-inset-bottom) + 150px)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="glow" aria-hidden="true">
+  <i style="width:340px;height:340px;left:-110px;top:140px;background:hsla(48,90%,50%,.18)"></i>
+  <i style="width:320px;height:320px;right:-120px;top:380px;background:hsla(355,90%,55%,.16)"></i>
+  <i style="width:300px;height:300px;left:30px;bottom:-90px;background:hsla(150,80%,45%,.14)"></i>
 </div>
 
-<div id="bar">
- <div class="bt"><span><b id="cnt">0</b> vybraných dní · ťahaj prstom</span><button class="lnk" id="bx">Zrušiť výber</button></div>
- <div class="chips" id="bch"></div>
+<main id="views">
+  <!-- KALENDÁR -->
+  <section class="view on" id="vCal" aria-label="Kalendár"><div class="wrap stack">
+    <div class="hd">
+      <button class="ttl" id="mt" aria-label="Vybrať mesiac"><div class="sub" id="yt"></div><h1 id="mtt"></h1></button>
+      <div style="display:flex;gap:8px">
+        <button class="gb" data-mv="-1" aria-label="Predchádzajúci mesiac"></button>
+        <button class="gb" data-mv="1" aria-label="Ďalší mesiac"></button>
+      </div>
+    </div>
+    <div class="row2"><button class="lnk" id="today">Dnes</button><button class="lnk" id="ms">Vybrať viac dní</button></div>
+    <div class="calwrap" id="cw"><div class="grid" id="g"></div></div>
+    <div class="card sumc" id="sumc"></div>
+  </div></section>
+
+  <!-- PREHĽAD -->
+  <section class="view" id="vSum" aria-label="Prehľad"><div class="wrap stack" id="sum"></div></section>
+
+  <!-- NASTAVENIA -->
+  <section class="view" id="vSet" aria-label="Nastavenia"><div class="wrap stack" id="set"></div></section>
+</main>
+
+<nav id="tabs" aria-label="Hlavná navigácia">
+  <span id="cap"></span>
+  <button class="tab on" data-tab="0"></button>
+  <button class="tab" data-tab="1"></button>
+  <button class="tab" data-tab="2"></button>
+</nav>
+
+<div id="selbar" aria-label="Výber dní">
+  <div class="row2"><span><b id="cnt">0</b> <span class="mut">vybraných dní · ťahaj prstom</span></span><button class="lnk" id="selclr">Zrušiť výber</button></div>
+  <div id="selchips"></div>
 </div>
 
-<div class="ov" id="dov"><div class="sheet">
- <div class="sh"><button class="ib" id="dp" aria-label="Predchádzajúci deň">‹</button><h2 id="dt"></h2><button class="ib" id="dn" aria-label="Ďalší deň">›</button><button class="ib" id="dx" aria-label="Zavrieť">✕</button></div>
- <div class="sb" id="db"></div>
- <div class="sf"><button class="btn red" id="dclr">Vymazať deň</button><button class="btn pri" id="dok">Hotovo</button></div>
-</div></div>
+<div class="push" id="pJob"><div class="wrap stack" id="job"></div></div>
+<div class="push" id="pOdv"><div class="wrap stack" id="odv"></div></div>
 
-<div class="ov" id="mov"><div class="sheet">
- <div class="sh"><button class="ib" id="py0" aria-label="Predchádzajúci rok">‹</button><h2 id="pyt"></h2><button class="ib" id="py1" aria-label="Ďalší rok">›</button><button class="ib" id="mx" aria-label="Zavrieť">✕</button></div>
- <div class="sb"><div class="mg" id="mg"></div></div>
-</div></div>
-
-<div class="ov" id="sov"><div class="sheet">
- <div class="sh"><h2>Nastavenia</h2><button class="ib" id="sx" aria-label="Zavrieť">✕</button></div>
- <div class="sb">
-  <h4 style="margin:4px 0 10px;font-size:12px;text-transform:uppercase;color:var(--mut)">Moje práce a kategórie</h4>
-  <div id="scats"></div>
-  <button class="add" id="sadd">+ Pridať prácu / kategóriu</button>
-  <div class="sec"><h4>Čistý zárobok (SZČO)</h4>
-   <label class="ck"><input type="checkbox" id="ton">Počítať čistý zárobok</label>
-   <label class="l">Rezerva na daň (% z hrubého, nepovinné)</label><input type="text" inputmode="decimal" id="tres" placeholder="0">
-   <label class="l">Mesačné odvody podľa obdobia</label>
-   <div id="todv"></div>
-   <button class="add" id="tadd" style="min-height:44px">+ Nové sumy od…</button>
-   <p class="hint">Keď sa odvody zmenia (zvyčajne od januára), pridaj nový riadok s mesiacom, odkedy platia. Staršie mesiace sa počítajú so starými sumami.</p>
+<div id="dim"></div>
+<div class="sheet" id="sDay" role="dialog" aria-label="Detail dňa">
+  <div class="grab" data-grab><i></i></div>
+  <div class="shd" data-grab>
+    <button class="gb" id="dp" aria-label="Predchádzajúci deň"></button>
+    <h2 id="dt"></h2>
+    <button class="gb" id="dn" aria-label="Ďalší deň"></button>
   </div>
-  <div class="sec"><h4>Vzhľad</h4><select id="sth"><option value="auto">Podľa iPhonu (svetlý / tmavý)</option><option value="light">Vždy svetlý</option><option value="dark">Vždy tmavý</option></select></div>
-  <div class="sec"><h4>Záloha dát</h4>
-   <p class="hint" id="lbk"></p>
-   <div class="bb"><button class="btn" id="exp">Exportovať</button><button class="btn" id="imp">Importovať</button></div>
-   <input type="file" id="fi" style="display:none">
-   <p class="hint">Export vytvorí súbor so všetkými dátami – ulož ho napr. do aplikácie Súbory (iCloud alebo „V mojom iPhone“). Import nahradí všetky súčasné dáta týmto súborom. Dá sa importovať aj súbor <i>data.json</i> z PC verzie.</p>
-  </div>
-  <div class="sec"><h4>Súkromie</h4><p class="hint">Všetky dáta sú uložené iba v tomto zariadení. Aplikácia nič neodosiela na internet (sieť má zablokovanú). Ak ikonu aplikácie vymažeš z plochy, vymažú sa aj dáta – preto si pravidelne rob zálohu.</p></div>
- </div>
- <div class="sf"><button class="btn" id="scn">Zrušiť</button><button class="btn pri" id="ssv">Uložiť</button></div>
-</div></div>
-
-<div id="toast"></div>
+  <div class="sbody" id="db"></div>
+  <div class="sfoot"><button class="btn red" id="dclr">Vymazať deň</button><button class="btn blue" id="dok">Hotovo</button></div>
+</div>
+<div class="sheet" id="sMon" role="dialog" aria-label="Výber mesiaca">
+  <div class="grab" data-grab><i></i></div>
+  <div class="shd" data-grab><button class="gb" id="py0" aria-label="Predchádzajúci rok"></button><h2 id="pyt"></h2><button class="gb" id="py1" aria-label="Ďalší rok"></button></div>
+  <div class="mgrid" id="mg"></div>
+</div>
+<div id="toast" role="status"></div>
+<input type="file" id="fi" style="display:none">
 
 <script>
-const HUES=[230,150,48,215,355,185,285,330,265,30],KEY='planovac-m';
-const MN=['Január','Február','Marec','Apríl','Máj','Jún','Júl','August','September','Október','November','December'];
-const DEF={cats:[
- {id:'a',name:'Hodinová práca',work:true,h:48,pay:'hour',rate:0},
- {id:'b',name:'Fixná práca',work:true,h:355,pay:'day',rate:0},
- {id:'c',name:'Voľno',work:false,h:150,pay:'day',rate:0}],days:{}};
-const DEF_TAX={on:true,res:0,hist:[{from:'2026-01',zp:121.92,sp:303.11},{from:'2027-01',zp:129.6,sp:322.21}]};
-const $=i=>document.getElementById(i),pad=n=>String(n).padStart(2,'0'),
- k=(y,m,d)=>`${y}-${pad(m+1)}-${pad(d)}`,kd=d=>k(d.getFullYear(),d.getMonth(),d.getDate()),
- pk=s=>{const[a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c)},
- esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
- fmt=n=>n.toLocaleString('sk-SK',{style:'currency',currency:'EUR',minimumFractionDigits:0,maximumFractionDigits:2}),
- fmtH=n=>String(Math.round(n*100)/100).replace('.',','),
- numS=v=>{const x=parseFloat(String(v).replace(/\s/g,'').replace(',','.').replace('\u2212','-'));return isFinite(x)?x:0},
- num=v=>{const x=parseFloat(String(v).replace(/\s/g,'').replace(',','.'));return isFinite(x)&&x>0?x:0},
- vt=s=>/^\d\d:\d\d$/.test(s||'')?s:'',isKey=s=>/^\d{4}-\d\d-\d\d$/.test(s),
- tracks=c=>!!c&&(c.pay==='hour'||!!c.track);
+"use strict";
+/* =====================================================================
+   PLÁNOVAČ SMIEN – mobilná verzia (PWA)
+   Dáta sú len v tomto zariadení (localStorage). Nič sa neodosiela.
+   ===================================================================== */
 
-function normalize(o){o=o&&typeof o==='object'?o:DEF;const n={v:2,cats:[],days:{},t:{},theme:'auto',lastExport:0,lastT:null};
- n.cats=(Array.isArray(o.cats)?o.cats:[]).filter(c=>c&&c.id!=null).map(c=>({id:String(c.id),name:String(c.name||'Bez názvu').slice(0,60),work:c.work!==false,h:isFinite(+c.h)?+c.h:230,pay:c.pay==='hour'?'hour':'day',rate:+c.rate>0?+c.rate:0,track:c.pay==='hour'||!!c.track,tips:!!c.tips,crew:!!c.crew,soloB:c.soloB!=null&&c.soloB!==''&&isFinite(+c.soloB)&&+c.soloB>=0?+c.soloB:10,fond:+c.fond>0?+c.fond:0}));
- const ids=new Set(n.cats.map(c=>c.id));
- if(o.days&&typeof o.days==='object')for(const x in o.days)if(isKey(x)&&ids.has(String(o.days[x])))n.days[x]=String(o.days[x]);
- if(o.t&&typeof o.t==='object')for(const x in o.t){const t=o.t[x];if(isKey(x)&&t&&typeof t==='object'){const r={s:vt(t.s),e:vt(t.e),b:Math.max(0,Math.min(600,+t.b||0)),n:String(t.n||'').slice(0,2000),tip:Math.max(0,Math.min(9999,+t.tip||0)),car:String(t.car||'').slice(0,20),mate:String(t.mate||'').slice(0,40),solo:!!t.solo};if(r.s||r.e||r.n||r.tip||r.car||r.mate||r.solo)n.t[x]=r}}
- n.theme=['auto','light','dark'].includes(o.theme)?o.theme:(o.dark===true?'dark':'auto');
- n.lastExport=+o.lastExport||0;
- const tx=o.tax&&typeof o.tax==='object'?o.tax:DEF_TAX,hs=(Array.isArray(tx.hist)?tx.hist:[]).filter(h=>h&&/^\d{4}-\d\d$/.test(h.from)).map(h=>({from:h.from,zp:Math.max(0,+h.zp||0),sp:Math.max(0,+h.sp||0)})).sort((a,b)=>a.from<b.from?-1:1);
- n.tax={on:tx.on!==false,res:Math.max(0,Math.min(100,+tx.res||0)),hist:hs.length?hs:JSON.parse(JSON.stringify(DEF_TAX.hist))};
- if(o.lastT&&vt(o.lastT.s)&&vt(o.lastT.e))n.lastT={s:o.lastT.s,e:o.lastT.e};
- return n}
+/* ---------- Konštanty a pomocné funkcie ---------- */
+const KEY = 'planovac-m';
+const HUES = [230, 150, 48, 215, 355, 185, 285, 330, 265, 30];
+const MN = ['Január','Február','Marec','Apríl','Máj','Jún','Júl','August','September','Október','November','December'];
+const DOW = ['PO','UT','ST','ŠT','PI','SO','NE'];
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, '0');
+const k = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`;
+const kd = d => k(d.getFullYear(), d.getMonth(), d.getDate());
+const pk = s => { const [a, b, c] = s.split('-').map(Number); return new Date(a, b - 1, c); };
+const mkOf = (y, m) => `${y}-${pad(m + 1)}`;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const fmt = n => n.toLocaleString('sk-SK', { style:'currency', currency:'EUR', minimumFractionDigits:0, maximumFractionDigits:2 });
+const fmtH = n => String(Math.round(n * 100) / 100).replace('.', ',');
+const eur = n => fmtH(n) + '€';
+const num = v => { const x = parseFloat(String(v).replace(/\s/g, '').replace(',', '.')); return isFinite(x) && x > 0 ? x : 0; };
+const vt = s => /^\d\d:\d\d$/.test(s || '') ? s : '';
+const isKey = s => /^\d{4}-\d\d-\d\d$/.test(s);
+const isMk = s => /^\d{4}-\d\d$/.test(s);
+const dniW = n => n === 1 ? 'deň' : (n > 1 && n < 5 ? 'dni' : 'dní');
+const hm = s => s ? s.replace(/^0(\d)/, '$1') : '';
+const todayKey = () => kd(new Date());
+const fmtM = mk => { const [y, m] = mk.split('-'); return +m + '/' + y; };
 
-let S;try{S=normalize(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){S=normalize(null)}
-let V=new Date();V.setDate(1);
-let multi=false,sel=new Set(),dKey=null,draft=null,PY=0;
-const cat=id=>S.cats.find(c=>c.id===id);
-function odv(mk){const h=S.tax.hist;let r=h[0];for(const x of h)if(x.from<=mk)r=x;return r||{zp:0,sp:0}}
-const fmtM=mk=>{const[y,m]=mk.split('-');return +m+'/'+y};
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Uloženie zlyhalo!')}}
-try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+const ICO = {
+  l: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
+  r: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>',
+  chev: '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>',
+  cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+  stat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
+  set: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="var(--bg)"/><circle cx="15" cy="12" r="2" fill="var(--bg)"/><circle cx="8" cy="18" r="2" fill="var(--bg)"/></svg>',
+  copy: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg>'
+};
 
-const mq=matchMedia('(prefers-color-scheme: dark)');
-function applyTheme(){const d=S.theme==='dark'||(S.theme==='auto'&&mq.matches);document.body.classList.toggle('dark',d);$('tc').content=d?'#0b1120':'#f8fafc'}
-mq.addEventListener?mq.addEventListener('change',applyTheme):mq.addListener&&mq.addListener(applyTheme);
+/* ---------- Dáta: predvolené hodnoty a kontrola formátu ---------- */
+const DEF = { cats: [
+  { id:'a', name:'Hodinová práca', work:true,  h:48,  pay:'hour', rate:0 },
+  { id:'b', name:'Fixná práca',    work:true,  h:355, pay:'day',  rate:0 },
+  { id:'c', name:'Voľno',          work:false, h:150, pay:'day',  rate:0 }
+], days:{} };
+const DEF_TAX = { on:true, res:0, hist:[{ from:'2026-01', zp:121.92, sp:303.11 }, { from:'2027-01', zp:129.6, sp:322.21 }] };
+const pos = v => (isFinite(+v) && +v > 0) ? +v : 0;
 
-let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2200)}
+function normCat(c) {
+  const pay = c.pay === 'hour' ? 'hour' : 'day';
+  const soloDef = (c.soloB != null && c.soloB !== '' && isFinite(+c.soloB) && +c.soloB >= 0) ? +c.soloB : 10;
+  // história súm: [{from, rate, soloB, fond}] – zmena platí od mesiaca, staršie mesiace sa neprepočítajú
+  let rh = Array.isArray(c.rh) ? c.rh.filter(r => r && isMk(r.from)).map(r => ({ from:r.from, rate:pos(r.rate), soloB:pos(r.soloB), fond:pos(r.fond) })) : [];
+  if (!rh.length) rh = [{ from:'2000-01', rate:pos(c.rate), soloB:soloDef, fond:pos(c.fond) }];
+  rh.sort((a, b) => a.from < b.from ? -1 : 1);
+  return { id:String(c.id), name:String(c.name || 'Bez názvu').slice(0, 60), work:c.work !== false, h:isFinite(+c.h) ? +c.h : 230,
+    pay, track: pay === 'hour' || !!c.track, tips:!!c.tips, crew:!!c.crew, rh };
+}
+function normalize(o) {
+  o = o && typeof o === 'object' ? o : DEF;
+  const n = { v:3, cats:[], days:{}, t:{}, theme:'auto', lastExport:0, lastT:null, tax:null };
+  n.cats = (Array.isArray(o.cats) ? o.cats : []).filter(c => c && c.id != null).map(normCat);
+  const ids = new Set(n.cats.map(c => c.id));
+  if (o.days && typeof o.days === 'object') for (const x in o.days) if (isKey(x) && ids.has(String(o.days[x]))) n.days[x] = String(o.days[x]);
+  if (o.t && typeof o.t === 'object') for (const x in o.t) {
+    const t = o.t[x]; if (!isKey(x) || !t || typeof t !== 'object') continue;
+    const r = { s:vt(t.s), e:vt(t.e), b:Math.max(0, Math.min(600, +t.b || 0)), n:String(t.n || '').slice(0, 2000),
+      tip:Math.max(0, Math.min(9999, +t.tip || 0)), car:String(t.car || '').slice(0, 20), mate:String(t.mate || '').slice(0, 40), solo:!!t.solo };
+    if (r.s || r.e || r.n || r.tip || r.car || r.mate || r.solo) n.t[x] = r;
+  }
+  n.theme = ['auto','light','dark'].includes(o.theme) ? o.theme : (o.dark === true ? 'dark' : 'auto');
+  n.lastExport = +o.lastExport || 0;
+  if (o.lastT && vt(o.lastT.s) && vt(o.lastT.e)) n.lastT = { s:o.lastT.s, e:o.lastT.e };
+  const tx = o.tax && typeof o.tax === 'object' ? o.tax : DEF_TAX;
+  const hs = (Array.isArray(tx.hist) ? tx.hist : []).filter(h => h && isMk(h.from)).map(h => ({ from:h.from, zp:Math.max(0, +h.zp || 0), sp:Math.max(0, +h.sp || 0) })).sort((a, b) => a.from < b.from ? -1 : 1);
+  n.tax = { on:tx.on !== false, res:Math.max(0, Math.min(100, +tx.res || 0)), hist:hs.length ? hs : JSON.parse(JSON.stringify(DEF_TAX.hist)) };
+  return n;
+}
 
-/* ---- hodiny ---- */
-const toM=s=>{if(!s)return null;const[a,b]=s.split(':');return +a*60+ +b};
+/* ---------- Uloženie ---------- */
+let S;
+try { S = normalize(JSON.parse(localStorage.getItem(KEY) || 'null')); } catch (e) { S = normalize(null); }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Uloženie zlyhalo!'); } }
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
+
+/* ---------- Výpočty ---------- */
+const cat = id => S.cats.find(c => c.id === id);
+const tracks = c => !!c && (c.pay === 'hour' || c.track);
+const byFrom = (list, mk) => { let r = list[0]; for (const x of list) if (x.from <= mk) r = x; return r; };
+const cv = (c, mk) => byFrom(c.rh, mk) || { rate:0, soloB:0, fond:0 };   // sumy práce platné v mesiaci
+const odv = mk => byFrom(S.tax.hist, mk) || { zp:0, sp:0 };              // odvody platné v mesiaci
+const toM = s => { if (!s) return null; const [a, b] = s.split(':'); return +a * 60 + +b; };
 // null = čas nevyplnený, -1 = chybný čas, inak počet hodín
-function dayH(key){const t=S.t[key];if(!t)return null;const s=toM(t.s),e=toM(t.e);if(s==null||e==null)return null;const m=e-s-(+t.b||0);if(e<=s||m<0)return -1;return m/60}
-function tget(key){return S.t[key]||(S.t[key]={s:'',e:'',b:0,n:''})}
-function tclean(key){const t=S.t[key];if(t&&!t.s&&!t.e&&!t.n&&!t.tip&&!t.car&&!t.mate&&!t.solo)delete S.t[key]}
+function dayH(key) {
+  const t = S.t[key]; if (!t) return null;
+  const s = toM(t.s), e = toM(t.e); if (s == null || e == null) return null;
+  const m = e - s - (+t.b || 0); if (e <= s || m < 0) return -1; return m / 60;
+}
+// štatistiky mesiaca; cutoff = počítať len dni do tohto dátumu (vrátane)
+function stats(y, m, cutoff) {
+  const dim = new Date(y, m + 1, 0).getDate(), mk = mkOf(y, m), today = todayKey();
+  const R = { w:0, u:0, hrs:0, earn:0, tips:0, P:{} };
+  S.cats.forEach(c => R.P[c.id] = { d:0, h:0, m:0, tip:0, solo:0, fd:0, miss:0 });
+  for (let d = 1; d <= dim; d++) {
+    const key = k(y, m, d); if (cutoff && key > cutoff) break;
+    const c = cat(S.days[key]); if (!c) { R.u++; continue; }
+    const p = R.P[c.id], v = cv(c, mk), t = S.t[key];
+    p.d++; if (c.work) R.w++;
+    let hh = 0;
+    if (tracks(c)) { const x = dayH(key); if (x > 0) { hh = x; p.h += x; R.hrs += x; } else if (c.pay === 'hour' && key <= today) p.miss++; }
+    const so = c.crew && t && t.solo ? v.soloB : 0; if (so) p.solo++;
+    const e = (c.pay === 'hour' ? v.rate * hh : v.rate) + so; p.m += e; R.earn += e;
+    const tp = c.tips && t ? +t.tip || 0 : 0; if (tp) { p.tip += tp; R.tips += tp; }
+  }
+  S.cats.forEach(c => { const p = R.P[c.id], f = cv(c, mk).fond; if (f && p.d) { p.fd = f; p.m -= f; R.earn -= f; } });
+  const o = odv(mk); R.zp = o.zp; R.sp = o.sp; R.rz = Math.round(Math.max(0, R.earn) * S.tax.res) / 100; R.net = R.earn - o.zp - o.sp - R.rz;
+  return R;
+}
 
-/* ---- kalendár + štatistiky ---- */
-function render(){
- const y=V.getFullYear(),m=V.getMonth(),dim=new Date(y,m+1,0).getDate(),off=(new Date(y,m,1).getDay()+6)%7,rows=Math.ceil((off+dim)/7)*7,todayK=kd(new Date());
- $('mt').textContent=MN[m]+' '+y;
- let h=['PO','UT','ST','ŠT','PI','SO','NE'].map((d,i)=>`<div class="dow${i>4?' we':''}">${d}</div>`).join('');
- for(let i=0;i<rows;i++){const dt=new Date(y,m,1-off+i),inm=dt.getMonth()===m,key=kd(dt),c=inm&&cat(S.days[key]),t=S.t[key];
-  let hl='';
-  if(inm&&tracks(c)){const x=dayH(key);if(x!==null&&x>=0)hl=`<span class="h">${fmtH(x)} h</span>`;else if(x===-1)hl='<span class="h warn">⚠ čas</span>';else if(c.pay==='hour'&&key<=todayK)hl='<span class="h warn">? h</span>'}
-  h+=`<div class="day${inm?'':' out'}${i%7>4?' we':''}${c?' has':''}${sel.has(key)?' sel':''}" data-k="${key}"${c?` style="--h:${c.h}"`:''}>`+
-   `<span class="n${inm&&key===todayK?' today':''}">${dt.getDate()}</span>${c?`<span class="c">${esc(c.name)}</span>`:''}${hl}${inm&&t&&t.n?'<span class="nt"></span>':''}${inm&&c&&c.tips&&t&&t.tip?'<span class="h">'+(t.tip>0?'+':'')+fmtH(t.tip)+' €</span>':''}</div>`}
- $('g').innerHTML=h;
- // štatistiky
- let w=0,u=0,tot=0,earn=0;const P={};S.cats.forEach(c=>P[c.id]={d:0,h:0,m:0,miss:0,tip:0});let tips=0;
- for(let d=1;d<=dim;d++){const key=k(y,m,d),c=cat(S.days[key]);if(!c){u++;continue}const p=P[c.id];p.d++;if(c.work)w++;const past=key<=kd(new Date());
-  let hh=0;if(tracks(c)){const x=dayH(key);if(x>0){hh=x;p.h+=x;tot+=x}else if(c.pay==='hour'&&past)p.miss++}
-  const so=c.crew&&S.t[key]&&S.t[key].solo?c.soloB:0;if(so)p.solo=(p.solo||0)+1;const e=(c.pay==='hour'?c.rate*hh:c.rate)+so;p.m+=e;earn+=e;const tp=c.tips&&S.t[key]?+S.t[key].tip||0:0;p.tipd=(p.tipd||0)+(tp?1:0);if(tp){p.tip+=tp;tips+=tp}}
- S.cats.forEach(c=>{const p=P[c.id];if(c.fond&&p.d){p.fd=c.fond;p.m-=c.fond;earn-=c.fond}});
- const paid=S.cats.filter(c=>c.rate>0||P[c.id].tip!==0);
- $('stats').innerHTML=`<div class="title">Štatistiky – ${MN[m]} ${y}</div>
- <div class="stats"><div class="box a">Pracovné dni<b>${w}</b></div><div class="box">Neoznačené dni<b>${u}</b></div>
- <div class="box">Odpracované hodiny<b>${fmtH(tot)} h</b></div><div class="box${S.tax.on&&earn>0?'':' g'}">Hrubý zárobok<b>${fmt(earn)}</b></div>${tips?`<div class="box" style="grid-column:1/-1;flex-direction:row;justify-content:space-between;align-items:center">Tringelty navyše<b>${tips>0?'+ ':''}${fmt(tips)}</b></div>`:''}</div>${netHtml(y+'-'+pad(m+1),earn)}
- <h3>Dni podľa kategórie</h3><div class="cats">${S.cats.map(c=>`<div class="cat" style="--h:${c.h}">${esc(c.name)}<b>${P[c.id].d} ${P[c.id].d===1?'deň':P[c.id].d>1&&P[c.id].d<5?'dni':'dní'}</b>${tracks(c)?`<small>${fmtH(P[c.id].h)} h</small>`:''}</div>`).join('')}</div>
- ${paid.length?`<h3>Zárobok podľa práce</h3><div class="cats">${paid.map(c=>{const p=P[c.id];return `<div class="cat" style="--h:${c.h}">${esc(c.name)}<b>${fmt(p.m)}</b><small>${c.pay==='hour'?fmtH(p.h)+' h × '+fmt(c.rate):p.d+' × '+fmt(c.rate)}</small>${p.solo?`<small>+ sám ${p.solo}× ${fmt(c.soloB)}</small>`:''}${p.fd?`<small>− fond opráv ${fmt(p.fd)}</small>`:''}${p.tip?`<small>tringelty navyše: ${fmt(p.tip)}</small>`:''}${p.miss?`<small class="w">⚠ ${p.miss} ${p.miss===1?'deň':p.miss<5?'dni':'dní'} bez platného času</small>`:''}</div>`}).join('')}</div>`:''}
- ${S.cats.some(c=>P[c.id].d)?`<h3>Kopírovať mesiac</h3><div class="chips">${S.cats.filter(c=>P[c.id].d&&c.work).map(c=>`<button class="chip" style="--h:${c.h}" data-mcp="${c.id}">📋 ${esc(c.name)}</button>`).join('')}</div>`:''}
- <p class="note">${S.tax.on?'Odhad. Daň sa reálne platí raz ročne v daňovom priznaní.':'Hrubý odhad, bez daní a odvodov.'}</p>`;
+/* ---------- Téma ---------- */
+const mq = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const dark = S.theme === 'dark' || (S.theme === 'auto' && mq.matches);
+  document.body.classList.toggle('light', !dark);
+  $('tc').content = dark ? '#05060a' : '#f2f2f7';
+}
+mq.addEventListener ? mq.addEventListener('change', applyTheme) : mq.addListener && mq.addListener(applyTheme);
 
- updBar()}
+let tt;
+function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2200); }
 
-function netHtml(mk,g){if(!S.tax.on||!(g>0))return '';const o=odv(mk),rz=Math.round(g*S.tax.res)/100,net=g-o.zp-o.sp-rz;
- return `<h3>Čistý zárobok (SZČO)</h3><div class="nb"><div><span>Hrubý zárobok</span><span>${fmt(g)}</span></div><div class="m"><span>− zdravotné poistenie</span><span>−${fmt(o.zp)}</span></div><div class="m"><span>− sociálne poistenie</span><span>−${fmt(o.sp)}</span></div>${S.tax.res>0?`<div class="m"><span>− rezerva na daň ${fmtH(S.tax.res)} %</span><span>−${fmt(rz)}</span></div>`:''}</div>
- <div class="box g" style="margin-top:8px;flex-direction:row;justify-content:space-between;align-items:center">Čistý (odhad)<b${net<0?' style="color:#ef4444"':''}>${fmt(net)}</b></div>`}
-$('stats').addEventListener('click',e=>{const b=e.target.closest('[data-mcp]');if(b)copyRich(monthText(b.dataset.mcp))});
-// prvý riadok (názov mesiaca) ide hrubým písmom – v Poznámkach ostane tučný
-function copyRich(tx){const L=tx.split('\n'),html='<b>'+esc(L[0])+'</b><br>'+L.slice(1).map(x=>esc(x)).join('<br>');
- try{if(window.ClipboardItem&&navigator.clipboard&&navigator.clipboard.write){
-  navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([html],{type:'text/html'}),'text/plain':new Blob([tx],{type:'text/plain'})})]).then(()=>toast('Skopírované'),()=>doCopy(tx));return}}catch(e){}
- doCopy(tx)}
-const mv=n=>{V=new Date(V.getFullYear(),V.getMonth()+n,1);render()};
-$('pv').onclick=()=>mv(-1);$('nx').onclick=()=>mv(1);
-$('td').onclick=()=>{V=new Date();V.setDate(1);render()};
+/* =====================================================================
+   KALENDÁR
+   ===================================================================== */
+let V = new Date(); V.setDate(1);
+let multi = false, sel = new Set();
 
-/* ---- výber viacerých dní ---- */
-function updBar(){$('bar').classList.toggle('on',multi);$('cnt').textContent=sel.size;
- $('bch').innerHTML=S.cats.map(c=>`<button class="chip" style="--h:${c.h}" data-c="${c.id}">${esc(c.name)}</button>`).join('')+'<button class="chip g" data-c="">Vymazať</button>'}
-function setMulti(on){multi=on;if(!on){sel.clear();document.querySelectorAll('.day.sel').forEach(e=>e.classList.remove('sel'))}
- document.body.classList.toggle('multi',on);$('g').classList.toggle('multi',on);$('ms').classList.toggle('on',on);$('ms').textContent=on?'Hotovo':'Vybrať viac dní';updBar()}
-$('ms').onclick=()=>setMulti(!multi);
-$('bx').onclick=()=>{sel.clear();document.querySelectorAll('.day.sel').forEach(e=>e.classList.remove('sel'));updBar()};
-let bdn=null;$('bch').addEventListener('pointerdown',e=>{bdn=e.target.closest('.chip')});
-$('bch').addEventListener('pointerup',e=>{const b=e.target.closest('.chip');if(!b||b!==bdn)return;bdn=null;if(!b)return;if(!sel.size){toast('Najprv ťukni na dni v kalendári');return}
- const id=b.dataset.c,n=sel.size;sel.forEach(x=>{if(id)S.days[x]=id;else{delete S.days[x];delete S.t[x]}});sel.clear();save();render();
- toast(id?`${cat(id).name}: priradené ${n} ${n===1?'dňu':'dňom'}`:`Vymazané: ${n}`)});
+function renderCal() {
+  const y = V.getFullYear(), m = V.getMonth(), dim = new Date(y, m + 1, 0).getDate(), off = (new Date(y, m, 1).getDay() + 6) % 7, rows = Math.ceil((off + dim) / 7) * 7, tk = todayKey();
+  $('mtt').textContent = MN[m]; $('yt').textContent = y;
+  let h = DOW.map((d, i) => `<div class="dow${i > 4 ? ' we' : ''}">${d}</div>`).join('');
+  for (let i = 0; i < rows; i++) {
+    const dt = new Date(y, m, 1 - off + i), inm = dt.getMonth() === m, key = kd(dt), c = inm && cat(S.days[key]), t = S.t[key];
+    let hl = '', tl = '';
+    if (inm && tracks(c)) {
+      const x = dayH(key);
+      if (x !== null && x >= 0) hl = `<span class="h">${fmtH(x)} h</span>`;
+      else if (x === -1) hl = '<span class="h warn">⚠ čas</span>';
+      else if (c.pay === 'hour' && key <= tk) hl = '<span class="h warn">? h</span>';
+    }
+    if (inm && c && c.tips && t && t.tip > 0) tl = `<span class="h">+${fmtH(t.tip)} €</span>`;
+    h += `<div class="day${inm ? '' : ' out'}${i % 7 > 4 ? ' we' : ''}${c ? ' has' : ''}${sel.has(key) ? ' sel' : ''}" data-k="${key}"${c ? ` style="--h:${c.h}"` : ''}>` +
+      `<span class="n${inm && key === tk ? ' today' : ''}">${dt.getDate()}</span>${c ? `<span class="c">${esc(c.name)}</span>` : ''}${hl}${tl}${inm && t && t.n ? '<span class="nt"></span>' : ''}</div>`;
+  }
+  $('g').innerHTML = h;
+  const R = stats(y, m);
+  $('sumc').innerHTML = `<div><div class="l">Tento mesiac</div><div class="v">${R.w} ${dniW(R.w)} · ${fmtH(R.hrs)} h · hrubý ${fmt(R.earn)}</div></div>` +
+    (S.tax.on ? `<div style="text-align:right"><div class="l">Čistý</div><div class="big"${R.net < 0 ? ' style="color:var(--red)"' : ''}>${fmt(R.net)}</div></div>` : '');
+}
+let calT; const renderCalSoon = () => { clearTimeout(calT); calT = setTimeout(renderCal, 250); };
 
-const G=$('g');let pd=null;
-const keyAt=(x,y)=>{const el=document.elementFromPoint(x,y),d=el&&el.closest&&el.closest('.day');return d&&!d.classList.contains('out')?d.dataset.k:null};
-function apply(key,op){op==='add'?sel.add(key):sel.delete(key);const el=G.querySelector(`[data-k="${key}"]`);if(el)el.classList.toggle('sel',sel.has(key));$('cnt').textContent=sel.size}
-G.addEventListener('pointerdown',e=>{if(e.button>0)return;const key=keyAt(e.clientX,e.clientY);pd={x:e.clientX,y:e.clientY,key,moved:false,lp:false,op:null};
- if(multi){if(key){pd.op=sel.has(key)?'del':'add';apply(key,pd.op)}}
- else if(key)pd.timer=setTimeout(()=>{if(!pd||pd.moved)return;pd.lp=true;setMulti(true);pd.op='add';apply(key,'add');try{navigator.vibrate&&navigator.vibrate(15)}catch(_){}},450)});
-G.addEventListener('pointermove',e=>{if(!pd)return;if(!pd.moved&&Math.hypot(e.clientX-pd.x,e.clientY-pd.y)>10){pd.moved=true;if(!pd.lp)clearTimeout(pd.timer)}
- if(pd.op&&pd.moved){const key=keyAt(e.clientX,e.clientY);if(key)apply(key,pd.op)}});
-G.addEventListener('pointerup',e=>{if(!pd)return;clearTimeout(pd.timer);const p=pd;pd=null;if(p.lp||p.op)return;
- const dx=e.clientX-p.x,dy=e.clientY-p.y;
- if(!p.moved){if(p.key)openDay(p.key)}
- else if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5)mv(dx<0?1:-1)});
-G.addEventListener('pointercancel',()=>{if(pd)clearTimeout(pd.timer);pd=null});
-G.addEventListener('contextmenu',e=>e.preventDefault());
+function renderAll() { renderCal(); renderSum(); renderSet(); }
 
-/* ---- detail dňa ---- */
-function openDay(key){dKey=key;drawDay();openOv('dov')}
-function drawDay(){const key=dKey,d=pk(key),c=cat(S.days[key]),t=S.t[key]||{s:'',e:'',b:0,n:''};
- if(d.getMonth()!==V.getMonth()||d.getFullYear()!==V.getFullYear()){V=new Date(d.getFullYear(),d.getMonth(),1);render()}
- $('dt').textContent=d.toLocaleDateString('sk-SK',{weekday:'short',day:'numeric',month:'long'}).replace(/^./,x=>x.toUpperCase());
- let h=`<label class="l">Kategória</label><div class="chips" id="dch">${S.cats.map(x=>`<button class="chip${c&&c.id===x.id?' on':''}" style="--h:${x.h}" data-c="${x.id}">${esc(x.name)}</button>`).join('')}${c?'<button class="chip g" data-c="">Žiadna</button>':''}</div>`;
- if(tracks(c)){let bo='';for(let b=0;b<=240;b+=5)bo+=`<option value="${b}"${(+t.b||0)===b?' selected':''}>${b} min${b>=60&&b%60===0?' ('+b/60+' h)':''}</option>`;
-  h+=`<div class="tr"><div><label class="l">Začiatok</label><input type="time" id="ds" value="${t.s}"></div><div><label class="l">Koniec</label><input type="time" id="de" value="${t.e}"></div></div>
-  <label class="l">Prestávka (neplatená)</label><select id="dbr">${bo}</select>
-  <div class="res" id="dres"></div>
-  ${S.lastT&&!t.s&&!t.e?`<button class="lnk" id="dq" style="width:100%;margin-top:6px">Vyplniť ako naposledy: ${S.lastT.s} – ${S.lastT.e}</button>`:''}`}
- if(c&&c.crew){const dl=f=>[...new Set(Object.values(S.t).map(x=>x[f]).filter(Boolean))].sort().map(v=>`<option value="${esc(v)}">`).join('');
-  h+=`<div class="tr"><div><label class="l">Auto (ŠPZ)</label><input type="text" id="dcar" maxlength="20" placeholder="napr. 154" list="dlcar" autocomplete="off" value="${esc(t.car||'')}"><datalist id="dlcar">${dl('car')}</datalist></div>
-  <div><label class="l">S kým som bol</label><input type="text" id="dmate" maxlength="40" placeholder="napr. Peťo" list="dlmate" autocomplete="off" autocapitalize="words" value="${esc(t.mate||'')}"><datalist id="dlmate">${dl('mate')}</datalist></div></div>
-  <label class="ck"><input type="checkbox" id="dsolo"${t.solo?' checked':''}>Išiel som sám (bez závozníka)${c.soloB?' · +'+fmt(c.soloB):''}</label>`}
- if(c&&c.tips)h+=`<label class="l">Tringelt (€)</label><input type="text" inputmode="decimal" id="dtip" placeholder="0" value="${t.tip?String(t.tip).replace('.',','):''}">`;
- h+=`<label class="l">Poznámka (nepovinné)</label><textarea id="dnote" placeholder="napr. čo si robil">${esc(t.n||'')}</textarea><div id="dcp"></div>`;
- $('db').innerHTML=h;updRes();updCopy()}
-function updRes(){const r=$('dres');if(!r)return;const x=dayH(dKey),t=S.t[dKey];
- if(x===null){r.className='res';r.innerHTML=t&&(t.s||t.e)?'Doplň začiatok aj koniec':'Ťukni na čas a nastav ho kolieskom'}
- else if(x===-1){r.className='res w';r.textContent='Koniec musí byť po začiatku (a prestávka kratšia ako smena)'}
- else{const c=cat(S.days[dKey]);r.className='res';r.innerHTML=`Odpracované: <b>${fmtH(x)} h</b>${c&&c.pay==='hour'&&c.rate?` · ${fmt(x*c.rate)}`:''}`}}
-const hm=s=>s?s.replace(/^0(\d)/,'$1'):'';
-const eur=n=>fmtH(n)+'€',dniW=n=>n===1?'deň':n>1&&n<5?'dni':'dní';
-function copyText(key,force){const d=pk(key),t=S.t[key]||{},c=cat(S.days[key]);let l=d.getDate()+'.'+(d.getMonth()+1)+'.',x=false;
- if(tracks(c)&&t.s&&t.e){l+=' - '+hm(t.s)+' - '+hm(t.e);x=true}
- if(c&&c.tips){l+=' ('+eur(+t.tip||0)+')';x=true}
- if(c&&c.crew){const cm=[(t.car||'').trim(),t.solo?'sám':(t.mate||'').trim()].filter(Boolean).join(' ');if(cm){l+=' '+cm;x=true}}
- const n=(t.n||'').trim();if(n){l+=(c&&(c.tips||c.crew)?' ':' - ')+n;x=true}
- return x||force?l:''}
-function monthText(cid){const y=V.getFullYear(),m=V.getMonth(),dim=new Date(y,m+1,0).getDate(),c=cat(cid),L=[MN[m]];let d0=0,h=0,tip=0,so=0;
- for(let d=1;d<=dim;d++){const key=k(y,m,d);if(S.days[key]!==cid)continue;d0++;L.push(copyText(key,true));const x=dayH(key);if(tracks(c)&&x>0)h+=x;if(c.tips&&S.t[key])tip+=+S.t[key].tip||0;if(c.crew&&S.t[key]&&S.t[key].solo)so++}
- if(c.tips){const e=c.pay==='hour'?c.rate*h:c.rate*d0,sb=so*c.soloB;const fd=d0&&c.fond?c.fond:0;L.push('',(c.pay==='hour'?fmtH(h)+' h':d0+' '+dniW(d0))+' = '+eur(e)+(fd?' - '+eur(fd)+'(fond)':''));if(sb)L.push('Sám '+so+'× = '+eur(sb));L.push('Tringelt = '+eur(tip),'Celkovo = '+eur(e+sb+tip-fd))}
- return L.join('\n')}
-function updCopy(){const el=$('dcp');if(!el)return;const tx=copyText(dKey);
- el.innerHTML=tx?`<div class="cpv">${esc(tx)}</div><button class="btn" id="dcopy" style="width:100%;margin-top:8px">📋 Kopírovať</button>`:''}
-async function doCopy(tx){try{await navigator.clipboard.writeText(tx);toast('Skopírované');return}catch(e){}
- const ta=document.createElement('textarea');ta.value=tx;ta.setAttribute('readonly','');ta.style.cssText='position:absolute;left:-9999px;top:0';document.body.appendChild(ta);ta.select();ta.setSelectionRange(0,tx.length);
- let ok=false;try{ok=document.execCommand('copy')}catch(e){}ta.remove();toast(ok?'Skopírované':'Kopírovanie zlyhalo')}
-function setT(f,v){const t=tget(dKey);t[f]=v;if((f==='s'||f==='e'||f==='b')&&t.s&&t.e&&dayH(dKey)>=0)S.lastT={s:t.s,e:t.e};tclean(dKey);save();updRes();updCopy();render()}
-$('db').addEventListener('click',e=>{const b=e.target.closest('.chip');if(b&&b.parentNode.id==='dch'){const id=b.dataset.c;if(id)S.days[dKey]=id;else delete S.days[dKey];save();render();drawDay();return}
- if(e.target.id==='dcopy'){doCopy(copyText(dKey));return}
- if(e.target.id==='dq'){const t=tget(dKey);t.s=S.lastT.s;t.e=S.lastT.e;save();render();drawDay()}});
-$('db').addEventListener('input',e=>{const id=e.target.id;if(id==='ds')setT('s',vt(e.target.value));else if(id==='de')setT('e',vt(e.target.value));else if(id==='dnote')setT('n',e.target.value.slice(0,2000));else if(id==='dtip')setT('tip',num(e.target.value));else if(id==='dcar')setT('car',e.target.value.trim().slice(0,20));else if(id==='dmate')setT('mate',e.target.value.trim().slice(0,40))});
-$('db').addEventListener('change',e=>{const id=e.target.id;if(id==='dbr')setT('b',+e.target.value||0);else if(id==='dsolo')setT('solo',e.target.checked);else if(id==='ds')setT('s',vt(e.target.value));else if(id==='de')setT('e',vt(e.target.value))});
-const step=n=>{const d=pk(dKey);d.setDate(d.getDate()+n);dKey=kd(d);drawDay()};
-$('dp').onclick=()=>step(-1);$('dn').onclick=()=>step(1);
-$('dclr').onclick=()=>{delete S.days[dKey];delete S.t[dKey];save();render();drawDay();toast('Deň vymazaný')};
-$('dok').onclick=$('dx').onclick=()=>closeOv('dov');
+// plynulá zmena mesiaca
+let anim = false;
+function moveMonth(dir, jump) {
+  if (anim) return; anim = true;
+  const cw = $('cw');
+  cw.style.transition = 'transform .2s ease, opacity .2s ease';
+  cw.style.transform = `translateX(${-dir * 40}%)`; cw.style.opacity = '0';
+  setTimeout(() => {
+    if (jump) { V = new Date(); V.setDate(1); } else V = new Date(V.getFullYear(), V.getMonth() + dir, 1);
+    if (multi) clearSel();
+    renderCal(); renderSum();
+    cw.style.transition = 'none'; cw.style.transform = `translateX(${dir * 40}%)`;
+    void cw.offsetWidth;
+    cw.style.transition = 'transform .28s cubic-bezier(.2,.8,.2,1), opacity .25s ease';
+    cw.style.transform = 'none'; cw.style.opacity = '1';
+    setTimeout(() => { anim = false; }, 280);
+  }, 190);
+}
+document.querySelectorAll('[data-mv]').forEach(b => { b.innerHTML = +b.dataset.mv < 0 ? ICO.l : ICO.r; b.onclick = () => moveMonth(+b.dataset.mv); });
+$('today').onclick = () => {
+  const n = new Date(); const d = (n.getFullYear() - V.getFullYear()) * 12 + n.getMonth() - V.getMonth();
+  if (d) moveMonth(d > 0 ? 1 : -1, true);
+};
 
-/* ---- výber mesiaca ---- */
-function drawMp(){const t=new Date();$('pyt').textContent=PY;$('mg').innerHTML=MN.map((n,i)=>`<button class="mo${PY===V.getFullYear()&&i===V.getMonth()?' cur':''}${PY===t.getFullYear()&&i===t.getMonth()?' cu':''}" data-m="${i}">${n}</button>`).join('')}
-$('mt').onclick=()=>{PY=V.getFullYear();drawMp();openOv('mov')};
-$('py0').onclick=()=>{PY--;drawMp()};$('py1').onclick=()=>{PY++;drawMp()};$('mx').onclick=()=>closeOv('mov');
-$('mg').onclick=e=>{const b=e.target.closest('.mo');if(!b)return;V=new Date(PY,+b.dataset.m,1);closeOv('mov');render()};
+// gestá v kalendári: ťuknutie, podržanie (výber), ťahanie (výber / zmena mesiaca)
+const CW = $('cw'); let pd = null;
+const keyAt = (x, y) => { const el = document.elementFromPoint(x, y), d = el && el.closest && el.closest('.day'); return d && !d.classList.contains('out') ? d.dataset.k : null; };
+function applySel(key, op) { op === 'add' ? sel.add(key) : sel.delete(key); const el = CW.querySelector(`[data-k="${key}"]`); if (el) el.classList.toggle('sel', sel.has(key)); $('cnt').textContent = sel.size; }
+CW.addEventListener('pointerdown', e => {
+  if (e.button > 0 || anim) return;
+  const key = keyAt(e.clientX, e.clientY);
+  pd = { x:e.clientX, y:e.clientY, key, moved:false, lp:false, op:null, swipe:false };
+  if (multi) { if (key) { pd.op = sel.has(key) ? 'del' : 'add'; applySel(key, pd.op); } }
+  else if (key) pd.timer = setTimeout(() => { if (!pd || pd.moved) return; pd.lp = true; setMulti(true); pd.op = 'add'; applySel(key, 'add'); try { navigator.vibrate && navigator.vibrate(12); } catch (_) {} }, 430);
+});
+CW.addEventListener('pointermove', e => {
+  if (!pd) return;
+  const dx = e.clientX - pd.x, dy = e.clientY - pd.y;
+  if (!pd.moved && Math.hypot(dx, dy) > 10) { pd.moved = true; if (!pd.lp) clearTimeout(pd.timer); if (!multi && Math.abs(dx) > Math.abs(dy)) pd.swipe = true; }
+  if (pd.op && pd.moved) { const key = keyAt(e.clientX, e.clientY); if (key) applySel(key, pd.op); }
+  else if (pd.swipe) { CW.style.transition = 'none'; CW.style.transform = `translateX(${dx * .6}px)`; CW.style.opacity = String(1 - Math.min(.5, Math.abs(dx) / 600)); }
+});
+CW.addEventListener('pointerup', e => {
+  if (!pd) return; clearTimeout(pd.timer); const p = pd; pd = null;
+  if (p.lp || p.op) return;
+  const dx = e.clientX - p.x;
+  if (p.swipe) {
+    if (Math.abs(dx) > 60) moveMonth(dx < 0 ? 1 : -1);
+    else { CW.style.transition = 'transform .25s, opacity .25s'; CW.style.transform = 'none'; CW.style.opacity = '1'; }
+    return;
+  }
+  if (!p.moved && p.key) openDay(p.key);
+});
+CW.addEventListener('pointercancel', () => { if (!pd) return; clearTimeout(pd.timer); if (pd.swipe) { CW.style.transition = 'transform .25s, opacity .25s'; CW.style.transform = 'none'; CW.style.opacity = '1'; } pd = null; });
+CW.addEventListener('contextmenu', e => e.preventDefault());
 
-/* ---- nastavenia ---- */
-function openSet(){draft={cats:JSON.parse(JSON.stringify(S.cats)),theme:S.theme,tax:JSON.parse(JSON.stringify(S.tax))};drawCats();drawTax();$('ton').checked=draft.tax.on;$('tres').value=draft.tax.res?String(draft.tax.res).replace('.',','):'';$('sth').value=draft.theme;drawBk();openOv('sov')}
-function drawBk(){$('lbk').textContent=S.lastExport?'Posledná záloha: '+new Date(S.lastExport).toLocaleDateString('sk-SK'):'Zatiaľ si nerobil žiadnu zálohu.'}
-function drawCats(){$('scats').innerHTML=draft.cats.map((c,i)=>`<div class="row">
- <div class="rh"><input type="text" data-n="${i}" value="${esc(c.name)}" placeholder="Názov práce" maxlength="60"><button class="del" data-d="${i}" aria-label="Zmazať">🗑</button></div>
- <div class="pay"><select data-p="${i}"><option value="day"${c.pay!=='hour'?' selected':''}>Fixná suma za deň</option><option value="hour"${c.pay==='hour'?' selected':''}>Hodinová sadzba</option></select>
- <input type="text" inputmode="decimal" data-r="${i}" value="${c.rate?String(c.rate).replace('.',','):''}" placeholder="${c.pay==='hour'?'€ / hod.':'€ / deň'}"></div>
- <p class="hint">${c.pay==='hour'?'Zárobok = odpracované hodiny × sadzba.':'Zárobok = počet dní × suma. Čas sa dá zapisovať aj tu – hodiny sa spočítajú, ale zárobok nemenia. Ak sa neplatí (napr. voľno), nechaj sumu prázdnu.'}</p>
- <label class="ck${c.pay==='hour'?' dis':''}"><input type="checkbox" data-t="${i}"${tracks(c)?' checked':''}${c.pay==='hour'?' disabled':''}>Zaznamenávať čas (začiatok – koniec)</label>
- ${c.pay==='hour'?'<p class="hint">Pri hodinovej sadzbe sa čas zaznamenáva vždy, počíta sa z neho zárobok.</p>':''}
- <label class="ck"><input type="checkbox" data-tp="${i}"${c.tips?' checked':''}>Zapisovať tringelty</label>
- <label class="ck"><input type="checkbox" data-cr="${i}"${c.crew?' checked':''}>Zapisovať auto (ŠPZ) a s kým som bol</label>
- ${c.crew?`<label class="l" style="margin-top:6px">Príplatok, keď idem sám (€ za deň)</label><input type="text" inputmode="decimal" data-sb="${i}" value="${c.soloB?String(c.soloB).replace('.',','):''}" placeholder="0">`:''}
- <label class="l" style="margin-top:10px">Mesačná zrážka – fond opráv (€, nepovinné)</label><input type="text" inputmode="decimal" data-fd="${i}" value="${c.fond?String(c.fond).replace('.',','):''}" placeholder="0">
- <p class="hint">Odpočíta sa raz za mesiac, ak máš v ňom aspoň jeden deň tejto práce.</p>
- <label class="ck"><input type="checkbox" data-w="${i}"${c.work?' checked':''}>Počítať ako pracovný deň</label>
- <div class="sws">${HUES.map(h=>`<span class="sw${h===c.h?' on':''}" style="--h:${h}" data-s="${i}:${h}"></span>`).join('')}</div></div>`).join('')}
-$('scats').addEventListener('input',e=>{const d=e.target.dataset;if(d.n!=null)draft.cats[d.n].name=e.target.value;if(d.r!=null)draft.cats[d.r].rate=num(e.target.value);if(d.sb!=null)draft.cats[d.sb].soloB=num(e.target.value);if(d.fd!=null)draft.cats[d.fd].fond=num(e.target.value)});
-$('scats').addEventListener('change',e=>{const d=e.target.dataset;if(d.p!=null){draft.cats[d.p].pay=e.target.value;if(e.target.value==='hour')draft.cats[d.p].track=true;drawCats()}
- else if(d.t!=null)draft.cats[d.t].track=e.target.checked;else if(d.tp!=null)draft.cats[d.tp].tips=e.target.checked;else if(d.cr!=null){draft.cats[d.cr].crew=e.target.checked;if(draft.cats[d.cr].soloB==null)draft.cats[d.cr].soloB=10;drawCats()}else if(d.w!=null)draft.cats[d.w].work=e.target.checked});
-$('scats').addEventListener('click',e=>{const t=e.target,d=t.dataset;
- if(d.s){const[i,h]=d.s.split(':');draft.cats[i].h=+h;drawCats()}
- else if(d.d!=null){const c=draft.cats[d.d],n=Object.values(S.days).filter(x=>x===c.id).length;
-  if(n&&!confirm(`„${c.name}“ je priradená ${n} dňom. Po uložení sa tieto dni z kalendára vymažú. Pokračovať?`))return;draft.cats.splice(d.d,1);drawCats()}});
-$('sadd').onclick=()=>{const used=draft.cats.map(c=>c.h),h=HUES.find(x=>!used.includes(x))??230;draft.cats.push({id:'c'+Date.now().toString(36),name:'',work:true,h,pay:'day',rate:0,track:false});drawCats();const ins=$('scats').querySelectorAll('input[data-n]');ins[ins.length-1].focus()};
-$('sth').onchange=e=>{draft.theme=e.target.value};
-const n2=v=>v?(+v).toFixed(2).replace('.',','):'';
-function mOpts(sel){const y0=new Date().getFullYear(),ys=new Set();for(let y=y0-3;y<=y0+6;y++)ys.add(y);ys.add(+sel.slice(0,4));let o='';[...ys].sort().forEach(y=>{for(let m=1;m<=12;m++){const v=y+'-'+pad(m);o+=`<option value="${v}"${v===sel?' selected':''}>${m}/${y}</option>`}});return o}
-function drawTax(){$('todv').innerHTML=draft.tax.hist.map((h,i)=>`<div class="oh"><div><label class="l">Od mesiaca</label><select data-of="${i}">${mOpts(h.from)}</select></div><div><label class="l">Zdrav. €</label><input type="text" inputmode="decimal" data-zp="${i}" value="${n2(h.zp)}"></div><div><label class="l">Soc. €</label><input type="text" inputmode="decimal" data-sp="${i}" value="${n2(h.sp)}"></div><button class="del" data-od="${i}" aria-label="Zmazať"${draft.tax.hist.length<2?' style="visibility:hidden"':''}>🗑</button></div>`).join('')}
-const numz=v=>{const x=parseFloat(String(v).replace(/\s/g,'').replace(',','.'));return isFinite(x)&&x>=0?x:0};
-$('todv').addEventListener('input',e=>{const d=e.target.dataset;if(d.zp!=null)draft.tax.hist[d.zp].zp=numz(e.target.value);if(d.sp!=null)draft.tax.hist[d.sp].sp=numz(e.target.value)});
-$('todv').addEventListener('change',e=>{const d=e.target.dataset;if(d.of!=null&&/^\d{4}-\d\d$/.test(e.target.value))draft.tax.hist[d.of].from=e.target.value});
-$('todv').addEventListener('click',e=>{const d=e.target.dataset;if(d.od!=null&&draft.tax.hist.length>1){draft.tax.hist.splice(d.od,1);drawTax()}});
-$('tadd').onclick=()=>{const h=draft.tax.hist,last=h[h.length-1],t=new Date(),y=Math.max(t.getFullYear()+1,+last.from.slice(0,4)+1);h.push({from:y+'-01',zp:last.zp,sp:last.sp});drawTax()};
-$('ton').onchange=e=>{draft.tax.on=e.target.checked};
-$('tres').oninput=e=>{draft.tax.res=Math.min(100,numz(e.target.value))};
-$('ssv').onclick=()=>{S.cats=draft.cats.map(c=>Object.assign(c,{name:c.name.trim()||'Bez názvu',track:c.pay==='hour'||!!c.track}));S.theme=draft.theme;draft.tax.hist.sort((a,b)=>a.from<b.from?-1:1);S.tax=draft.tax;
- for(const x in S.days)if(!cat(S.days[x]))delete S.days[x];save();applyTheme();closeOv('sov');render();toast('Nastavenia uložené')};
-$('scn').onclick=$('sx').onclick=()=>closeOv('sov');
-$('st').onclick=openSet;
+/* ---------- Výber viacerých dní ---------- */
+function renderSelChips() {
+  $('selchips').innerHTML = S.cats.map(c => `<button class="chip" style="--h:${c.h}" data-c="${c.id}">${esc(c.name)}</button>`).join('') + '<button class="chip gray" data-c="">Vymazať</button>';
+}
+function clearSel() { sel.clear(); CW.querySelectorAll('.day.sel').forEach(e => e.classList.remove('sel')); $('cnt').textContent = 0; }
+function setMulti(on) {
+  multi = on; if (!on) clearSel();
+  document.body.classList.toggle('multi', on); CW.classList.toggle('multi', on);
+  $('tabs').classList.toggle('hide', on);
+  $('ms').textContent = on ? 'Hotovo' : 'Vybrať viac dní';
+  if (on) renderSelChips();
+}
+$('ms').onclick = () => setMulti(!multi);
+$('selclr').onclick = clearSel;
+let sdn = null;
+$('selchips').addEventListener('pointerdown', e => { sdn = e.target.closest('.chip'); });
+$('selchips').addEventListener('pointerup', e => {
+  const b = e.target.closest('.chip'); if (!b || b !== sdn) return; sdn = null;
+  if (!sel.size) { toast('Najprv ťukni na dni v kalendári'); return; }
+  const id = b.dataset.c, n = sel.size;
+  sel.forEach(x => { if (id) S.days[x] = id; else { delete S.days[x]; delete S.t[x]; } });
+  sel.clear(); save(); renderCal(); renderSum(); $('cnt').textContent = 0;
+  toast(id ? `${cat(id).name}: ${n} ${n === 1 ? 'deň' : dniW(n)}` : `Vymazané: ${n}`);
+});
 
-/* ---- záloha ---- */
-async function exportData(){const d=new Date(),name=`planovac-zaloha-${kd(d)}.json`,txt=JSON.stringify(Object.assign({},S,{lastExport:Date.now()}),null,1);
- const done=()=>{S.lastExport=Date.now();save();drawBk();render();toast('Záloha vytvorená')};
- try{const file=new File([txt],name,{type:'application/json'});
-  if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});done();return}
- }catch(e){if(e&&e.name==='AbortError')return}
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download=name;document.body.appendChild(a);a.click();
- setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);done()}
-$('exp').onclick=exportData;
-$('imp').onclick=()=>$('fi').click();
-$('fi').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
- try{const o=JSON.parse(await f.text());if(!o||!Array.isArray(o.cats)||!o.days||typeof o.days!=='object')throw new Error('Toto nie je záloha Plánovača smien.');
-  const nd=Object.keys(o.days).length;if(!confirm(`Načítať zálohu (${o.cats.length} kategórií, ${nd} označených dní)? Všetky súčasné dáta v tomto zariadení sa nahradia.`))return;
-  const keep=S.lastExport;S=normalize(o);if(!S.lastExport)S.lastExport=keep;save();applyTheme();closeOv('sov');render();toast('Záloha načítaná')}
- catch(err){alert('Import zlyhal: '+(err.message||err))}};
+/* =====================================================================
+   DETAIL DŇA (vysúvací panel)
+   ===================================================================== */
+let dKey = null;
+function tget(key) { return S.t[key] || (S.t[key] = { s:'', e:'', b:0, n:'', tip:0, car:'', mate:'', solo:false }); }
+function tclean(key) { const t = S.t[key]; if (t && !t.s && !t.e && !t.n && !t.tip && !t.car && !t.mate && !t.solo) delete S.t[key]; }
+function openDay(key) { dKey = key; drawDay(); openSheet('sDay'); }
+function drawDay() {
+  const key = dKey, d = pk(key), c = cat(S.days[key]), t = S.t[key] || {}, mk = key.slice(0, 7);
+  if (d.getMonth() !== V.getMonth() || d.getFullYear() !== V.getFullYear()) { V = new Date(d.getFullYear(), d.getMonth(), 1); renderCal(); renderSum(); }
+  $('dt').textContent = d.toLocaleDateString('sk-SK', { weekday:'short', day:'numeric', month:'long' }).replace(/^./, x => x.toUpperCase());
+  let h = `<div><div class="fl">Práca</div><div class="dchips" id="dch">${S.cats.map(x => `<button class="chip${c && c.id === x.id ? ' on' : ''}" style="--h:${x.h}" data-c="${x.id}">${esc(x.name)}</button>`).join('')}${c ? '<button class="chip gray" data-c="">Žiadna</button>' : ''}</div></div>`;
+  if (tracks(c)) {
+    let bo = ''; for (let b = 0; b <= 240; b += 5) bo += `<option value="${b}"${(+t.b || 0) === b ? ' selected' : ''}>${b} min</option>`;
+    h += `<div class="two"><div><div class="fl">Začiatok</div><input class="inp" type="time" id="ds" value="${t.s || ''}"></div><div><div class="fl">Koniec</div><input class="inp" type="time" id="de" value="${t.e || ''}"></div></div>
+      <div class="two"><div><div class="fl">Prestávka</div><select class="inp" id="dbr">${bo}</select></div><div><div class="fl">Odpracované</div><div class="res" id="dres"></div></div></div>
+      ${S.lastT && !t.s && !t.e ? `<button class="lnk" id="dq" style="align-self:center">Vyplniť ako naposledy: ${hm(S.lastT.s)} – ${hm(S.lastT.e)}</button>` : ''}`;
+  }
+  if (c && c.crew) {
+    const dl = f => [...new Set(Object.values(S.t).map(x => x[f]).filter(Boolean))].sort().map(v => `<option value="${esc(v)}">`).join('');
+    h += `<div class="two"><div><div class="fl">Auto (ŠPZ)</div><input class="inp" id="dcar" maxlength="20" placeholder="napr. 154" list="dlcar" autocomplete="off" value="${esc(t.car || '')}"><datalist id="dlcar">${dl('car')}</datalist></div>
+      <div><div class="fl">S kým som bol</div><input class="inp" id="dmate" maxlength="40" placeholder="napr. Peťo" list="dlmate" autocomplete="off" autocapitalize="words" value="${esc(t.mate || '')}"${t.solo ? ' disabled' : ''}><datalist id="dlmate">${dl('mate')}</datalist></div></div>`;
+  }
+  if (c && (c.tips || c.crew)) {
+    const sb = c.crew ? cv(c, mk).soloB : 0;
+    h += `<div class="two" style="align-items:end">${c.tips ? `<div><div class="fl">Tringelt (€)</div><input class="inp" id="dtip" inputmode="decimal" placeholder="0" value="${t.tip ? String(t.tip).replace('.', ',') : ''}"></div>` : '<div></div>'}
+      ${c.crew ? `<label class="solo"><span>Išiel som sám${sb ? `<small>+${fmt(sb)}</small>` : ''}</span><input type="checkbox" class="sw" id="dsolo"${t.solo ? ' checked' : ''}></label>` : '<div></div>'}</div>`;
+  }
+  h += `<div><div class="fl">Poznámka</div><textarea class="inp" id="dnote" rows="2" placeholder="napr. čo si robil">${esc(t.n || '')}</textarea></div><div id="dcp"></div>`;
+  $('db').innerHTML = h; updRes(); updCopy();
+}
+function updRes() {
+  const r = $('dres'); if (!r) return; const x = dayH(dKey), t = S.t[dKey];
+  if (x === null) { r.className = 'res muted'; r.textContent = t && (t.s || t.e) ? 'doplň čas' : '–'; }
+  else if (x === -1) { r.className = 'res warn'; r.textContent = 'koniec pred začiatkom'; }
+  else { r.className = 'res'; r.textContent = fmtH(x) + ' h'; }
+}
+function copyText(key, force) {
+  const d = pk(key), t = S.t[key] || {}, c = cat(S.days[key]);
+  let l = d.getDate() + '.' + (d.getMonth() + 1) + '.', x = false;
+  if (tracks(c) && t.s && t.e) { l += ' - ' + hm(t.s) + ' - ' + hm(t.e); x = true; }
+  if (c && c.tips) { l += ' (' + eur(+t.tip || 0) + ')'; x = true; }
+  if (c && c.crew) { const cm = [(t.car || '').trim(), t.solo ? 'sám' : (t.mate || '').trim()].filter(Boolean).join(' '); if (cm) { l += ' ' + cm; x = true; } }
+  const n = (t.n || '').trim(); if (n) { l += (c && (c.tips || c.crew) ? ' ' : ' - ') + n; x = true; }
+  return x || force ? l : '';
+}
+function updCopy() {
+  const el = $('dcp'); if (!el) return; const tx = copyText(dKey);
+  el.innerHTML = tx ? `<div class="cpv"><span>${esc(tx)}</span><button class="cpb" id="dcopy">${ICO.copy}Kopírovať</button></div>` : '';
+}
+function setT(f, v) {
+  const t = tget(dKey); t[f] = v;
+  if ((f === 's' || f === 'e' || f === 'b') && t.s && t.e && dayH(dKey) >= 0) S.lastT = { s:t.s, e:t.e };
+  tclean(dKey); save(); updRes(); updCopy();
+  if (f === 'n') renderCalSoon(); else { renderCal(); renderSum(); }
+}
+$('db').addEventListener('click', e => {
+  const b = e.target.closest('.chip');
+  if (b && b.parentNode.id === 'dch') { const id = b.dataset.c; if (id) S.days[dKey] = id; else delete S.days[dKey]; save(); renderCal(); renderSum(); drawDay(); return; }
+  const id = e.target.closest('button') && e.target.closest('button').id;
+  if (id === 'dcopy') doCopy(copyText(dKey));
+  else if (id === 'dq') { const t = tget(dKey); t.s = S.lastT.s; t.e = S.lastT.e; save(); renderCal(); renderSum(); drawDay(); }
+});
+$('db').addEventListener('input', e => {
+  const id = e.target.id, v = e.target.value;
+  if (id === 'ds') setT('s', vt(v)); else if (id === 'de') setT('e', vt(v));
+  else if (id === 'dnote') setT('n', v.slice(0, 2000));
+  else if (id === 'dtip') setT('tip', num(v));
+  else if (id === 'dcar') setT('car', v.trim().slice(0, 20));
+  else if (id === 'dmate') setT('mate', v.trim().slice(0, 40));
+});
+$('db').addEventListener('change', e => {
+  const id = e.target.id;
+  if (id === 'dbr') setT('b', +e.target.value || 0);
+  else if (id === 'ds') setT('s', vt(e.target.value)); else if (id === 'de') setT('e', vt(e.target.value));
+  else if (id === 'dsolo') { setT('solo', e.target.checked); const m = $('dmate'); if (m) m.disabled = e.target.checked; }
+});
+const stepDay = n => { const d = pk(dKey); d.setDate(d.getDate() + n); dKey = kd(d); drawDay(); };
+$('dp').innerHTML = ICO.l; $('dn').innerHTML = ICO.r;
+$('dp').onclick = () => stepDay(-1); $('dn').onclick = () => stepDay(1);
+$('dclr').onclick = () => { delete S.days[dKey]; delete S.t[dKey]; save(); renderCal(); renderSum(); drawDay(); toast('Deň vymazaný'); };
+$('dok').onclick = () => closeSheet();
 
-/* ---- okná ---- */
-let ovAt=0;function openOv(id){ovAt=Date.now();$(id).classList.add('on')}
-function closeOv(id){$(id).classList.remove('on')}
-document.querySelectorAll('.ov').forEach(o=>o.addEventListener('click',e=>{if(e.target===o&&Date.now()-ovAt>600)closeOv(o.id)}));
-addEventListener('keydown',e=>{if(e.key==='Escape'){document.querySelectorAll('.ov.on').forEach(o=>closeOv(o.id));if(multi)setMulti(false);return}
- if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)||document.querySelector('.ov.on'))return;
- if(e.key==='ArrowLeft')mv(-1);else if(e.key==='ArrowRight')mv(1)});
+/* ---------- Vysúvacie panely: otvorenie, zatvorenie, potiahnutie nadol ---------- */
+let openSh = null, shAt = 0;
+function openSheet(id) { shAt = Date.now(); if (openSh && openSh !== id) $(openSh).classList.remove('on'); openSh = id; $(id).classList.add('on'); $('dim').classList.add('on'); }
+function closeSheet() { if (!openSh) return; const el = $(openSh); el.classList.remove('on'); el.style.transform = ''; $('dim').classList.remove('on'); if (document.activeElement) document.activeElement.blur(); openSh = null; }
+$('dim').onclick = () => { if (Date.now() - shAt > 500) closeSheet(); };  // ignoruj „duchovné“ ťuknutie hneď po otvorení
+document.querySelectorAll('.sheet').forEach(sh => {
+  let sy = null, dy = 0;
+  sh.addEventListener('pointerdown', e => { if (!e.target.closest('[data-grab]') || e.target.closest('button')) return; sy = e.clientY; dy = 0; sh.classList.add('drag'); sh.setPointerCapture && sh.setPointerCapture(e.pointerId); });
+  sh.addEventListener('pointermove', e => { if (sy == null) return; dy = Math.max(0, e.clientY - sy); sh.style.transform = `translateY(${dy}px)`; });
+  const end = () => { if (sy == null) return; sy = null; sh.classList.remove('drag'); if (dy > 110) closeSheet(); else sh.style.transform = ''; };
+  sh.addEventListener('pointerup', end); sh.addEventListener('pointercancel', end);
+});
+
+/* ---------- Výber mesiaca ---------- */
+let PY = 0;
+function drawMp() {
+  const t = new Date(); $('pyt').textContent = PY;
+  $('mg').innerHTML = MN.map((n, i) => `<button class="mo${PY === V.getFullYear() && i === V.getMonth() ? ' cur' : ''}${PY === t.getFullYear() && i === t.getMonth() ? ' cu' : ''}" data-m="${i}">${n}</button>`).join('');
+}
+$('py0').innerHTML = ICO.l; $('py1').innerHTML = ICO.r;
+$('mt').onclick = () => { PY = V.getFullYear(); drawMp(); openSheet('sMon'); };
+$('py0').onclick = () => { PY--; drawMp(); }; $('py1').onclick = () => { PY++; drawMp(); };
+$('mg').onclick = e => { const b = e.target.closest('.mo'); if (!b) return; V = new Date(PY, +b.dataset.m, 1); closeSheet(); renderCal(); renderSum(); };
+
+/* =====================================================================
+   PREHĽAD
+   ===================================================================== */
+function renderSum() {
+  const y = V.getFullYear(), m = V.getMonth(), mk = mkOf(y, m), R = stats(y, m), now = new Date(), tk = todayKey();
+  const cur = now.getFullYear() === y && now.getMonth() === m, past = mk < mkOf(now.getFullYear(), now.getMonth());
+  let h = `<div class="hd"><div><div class="sub">${MN[m]} ${y}</div><h1>Prehľad</h1></div><div style="display:flex;gap:8px"><button class="gb" data-smv="-1" aria-label="Predchádzajúci mesiac">${ICO.l}</button><button class="gb" data-smv="1" aria-label="Ďalší mesiac">${ICO.r}</button></div></div>`;
+  // zarobené k dnešku
+  if (R.earn > 0 || cur) {
+    const T = cur ? stats(y, m, tk) : R, val = cur ? T.earn : R.earn, plan = Math.max(R.earn, 0.0001);
+    const segs = S.cats.filter(c => T.P[c.id].m > 0).map(c => `<span style="width:${Math.min(100, T.P[c.id].m / plan * 100)}%;background:hsl(${c.h},75%,60%)"></span>`).join('');
+    h += `<div class="card" style="padding:14px 16px"><div class="row2" style="padding:0"><span class="mut" style="font-size:14px">${cur ? 'Zarobené k dnešku' : past ? 'Zarobené v mesiaci' : 'Plán mesiaca'}</span>${cur ? `<span class="mut" style="font-size:12px">${now.getDate()}. ${now.getMonth() + 1}.</span>` : ''}</div>
+      <div class="row2" style="padding:0;align-items:baseline;margin-top:2px"><span style="font-size:28px;font-weight:700;letter-spacing:-.02em">${fmt(val)}</span>${cur ? `<span class="mut" style="font-size:13px">z plánu ${fmt(R.earn)}</span>` : ''}</div>
+      <div class="prog">${segs}</div></div>`;
+  }
+  h += `<div class="box3"><div class="card box"><div class="l">Prac. dni</div><b>${R.w}</b></div><div class="card box"><div class="l">Hodiny</div><b>${fmtH(R.hrs)} h</b></div><div class="card box"><div class="l">Tringelty</div><b>${R.tips ? '+ ' : ''}${fmt(R.tips)}</b></div></div>`;
+  h += `<div class="card lines"><div><span>Hrubý zárobok</span><span>${fmt(R.earn)}</span></div>` +
+    (S.tax.on ? `<div class="minus"><span>Zdravotné + sociálne</span><span>−${fmt(R.zp + R.sp)}</span></div>${S.tax.res ? `<div class="minus"><span>Rezerva na daň ${fmtH(S.tax.res)} %</span><span>−${fmt(R.rz)}</span></div>` : ''}<div class="tot"><span>Čistý odhad</span><span${R.net < 0 ? ' style="color:var(--red)"' : ''}>${fmt(R.net)}</span></div>` : '') + '</div>';
+  const paid = S.cats.filter(c => R.P[c.id].d && (cv(c, mk).rate > 0 || R.P[c.id].tip > 0 || c.work));
+  paid.forEach(c => {
+    const p = R.P[c.id], v = cv(c, mk), parts = [];
+    parts.push(c.pay === 'hour' ? `${p.d} ${dniW(p.d)} · ${fmtH(p.h)} h × ${fmt(v.rate)}` : `${p.d} × ${fmt(v.rate)}${tracks(c) ? ` · ${fmtH(p.h)} h` : ''}`);
+    if (p.solo) parts.push(`sám ${p.solo}×`); if (p.fd) parts.push(`fond −${fmt(p.fd)}`);
+    h += `<div class="jc" style="--h:${c.h}"><div style="min-width:0"><div class="nm">${esc(c.name)}</div><small>${parts.join(' · ')}</small>${p.tip ? `<small>tringelty navyše ${fmt(p.tip)}</small>` : ''}${p.miss ? `<small style="color:#ffb340">⚠ ${p.miss} ${dniW(p.miss)} bez času</small>` : ''}</div><div class="am">${fmt(p.m)}</div></div>`;
+  });
+  const cp = S.cats.filter(c => R.P[c.id].d && c.work);
+  if (cp.length) h += `<div class="sec">Kopírovať mesiac</div><div class="cpy">${cp.map(c => `<button class="chip" style="--h:${c.h}" data-mcp="${c.id}">${ICO.copy}${esc(c.name)}</button>`).join('')}</div>`;
+  h += `<p class="note">${S.tax.on ? 'Odhad. Daň sa reálne platí raz ročne v daňovom priznaní.' : 'Hrubý odhad, bez daní a odvodov.'}</p>`;
+  $('sum').innerHTML = h;
+}
+$('sum').addEventListener('click', e => {
+  const b = e.target.closest('[data-mcp]'); if (b) { copyRich(monthText(b.dataset.mcp)); return; }
+  const mv = e.target.closest('[data-smv]'); if (mv) { V = new Date(V.getFullYear(), V.getMonth() + +mv.dataset.smv, 1); renderCal(); renderSum(); }
+});
+function monthText(cid) {
+  const y = V.getFullYear(), m = V.getMonth(), mk = mkOf(y, m), dim = new Date(y, m + 1, 0).getDate(), c = cat(cid), v = cv(c, mk), L = [MN[m]];
+  let d0 = 0, h = 0, tip = 0, so = 0;
+  for (let d = 1; d <= dim; d++) {
+    const key = k(y, m, d); if (S.days[key] !== cid) continue; d0++; L.push(copyText(key, true));
+    const x = dayH(key); if (tracks(c) && x > 0) h += x;
+    const t = S.t[key]; if (c.tips && t) tip += +t.tip || 0; if (c.crew && t && t.solo) so++;
+  }
+  if (c.tips) {
+    const e = c.pay === 'hour' ? v.rate * h : v.rate * d0, sb = so * v.soloB, fd = d0 && v.fond ? v.fond : 0;
+    L.push('', (c.pay === 'hour' ? fmtH(h) + ' h' : d0 + ' ' + dniW(d0)) + ' = ' + eur(e) + (fd ? ' - ' + eur(fd) + '(fond)' : ''));
+    if (sb) L.push('Sám ' + so + '× = ' + eur(sb));
+    L.push('Tringelt = ' + eur(tip), 'Celkovo = ' + eur(e + sb + tip - fd));
+  }
+  return L.join('\n');
+}
+
+/* ---------- Kopírovanie ---------- */
+async function doCopy(tx) {
+  try { await navigator.clipboard.writeText(tx); toast('Skopírované'); return; } catch (e) {}
+  const ta = document.createElement('textarea'); ta.value = tx; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:absolute;left:-9999px;top:0';
+  document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, tx.length);
+  let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} ta.remove(); toast(ok ? 'Skopírované' : 'Kopírovanie zlyhalo');
+}
+// prvý riadok (názov mesiaca) hrubým písmom – v Poznámkach ostane tučný
+function copyRich(tx) {
+  const L = tx.split('\n'), html = '<b>' + esc(L[0]) + '</b><br>' + L.slice(1).map(esc).join('<br>');
+  try {
+    if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+      navigator.clipboard.write([new ClipboardItem({ 'text/html':new Blob([html], { type:'text/html' }), 'text/plain':new Blob([tx], { type:'text/plain' }) })]).then(() => toast('Skopírované'), () => doCopy(tx));
+      return;
+    }
+  } catch (e) {}
+  doCopy(tx);
+}
+
+/* =====================================================================
+   NASTAVENIA
+   ===================================================================== */
+function renderSet() {
+  const mk = mkOf(new Date().getFullYear(), new Date().getMonth()), o = odv(mk);
+  const jobs = S.cats.map(c => {
+    const v = cv(c, mk), bits = [];
+    bits.push(v.rate ? (c.pay === 'hour' ? `${fmt(v.rate)} / hod.` : `${fmt(v.rate)} / deň`) : 'bez platu');
+    if (tracks(c)) bits.push('čas'); if (c.tips) bits.push('tringelty'); if (c.crew) bits.push('auto'); if (v.fond) bits.push('fond');
+    return `<button class="li" data-job="${c.id}" style="--h:${c.h};min-height:56px"><span class="sq" style="--h:${c.h}"></span><span class="f"><div>${esc(c.name)}</div><div class="s">${bits.join(' · ')}</div></span>${ICO.chev}</button>`;
+  }).join('');
+  const th = { auto:'Podľa iPhonu', light:'Vždy svetlý', dark:'Vždy tmavý' };
+  $('set').innerHTML = `<div class="hd"><h1>Nastavenia</h1></div>
+    <div class="sec">Moje práce</div><div class="list">${jobs}<button class="li blue" id="addjob" style="min-height:48px">+ Pridať prácu</button></div>
+    <div class="sec">Čistý zárobok (SZČO)</div><div class="list">
+      <label class="li"><span class="f">Počítať čistý zárobok</span><input type="checkbox" class="sw" id="taxon"${S.tax.on ? ' checked' : ''}></label>
+      <button class="li" data-push="pOdv"><span class="f">Odvody</span><span class="r">${fmt(o.zp + o.sp)} / mes.</span>${ICO.chev}</button>
+      <button class="li" data-push="pOdv"><span class="f">Rezerva na daň</span><span class="r">${fmtH(S.tax.res)} %</span>${ICO.chev}</button>
+    </div>
+    <div class="sec">Dáta</div><div class="list">
+      <div class="li rel"><span class="f">Svetlý / tmavý režim</span><span class="r">${th[S.theme]}</span>${ICO.chev}
+        <select id="theme" aria-label="Svetlý alebo tmavý režim"><option value="auto"${S.theme === 'auto' ? ' selected' : ''}>Podľa iPhonu</option><option value="dark"${S.theme === 'dark' ? ' selected' : ''}>Vždy tmavý</option><option value="light"${S.theme === 'light' ? ' selected' : ''}>Vždy svetlý</option></select></div>
+      <button class="li blue" id="exp"><span class="f">Exportovať zálohu</span><span class="r" style="font-size:13px">${S.lastExport ? 'naposledy ' + new Date(S.lastExport).toLocaleDateString('sk-SK') : 'ešte nikdy'}</span></button>
+      <button class="li blue" id="imp"><span class="f">Importovať zálohu</span></button>
+    </div>
+    <p class="note">Všetky dáta sú uložené iba v tomto zariadení a aplikácia nič neodosiela na internet. Ak ikonu vymažeš z plochy, vymažú sa aj dáta – preto si rob zálohu. Importovať sa dá aj súbor data.json z PC verzie.</p>`;
+}
+$('set').addEventListener('click', e => {
+  const j = e.target.closest('[data-job]'); if (j) { openJob(j.dataset.job); return; }
+  const p = e.target.closest('[data-push]'); if (p) { drawOdv(); openPush('pOdv'); return; }
+  const id = e.target.closest('button') && e.target.closest('button').id;
+  if (id === 'addjob') {
+    const used = S.cats.map(c => c.h), h = HUES.find(x => !used.includes(x)) ?? 230;
+    const c = normCat({ id:'c' + Date.now().toString(36), name:'Nová práca', work:true, h, pay:'day', rate:0 });
+    S.cats.push(c); save(); renderAll(); openJob(c.id);
+  }
+  else if (id === 'exp') exportData();
+  else if (id === 'imp') $('fi').click();
+});
+$('set').addEventListener('change', e => {
+  if (e.target.id === 'taxon') { S.tax.on = e.target.checked; save(); renderAll(); }
+  else if (e.target.id === 'theme') { S.theme = e.target.value; save(); applyTheme(); renderSet(); }
+});
+
+/* ---------- Podstránky (detail práce, odvody) ---------- */
+let pushOpen = null;
+function openPush(id) { pushOpen = id; $(id).scrollTop = 0; $(id).classList.add('on'); }
+function closePush() { if (!pushOpen) return; if (pushOpen === 'pJob') leaveJob(); $(pushOpen).classList.remove('on'); pushOpen = null; renderAll(); }
+
+function mOpts(sel) {
+  const y0 = new Date().getFullYear(), ys = new Set(); for (let y = y0 - 3; y <= y0 + 6; y++) ys.add(y); if (sel !== '2000-01') ys.add(+sel.slice(0, 4));
+  let o = sel === '2000-01' ? '<option value="2000-01" selected>od začiatku</option>' : '<option value="2000-01">od začiatku</option>';
+  [...ys].sort().forEach(y => { for (let m = 1; m <= 12; m++) { const v = y + '-' + pad(m); o += `<option value="${v}"${v === sel ? ' selected' : ''}>${m}/${y}</option>`; } });
+  return o;
+}
+
+let jobId = null;
+function openJob(id) { jobId = id; drawJob(); openPush('pJob'); }
+function leaveJob() { const c = cat(jobId); if (c && !c.name.trim()) { c.name = 'Bez názvu'; save(); } }
+function drawJob() {
+  const c = cat(jobId); if (!c) return;
+  const used = Object.values(S.days).filter(x => x === c.id).length;
+  const cols = ['1.3fr', '1fr']; if (c.crew) cols.push('1fr'); cols.push('1fr'); cols.push('36px');
+  const per = c.rh.map((r, i) => `<div class="per" style="grid-template-columns:${cols.join(' ')}">
+      <div><div class="lb">Od</div><select class="inp" data-rf="${i}">${mOpts(r.from)}</select></div>
+      <div><div class="lb">${c.pay === 'hour' ? '€ / hod.' : '€ / deň'}</div><input class="inp r" inputmode="decimal" data-rr="${i}" value="${r.rate ? String(r.rate).replace('.', ',') : ''}" placeholder="0"></div>
+      ${c.crew ? `<div><div class="lb">Sám +€</div><input class="inp r" inputmode="decimal" data-rs="${i}" value="${r.soloB ? String(r.soloB).replace('.', ',') : ''}" placeholder="0"></div>` : ''}
+      <div><div class="lb">Fond −€</div><input class="inp r" inputmode="decimal" data-rd="${i}" value="${r.fond ? String(r.fond).replace('.', ',') : ''}" placeholder="0"></div>
+      <button class="del" data-rx="${i}" aria-label="Zmazať obdobie"${c.rh.length < 2 ? ' style="visibility:hidden"' : ''}>✕</button></div>`).join('');
+  $('job').innerHTML = `<div class="ptop"><button class="back" data-back>${ICO.l}Nastavenia</button></div>
+    <div class="ph"><span class="sq" style="--h:${c.h}"></span><h1>${esc(c.name || 'Bez názvu')}</h1></div>
+    <div class="sec">Názov a farba</div>
+    <div class="list"><label class="li"><span>Názov</span><input class="inp" id="jn" maxlength="60" value="${esc(c.name)}" placeholder="Názov práce"></label>
+      <div class="dots">${HUES.map(h => `<button class="dot${h === c.h ? ' on' : ''}" style="--h:${h}" data-hue="${h}" aria-label="Farba"></button>`).join('')}</div></div>
+    <div class="sec">Platba</div>
+    <div class="list"><div class="seg"><button data-pay="day" class="${c.pay !== 'hour' ? 'on' : ''}">Fixná za deň</button><button data-pay="hour" class="${c.pay === 'hour' ? 'on' : ''}">Hodinová</button></div>
+      ${per}<button class="li blue" id="addper" style="min-height:46px">+ Zmeniť sumy od mesiaca…</button></div>
+    <p class="note">${c.pay === 'hour' ? 'Zárobok = odpracované hodiny × sadzba.' : 'Zárobok = počet dní × suma. Ak sa neplatí (napr. voľno), nechaj 0.'} Nová suma platí od zvoleného mesiaca, staršie mesiace sa neprepočítajú.${c.crew ? ' „Sám“ je príplatok za deň bez závozníka.' : ''} Fond sa odpočíta raz za mesiac, ak máš aspoň jeden deň tejto práce.</p>
+    <div class="sec">Čo zapisujem pri dni</div>
+    <div class="list">
+      <label class="li" style="min-height:58px"><span class="f"><div>Zaznamenávať čas</div><div class="s">${c.pay === 'hour' ? 'pri hodinovej sadzbe vždy' : 'začiatok, koniec, prestávka'}</div></span><input type="checkbox" class="sw" data-tg="track"${tracks(c) ? ' checked' : ''}${c.pay === 'hour' ? ' disabled' : ''}></label>
+      <label class="li" style="min-height:58px"><span class="f"><div>Zapisovať tringelty</div><div class="s">súčet zvlášť, mimo zárobku</div></span><input type="checkbox" class="sw" data-tg="tips"${c.tips ? ' checked' : ''}></label>
+      <label class="li" style="min-height:58px"><span class="f"><div>Auto (ŠPZ) a s kým som bol</div><div class="s">aj „išiel som sám“ s príplatkom</div></span><input type="checkbox" class="sw" data-tg="crew"${c.crew ? ' checked' : ''}></label>
+      <label class="li" style="min-height:58px"><span class="f"><div>Počítať ako pracovný deň</div><div class="s">do počtu pracovných dní</div></span><input type="checkbox" class="sw" data-tg="work"${c.work ? ' checked' : ''}></label>
+    </div>
+    <button class="btn red" id="deljob" style="margin-top:8px">Zmazať prácu${used ? ` (${used} ${dniW(used)})` : ''}</button>`;
+}
+$('job').addEventListener('click', e => {
+  const c = cat(jobId); if (!c) return; const t = e.target;
+  if (t.closest('[data-back]')) { closePush(); return; }
+  const hue = t.closest('[data-hue]'); if (hue) { c.h = +hue.dataset.hue; save(); drawJob(); renderCal(); return; }
+  const pay = t.closest('[data-pay]'); if (pay) { c.pay = pay.dataset.pay; if (c.pay === 'hour') c.track = true; save(); drawJob(); return; }
+  const rx = t.closest('[data-rx]'); if (rx) { c.rh.splice(+rx.dataset.rx, 1); save(); drawJob(); return; }
+  const id = t.closest('button') && t.closest('button').id;
+  if (id === 'addper') {
+    const last = c.rh[c.rh.length - 1], n = new Date(); let d = new Date(n.getFullYear(), n.getMonth() + 1, 1), from = mkOf(d.getFullYear(), d.getMonth());
+    while (c.rh.some(r => r.from === from)) { d = new Date(d.getFullYear(), d.getMonth() + 1, 1); from = mkOf(d.getFullYear(), d.getMonth()); }
+    c.rh.push({ from, rate:last.rate, soloB:last.soloB, fond:last.fond }); c.rh.sort((a, b) => a.from < b.from ? -1 : 1); save(); drawJob();
+  }
+  else if (id === 'deljob') {
+    const used = Object.values(S.days).filter(x => x === c.id).length;
+    if (!confirm(`Zmazať prácu „${c.name}“?${used ? ` Z kalendára sa odstráni aj ${used} ${dniW(used)}.` : ''}`)) return;
+    S.cats = S.cats.filter(x => x.id !== c.id); for (const x in S.days) if (S.days[x] === c.id) delete S.days[x];
+    save(); jobId = null; $('pJob').classList.remove('on'); pushOpen = null; renderAll(); toast('Práca zmazaná');
+  }
+});
+$('job').addEventListener('input', e => {
+  const c = cat(jobId); if (!c) return; const d = e.target.dataset;
+  if (e.target.id === 'jn') { c.name = e.target.value.slice(0, 60); save(); const h1 = $('job').querySelector('.ph h1'); if (h1) h1.textContent = c.name || 'Bez názvu'; renderCalSoon(); }
+  else if (d.rr != null) { c.rh[d.rr].rate = num(e.target.value); save(); }
+  else if (d.rs != null) { c.rh[d.rs].soloB = num(e.target.value); save(); }
+  else if (d.rd != null) { c.rh[d.rd].fond = num(e.target.value); save(); }
+});
+$('job').addEventListener('change', e => {
+  const c = cat(jobId); if (!c) return; const d = e.target.dataset;
+  if (d.tg) { c[d.tg] = e.target.checked; if (c.pay === 'hour') c.track = true; save(); drawJob(); }
+  else if (d.rf != null) {
+    const v = e.target.value; if (c.rh.some((r, i) => i !== +d.rf && r.from === v)) { toast('Toto obdobie už existuje'); drawJob(); return; }
+    c.rh[d.rf].from = v; c.rh.sort((a, b) => a.from < b.from ? -1 : 1); save(); drawJob();
+  }
+});
+
+/* odvody a daň */
+function drawOdv() {
+  const per = S.tax.hist.map((h, i) => `<div class="per" style="grid-template-columns:1.3fr 1fr 1fr 36px">
+      <div><div class="lb">Od</div><select class="inp" data-of="${i}">${mOpts(h.from)}</select></div>
+      <div><div class="lb">Zdrav. €</div><input class="inp r" inputmode="decimal" data-zp="${i}" value="${h.zp ? h.zp.toFixed(2).replace('.', ',') : ''}" placeholder="0"></div>
+      <div><div class="lb">Soc. €</div><input class="inp r" inputmode="decimal" data-sp="${i}" value="${h.sp ? h.sp.toFixed(2).replace('.', ',') : ''}" placeholder="0"></div>
+      <button class="del" data-ox="${i}" aria-label="Zmazať obdobie"${S.tax.hist.length < 2 ? ' style="visibility:hidden"' : ''}>✕</button></div>`).join('');
+  $('odv').innerHTML = `<div class="ptop"><button class="back" data-back>${ICO.l}Nastavenia</button></div>
+    <div class="ph"><h1>Odvody a daň</h1></div>
+    <div class="sec">Mesačné odvody podľa obdobia</div>
+    <div class="list">${per}<button class="li blue" id="addodv" style="min-height:46px">+ Nové sumy od…</button></div>
+    <p class="note">Keď sa odvody zmenia (zvyčajne od januára), pridaj nový riadok. Staršie mesiace sa počítajú so starými sumami.</p>
+    <div class="sec">Daň</div>
+    <div class="list">
+      <label class="li"><span class="f">Počítať čistý zárobok</span><input type="checkbox" class="sw" id="otax"${S.tax.on ? ' checked' : ''}></label>
+      <label class="li"><span>Rezerva na daň (% z hrubého)</span><input class="inp" id="ores" inputmode="decimal" placeholder="0" value="${S.tax.res ? String(S.tax.res).replace('.', ',') : ''}"></label>
+    </div>
+    <p class="note">Odhad. Daň sa reálne platí raz ročne v daňovom priznaní, rezerva je len pomôcka.</p>`;
+}
+const numz = v => { const x = parseFloat(String(v).replace(/\s/g, '').replace(',', '.')); return isFinite(x) && x >= 0 ? x : 0; };
+$('odv').addEventListener('click', e => {
+  if (e.target.closest('[data-back]')) { closePush(); return; }
+  const x = e.target.closest('[data-ox]'); if (x && S.tax.hist.length > 1) { S.tax.hist.splice(+x.dataset.ox, 1); save(); drawOdv(); return; }
+  if (e.target.closest('#addodv')) {
+    const h = S.tax.hist, last = h[h.length - 1], y = Math.max(new Date().getFullYear() + 1, +last.from.slice(0, 4) + 1);
+    h.push({ from:y + '-01', zp:last.zp, sp:last.sp }); h.sort((a, b) => a.from < b.from ? -1 : 1); save(); drawOdv();
+  }
+});
+$('odv').addEventListener('input', e => {
+  const d = e.target.dataset;
+  if (d.zp != null) S.tax.hist[d.zp].zp = numz(e.target.value);
+  else if (d.sp != null) S.tax.hist[d.sp].sp = numz(e.target.value);
+  else if (e.target.id === 'ores') S.tax.res = Math.min(100, numz(e.target.value));
+  else return; save();
+});
+$('odv').addEventListener('change', e => {
+  const d = e.target.dataset;
+  if (e.target.id === 'otax') { S.tax.on = e.target.checked; save(); }
+  else if (d.of != null) {
+    const v = e.target.value; if (S.tax.hist.some((h, i) => i !== +d.of && h.from === v)) { toast('Toto obdobie už existuje'); drawOdv(); return; }
+    S.tax.hist[d.of].from = v; S.tax.hist.sort((a, b) => a.from < b.from ? -1 : 1); save(); drawOdv();
+  }
+});
+
+/* ---------- Záloha ---------- */
+async function exportData() {
+  const name = `planovac-zaloha-${todayKey()}.json`, txt = JSON.stringify(Object.assign({}, S, { lastExport:Date.now() }), null, 1);
+  const done = () => { S.lastExport = Date.now(); save(); renderSet(); toast('Záloha vytvorená'); };
+  try {
+    const file = new File([txt], name, { type:'application/json' });
+    if (navigator.canShare && navigator.canShare({ files:[file] })) { await navigator.share({ files:[file] }); done(); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type:'application/json' })); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); done();
+}
+$('fi').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const o = JSON.parse(await f.text());
+    if (!o || !Array.isArray(o.cats) || !o.days || typeof o.days !== 'object') throw new Error('Toto nie je záloha Plánovača smien.');
+    if (!confirm(`Načítať zálohu (${o.cats.length} prác, ${Object.keys(o.days).length} označených dní)? Všetky súčasné dáta v tomto zariadení sa nahradia.`)) return;
+    const keep = S.lastExport; S = normalize(o); if (!S.lastExport) S.lastExport = keep;
+    save(); applyTheme(); renderAll(); toast('Záloha načítaná');
+  } catch (err) { alert('Import zlyhal: ' + (err.message || err)); }
+};
+
+/* =====================================================================
+   SPODNÁ LIŠTA – ťuknutie alebo posun prsta, kapsula ide za prstom
+   ===================================================================== */
+const TABS = [['vCal', 'Kalendár', ICO.cal], ['vSum', 'Prehľad', ICO.stat], ['vSet', 'Nastavenia', ICO.set]];
+let tab = 0;
+document.querySelectorAll('.tab').forEach((b, i) => { b.innerHTML = TABS[i][2] + TABS[i][1]; });
+function capW() { const nav = $('tabs'); return (nav.clientWidth - 12) / 3; }
+function placeCap(i, px) { const cap = $('cap'); cap.style.width = capW() + 'px'; cap.style.transform = `translateX(${px != null ? px : i * capW()}px)`; }
+function setTab(i) {
+  if (i === tab) { placeCap(i); const v = $(TABS[i][0]); v.scrollTo({ top:0, behavior:'smooth' }); return; }
+  if (pushOpen) { $(pushOpen).classList.remove('on'); pushOpen = null; }
+  if (multi) setMulti(false);
+  TABS.forEach(([id], j) => { const v = $(id); v.classList.toggle('on', j === i); v.classList.toggle('left', j < i); });
+  document.querySelectorAll('.tab').forEach((b, j) => b.classList.toggle('on', j === i));
+  tab = i; placeCap(i);
+  if (i === 1) renderSum(); if (i === 2) renderSet();
+}
+(() => {
+  const nav = $('tabs'); let sx = null, moved = false, base = 0;
+  nav.addEventListener('pointerdown', e => { sx = e.clientX; moved = false; base = tab * capW(); nav.setPointerCapture && nav.setPointerCapture(e.pointerId); });
+  nav.addEventListener('pointermove', e => {
+    if (sx == null) return; const dx = e.clientX - sx; if (Math.abs(dx) > 6) moved = true; if (!moved) return;
+    const x = Math.max(0, Math.min(2 * capW(), base + dx)); $('cap').classList.add('drag'); placeCap(0, x);
+  });
+  const end = e => {
+    if (sx == null) return; const r = nav.getBoundingClientRect(); sx = null; $('cap').classList.remove('drag');
+    const i = Math.max(0, Math.min(2, Math.floor((e.clientX - r.left - 6) / capW())));
+    setTab(i); placeCap(i);
+  };
+  nav.addEventListener('pointerup', end);
+  nav.addEventListener('pointercancel', () => { sx = null; $('cap').classList.remove('drag'); placeCap(tab); });
+})();
+addEventListener('resize', () => placeCap(tab));
+
+/* klávesnica (počítač) */
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') { if (openSh) closeSheet(); else if (pushOpen) closePush(); else if (multi) setMulti(false); return; }
+  if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || openSh || pushOpen || tab !== 0) return;
+  if (e.key === 'ArrowLeft') moveMonth(-1); else if (e.key === 'ArrowRight') moveMonth(1);
+});
 // po návrate do aplikácie (napr. ďalší deň) obnov „dnes“
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { renderCal(); if (tab === 1) renderSum(); } });
 
-applyTheme();render();
-if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+/* ---------- Štart ---------- */
+applyTheme(); renderAll(); placeCap(0);
+requestAnimationFrame(() => placeCap(0));
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
-</body></html>
+</body>
+</html>
