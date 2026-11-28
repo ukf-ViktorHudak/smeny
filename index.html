@@ -76,16 +76,16 @@ a{color:var(--acc)}
 .grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
 .dow{text-align:center;font-size:11px;font-weight:600;color:var(--mut2);padding-bottom:2px}
 .dow.we{color:var(--we)}
-.day{height:62px;border-radius:16px;display:flex;flex-direction:column;align-items:center;padding:4px 2px;overflow:hidden;position:relative;cursor:pointer;
+.day{height:68px;border-radius:16px;display:flex;flex-direction:column;align-items:center;padding:5px 2px 3px;overflow:hidden;position:relative;cursor:pointer;
   background:var(--empty);border:1px solid var(--emptyB);color:var(--tx);transition:transform .12s}
 .day:active{transform:scale(.96)}
 .day.out{opacity:.25;background:none;border-color:var(--line);pointer-events:none}
 .day.has{background:var(--cb);border-color:var(--cbd);box-shadow:inset 0 1px 0 var(--chi);color:var(--ct)}
-.day .n{font-size:15px;font-weight:600;line-height:22px;min-width:22px;height:22px;text-align:center;border-radius:11px}
+.day .n{font-size:15px;font-weight:600;line-height:21px;min-width:21px;height:21px;text-align:center;border-radius:11px;flex:none}
 .day.we .n{color:var(--we)}
 .day .n.today{background:var(--acc);color:#fff}
-.day .c{font-size:9.5px;font-weight:700;line-height:1.15;text-align:center;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
-.day .h{font-size:10px;line-height:1.25;opacity:.85;white-space:nowrap}
+.day .c{font-size:10px;font-weight:700;line-height:1.3;text-align:center;max-width:100%;overflow:hidden;white-space:nowrap;margin-top:1px}
+.day .h{font-size:10px;line-height:1.3;opacity:.85;white-space:nowrap}
 .day .h.warn{color:#ffb340;opacity:1;font-weight:700}
 .day .nt{position:absolute;top:5px;right:5px;width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.6}
 .day.sel{outline:3px solid var(--acc);outline-offset:-2px}
@@ -326,6 +326,35 @@ const isMk = s => /^\d{4}-\d\d$/.test(s);
 const dniW = n => n === 1 ? 'deň' : (n > 1 && n < 5 ? 'dni' : 'dní');
 const hm = s => s ? s.replace(/^0(\d)/, '$1') : '';
 const todayKey = () => kd(new Date());
+// názov do bunky kalendára: vyberie sa najdlhšia verzia, ktorá sa celá zmestí (nič sa neoreže)
+function nameCands(name) {
+  const full = String(name || '').trim(), out = [full];
+  let w = full.split(/\s+/).filter(Boolean);
+  const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
+  if (w.length > 1 && /^(the|a|an)$/i.test(w[0])) { w = w.slice(1); out.push(cap(w.join(' '))); }
+  const words = w.filter(x => x.length >= 2 && !/^\d+$/.test(x));
+  if (words.length) out.push(cap(words[0]));
+  if (w.length >= 2 && w.every(x => /^\p{L}/u.test(x))) out.push(w.slice(0, 3).map(x => x[0].toUpperCase()).join(''));
+  const base = cap(words[0] || w[0] || full);
+  for (let n = base.length - 1; n >= 2; n--) out.push(base.slice(0, n) + '.');
+  return [...new Set(out.filter(Boolean))];
+}
+const fitCache = new Map(); let measCtx = null;
+function fitName(name, avail) {
+  const key = name + '|' + avail; if (fitCache.has(key)) return fitCache.get(key);
+  if (!measCtx) measCtx = document.createElement('canvas').getContext('2d');
+  const fam = getComputedStyle(document.body).fontFamily; let res = { t:name, fs:10 };
+  outer: for (const t of nameCands(name)) for (const fs of [10, 9]) {
+    measCtx.font = `700 ${fs}px ${fam}`;
+    if (measCtx.measureText(t).width <= avail) { res = { t, fs }; break outer; }
+  }
+  fitCache.set(key, res); return res;
+}
+function fitLabels() {
+  const any = CW.querySelector('.day:not(.out)'); if (!any) return;
+  const avail = any.clientWidth - 6; if (avail <= 0) return;
+  CW.querySelectorAll('.day .c').forEach(el => { const r = fitName(el.dataset.name, avail); el.textContent = r.t; el.style.fontSize = r.fs === 10 ? '' : r.fs + 'px'; });
+}
 const fmtM = mk => { const [y, m] = mk.split('-'); return +m + '/' + y; };
 
 const ICO = {
@@ -451,9 +480,9 @@ function renderCal() {
     }
     if (inm && c && c.tips && t && t.tip > 0) tl = `<span class="h">+${fmtH(t.tip)} €</span>`;
     h += `<div class="day${inm ? '' : ' out'}${i % 7 > 4 ? ' we' : ''}${c ? ' has' : ''}${sel.has(key) ? ' sel' : ''}" data-k="${key}"${c ? ` style="--h:${c.h}"` : ''}>` +
-      `<span class="n${inm && key === tk ? ' today' : ''}">${dt.getDate()}</span>${c ? `<span class="c">${esc(c.name)}</span>` : ''}${hl}${tl}${inm && t && t.n ? '<span class="nt"></span>' : ''}</div>`;
+      `<span class="n${inm && key === tk ? ' today' : ''}">${dt.getDate()}</span>${c ? `<span class="c" data-name="${esc(c.name)}">${esc(c.name)}</span>` : ''}${hl}${tl}${inm && t && t.n ? '<span class="nt"></span>' : ''}</div>`;
   }
-  $('g').innerHTML = h;
+  $('g').innerHTML = h; fitLabels();
   const R = stats(y, m);
   $('sumc').innerHTML = `<div><div class="l">Tento mesiac</div><div class="v">${R.w} ${dniW(R.w)} · ${fmtH(R.hrs)} h · hrubý ${fmt(R.earn)}</div></div>` +
     `<div style="display:flex;align-items:center;gap:6px">${S.tax.on ? `<div style="text-align:right"><div class="l">Čistý</div><div class="big"${R.net < 0 ? ' style="color:var(--red)"' : ''}>${fmt(R.net)}</div></div>` : ''}${ICO.chev}</div>`;
@@ -977,7 +1006,7 @@ function setTab(i) {
   nav.addEventListener('pointerup', end);
   nav.addEventListener('pointercancel', () => { sx = null; $('cap').classList.remove('drag'); placeCap(tab); });
 })();
-addEventListener('resize', () => placeCap(tab));
+addEventListener('resize', () => { placeCap(tab); fitLabels(); });
 
 /* ---------- Potiahnutie prstom medzi kartami (mimo kalendárnej mriežky) ---------- */
 (() => {
