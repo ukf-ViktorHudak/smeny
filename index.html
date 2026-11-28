@@ -202,10 +202,10 @@ const $=i=>document.getElementById(i),pad=n=>String(n).padStart(2,'0'),
  tracks=c=>!!c&&(c.pay==='hour'||!!c.track);
 
 function normalize(o){o=o&&typeof o==='object'?o:DEF;const n={v:2,cats:[],days:{},t:{},theme:'auto',lastExport:0,lastT:null};
- n.cats=(Array.isArray(o.cats)?o.cats:[]).filter(c=>c&&c.id!=null).map(c=>({id:String(c.id),name:String(c.name||'Bez názvu').slice(0,60),work:c.work!==false,h:isFinite(+c.h)?+c.h:230,pay:c.pay==='hour'?'hour':'day',rate:+c.rate>0?+c.rate:0,track:c.pay==='hour'||!!c.track,tips:!!c.tips,crew:!!c.crew}));
+ n.cats=(Array.isArray(o.cats)?o.cats:[]).filter(c=>c&&c.id!=null).map(c=>({id:String(c.id),name:String(c.name||'Bez názvu').slice(0,60),work:c.work!==false,h:isFinite(+c.h)?+c.h:230,pay:c.pay==='hour'?'hour':'day',rate:+c.rate>0?+c.rate:0,track:c.pay==='hour'||!!c.track,tips:!!c.tips,crew:!!c.crew,soloB:c.soloB!=null&&c.soloB!==''&&isFinite(+c.soloB)&&+c.soloB>=0?+c.soloB:10}));
  const ids=new Set(n.cats.map(c=>c.id));
  if(o.days&&typeof o.days==='object')for(const x in o.days)if(isKey(x)&&ids.has(String(o.days[x])))n.days[x]=String(o.days[x]);
- if(o.t&&typeof o.t==='object')for(const x in o.t){const t=o.t[x];if(isKey(x)&&t&&typeof t==='object'){const r={s:vt(t.s),e:vt(t.e),b:Math.max(0,Math.min(600,+t.b||0)),n:String(t.n||'').slice(0,2000),tip:Math.max(0,Math.min(9999,+t.tip||0)),car:String(t.car||'').slice(0,20),mate:String(t.mate||'').slice(0,40)};if(r.s||r.e||r.n||r.tip||r.car||r.mate)n.t[x]=r}}
+ if(o.t&&typeof o.t==='object')for(const x in o.t){const t=o.t[x];if(isKey(x)&&t&&typeof t==='object'){const r={s:vt(t.s),e:vt(t.e),b:Math.max(0,Math.min(600,+t.b||0)),n:String(t.n||'').slice(0,2000),tip:Math.max(0,Math.min(9999,+t.tip||0)),car:String(t.car||'').slice(0,20),mate:String(t.mate||'').slice(0,40),solo:!!t.solo};if(r.s||r.e||r.n||r.tip||r.car||r.mate||r.solo)n.t[x]=r}}
  n.theme=['auto','light','dark'].includes(o.theme)?o.theme:(o.dark===true?'dark':'auto');
  n.lastExport=+o.lastExport||0;
  const tx=o.tax&&typeof o.tax==='object'?o.tax:DEF_TAX,hs=(Array.isArray(tx.hist)?tx.hist:[]).filter(h=>h&&/^\d{4}-\d\d$/.test(h.from)).map(h=>({from:h.from,zp:Math.max(0,+h.zp||0),sp:Math.max(0,+h.sp||0)})).sort((a,b)=>a.from<b.from?-1:1);
@@ -233,7 +233,7 @@ const toM=s=>{if(!s)return null;const[a,b]=s.split(':');return +a*60+ +b};
 // null = čas nevyplnený, -1 = chybný čas, inak počet hodín
 function dayH(key){const t=S.t[key];if(!t)return null;const s=toM(t.s),e=toM(t.e);if(s==null||e==null)return null;const m=e-s-(+t.b||0);if(e<=s||m<0)return -1;return m/60}
 function tget(key){return S.t[key]||(S.t[key]={s:'',e:'',b:0,n:''})}
-function tclean(key){const t=S.t[key];if(t&&!t.s&&!t.e&&!t.n&&!t.tip&&!t.car&&!t.mate)delete S.t[key]}
+function tclean(key){const t=S.t[key];if(t&&!t.s&&!t.e&&!t.n&&!t.tip&&!t.car&&!t.mate&&!t.solo)delete S.t[key]}
 
 /* ---- kalendár + štatistiky ---- */
 function render(){
@@ -250,13 +250,13 @@ function render(){
  let w=0,u=0,tot=0,earn=0;const P={};S.cats.forEach(c=>P[c.id]={d:0,h:0,m:0,miss:0,tip:0});let tips=0;
  for(let d=1;d<=dim;d++){const key=k(y,m,d),c=cat(S.days[key]);if(!c){u++;continue}const p=P[c.id];p.d++;if(c.work)w++;const past=key<=kd(new Date());
   let hh=0;if(tracks(c)){const x=dayH(key);if(x>0){hh=x;p.h+=x;tot+=x}else if(c.pay==='hour'&&past)p.miss++}
-  const e=c.pay==='hour'?c.rate*hh:c.rate;p.m+=e;earn+=e;const tp=c.tips&&S.t[key]?+S.t[key].tip||0:0;p.tipd=(p.tipd||0)+(tp?1:0);if(tp){p.tip+=tp;tips+=tp}}
+  const so=c.crew&&S.t[key]&&S.t[key].solo?c.soloB:0;if(so)p.solo=(p.solo||0)+1;const e=(c.pay==='hour'?c.rate*hh:c.rate)+so;p.m+=e;earn+=e;const tp=c.tips&&S.t[key]?+S.t[key].tip||0:0;p.tipd=(p.tipd||0)+(tp?1:0);if(tp){p.tip+=tp;tips+=tp}}
  const paid=S.cats.filter(c=>c.rate>0||P[c.id].tip!==0);
  $('stats').innerHTML=`<div class="title">Štatistiky – ${MN[m]} ${y}</div>
  <div class="stats"><div class="box a">Pracovné dni<b>${w}</b></div><div class="box">Neoznačené dni<b>${u}</b></div>
  <div class="box">Odpracované hodiny<b>${fmtH(tot)} h</b></div><div class="box${S.tax.on&&earn>0?'':' g'}">Hrubý zárobok<b>${fmt(earn)}</b></div>${tips?`<div class="box" style="grid-column:1/-1;flex-direction:row;justify-content:space-between;align-items:center">Tringelty navyše<b>${tips>0?'+ ':''}${fmt(tips)}</b></div>`:''}</div>${netHtml(y+'-'+pad(m+1),earn)}
  <h3>Dni podľa kategórie</h3><div class="cats">${S.cats.map(c=>`<div class="cat" style="--h:${c.h}">${esc(c.name)}<b>${P[c.id].d} ${P[c.id].d===1?'deň':P[c.id].d>1&&P[c.id].d<5?'dni':'dní'}</b>${tracks(c)?`<small>${fmtH(P[c.id].h)} h</small>`:''}</div>`).join('')}</div>
- ${paid.length?`<h3>Zárobok podľa práce</h3><div class="cats">${paid.map(c=>{const p=P[c.id];return `<div class="cat" style="--h:${c.h}">${esc(c.name)}<b>${fmt(p.m)}</b><small>${c.pay==='hour'?fmtH(p.h)+' h × '+fmt(c.rate):p.d+' × '+fmt(c.rate)}</small>${p.tip?`<small>tringelty navyše: ${fmt(p.tip)}</small>`:''}${p.miss?`<small class="w">⚠ ${p.miss} ${p.miss===1?'deň':p.miss<5?'dni':'dní'} bez platného času</small>`:''}</div>`}).join('')}</div>`:''}
+ ${paid.length?`<h3>Zárobok podľa práce</h3><div class="cats">${paid.map(c=>{const p=P[c.id];return `<div class="cat" style="--h:${c.h}">${esc(c.name)}<b>${fmt(p.m)}</b><small>${c.pay==='hour'?fmtH(p.h)+' h × '+fmt(c.rate):p.d+' × '+fmt(c.rate)}</small>${p.solo?`<small>+ sám ${p.solo}× ${fmt(c.soloB)}</small>`:''}${p.tip?`<small>tringelty navyše: ${fmt(p.tip)}</small>`:''}${p.miss?`<small class="w">⚠ ${p.miss} ${p.miss===1?'deň':p.miss<5?'dni':'dní'} bez platného času</small>`:''}</div>`}).join('')}</div>`:''}
  ${S.cats.some(c=>P[c.id].d)?`<h3>Kopírovať mesiac</h3><div class="chips">${S.cats.filter(c=>P[c.id].d&&c.work).map(c=>`<button class="chip" style="--h:${c.h}" data-mcp="${c.id}">📋 ${esc(c.name)}</button>`).join('')}</div>`:''}
  <p class="note">${S.tax.on?'Odhad. Daň sa reálne platí raz ročne v daňovom priznaní.':'Hrubý odhad, bez daní a odvodov.'}</p>`;
 
@@ -315,7 +315,8 @@ function drawDay(){const key=dKey,d=pk(key),c=cat(S.days[key]),t=S.t[key]||{s:''
   ${S.lastT&&!t.s&&!t.e?`<button class="lnk" id="dq" style="width:100%;margin-top:6px">Vyplniť ako naposledy: ${S.lastT.s} – ${S.lastT.e}</button>`:''}`}
  if(c&&c.crew){const dl=f=>[...new Set(Object.values(S.t).map(x=>x[f]).filter(Boolean))].sort().map(v=>`<option value="${esc(v)}">`).join('');
   h+=`<div class="tr"><div><label class="l">Auto (ŠPZ)</label><input type="text" id="dcar" maxlength="20" placeholder="napr. 154" list="dlcar" autocomplete="off" value="${esc(t.car||'')}"><datalist id="dlcar">${dl('car')}</datalist></div>
-  <div><label class="l">S kým som bol</label><input type="text" id="dmate" maxlength="40" placeholder="napr. Peťo" list="dlmate" autocomplete="off" autocapitalize="words" value="${esc(t.mate||'')}"><datalist id="dlmate">${dl('mate')}</datalist></div></div>`}
+  <div><label class="l">S kým som bol</label><input type="text" id="dmate" maxlength="40" placeholder="napr. Peťo" list="dlmate" autocomplete="off" autocapitalize="words" value="${esc(t.mate||'')}"><datalist id="dlmate">${dl('mate')}</datalist></div></div>
+  <label class="ck"><input type="checkbox" id="dsolo"${t.solo?' checked':''}>Išiel som sám (bez závozníka)${c.soloB?' · +'+fmt(c.soloB):''}</label>`}
  if(c&&c.tips)h+=`<label class="l">Tringelt (€)</label><input type="text" inputmode="decimal" id="dtip" placeholder="0" value="${t.tip?String(t.tip).replace('.',','):''}">`;
  h+=`<label class="l">Poznámka (nepovinné)</label><textarea id="dnote" placeholder="napr. čo si robil">${esc(t.n||'')}</textarea><div id="dcp"></div>`;
  $('db').innerHTML=h;updRes();updCopy()}
@@ -328,12 +329,12 @@ const eur=n=>fmtH(n)+'€',dniW=n=>n===1?'deň':n>1&&n<5?'dni':'dní';
 function copyText(key,force){const d=pk(key),t=S.t[key]||{},c=cat(S.days[key]);let l=d.getDate()+'.'+(d.getMonth()+1)+'.',x=false;
  if(tracks(c)&&t.s&&t.e){l+=' - '+hm(t.s)+' - '+hm(t.e);x=true}
  if(c&&c.tips){l+=' ('+eur(+t.tip||0)+')';x=true}
- if(c&&c.crew){const cm=[(t.car||'').trim(),(t.mate||'').trim()].filter(Boolean).join(' ');if(cm){l+=' '+cm;x=true}}
+ if(c&&c.crew){const cm=[(t.car||'').trim(),t.solo?'sám':(t.mate||'').trim()].filter(Boolean).join(' ');if(cm){l+=' '+cm;x=true}}
  const n=(t.n||'').trim();if(n){l+=(c&&(c.tips||c.crew)?' ':' - ')+n;x=true}
  return x||force?l:''}
-function monthText(cid){const y=V.getFullYear(),m=V.getMonth(),dim=new Date(y,m+1,0).getDate(),c=cat(cid),L=[MN[m]];let d0=0,h=0,tip=0;
- for(let d=1;d<=dim;d++){const key=k(y,m,d);if(S.days[key]!==cid)continue;d0++;L.push(copyText(key,true));const x=dayH(key);if(tracks(c)&&x>0)h+=x;if(c.tips&&S.t[key])tip+=+S.t[key].tip||0}
- if(c.tips){const e=c.pay==='hour'?c.rate*h:c.rate*d0;L.push('',(c.pay==='hour'?fmtH(h)+' h':d0+' '+dniW(d0))+' = '+eur(e),'Tringelt = '+eur(tip),'Celkovo = '+eur(e+tip))}
+function monthText(cid){const y=V.getFullYear(),m=V.getMonth(),dim=new Date(y,m+1,0).getDate(),c=cat(cid),L=[MN[m]];let d0=0,h=0,tip=0,so=0;
+ for(let d=1;d<=dim;d++){const key=k(y,m,d);if(S.days[key]!==cid)continue;d0++;L.push(copyText(key,true));const x=dayH(key);if(tracks(c)&&x>0)h+=x;if(c.tips&&S.t[key])tip+=+S.t[key].tip||0;if(c.crew&&S.t[key]&&S.t[key].solo)so++}
+ if(c.tips){const e=c.pay==='hour'?c.rate*h:c.rate*d0,sb=so*c.soloB;L.push('',(c.pay==='hour'?fmtH(h)+' h':d0+' '+dniW(d0))+' = '+eur(e));if(sb)L.push('Sám '+so+'× = '+eur(sb));L.push('Tringelt = '+eur(tip),'Celkovo = '+eur(e+sb+tip))}
  return L.join('\n')}
 function updCopy(){const el=$('dcp');if(!el)return;const tx=copyText(dKey);
  el.innerHTML=tx?`<div class="cpv">${esc(tx)}</div><button class="btn" id="dcopy" style="width:100%;margin-top:8px">📋 Kopírovať</button>`:''}
@@ -345,7 +346,7 @@ $('db').addEventListener('click',e=>{const b=e.target.closest('.chip');if(b&&b.p
  if(e.target.id==='dcopy'){doCopy(copyText(dKey));return}
  if(e.target.id==='dq'){const t=tget(dKey);t.s=S.lastT.s;t.e=S.lastT.e;save();render();drawDay()}});
 $('db').addEventListener('input',e=>{const id=e.target.id;if(id==='ds')setT('s',vt(e.target.value));else if(id==='de')setT('e',vt(e.target.value));else if(id==='dnote')setT('n',e.target.value.slice(0,2000));else if(id==='dtip')setT('tip',num(e.target.value));else if(id==='dcar')setT('car',e.target.value.trim().slice(0,20));else if(id==='dmate')setT('mate',e.target.value.trim().slice(0,40))});
-$('db').addEventListener('change',e=>{const id=e.target.id;if(id==='dbr')setT('b',+e.target.value||0);else if(id==='ds')setT('s',vt(e.target.value));else if(id==='de')setT('e',vt(e.target.value))});
+$('db').addEventListener('change',e=>{const id=e.target.id;if(id==='dbr')setT('b',+e.target.value||0);else if(id==='dsolo')setT('solo',e.target.checked);else if(id==='ds')setT('s',vt(e.target.value));else if(id==='de')setT('e',vt(e.target.value))});
 const step=n=>{const d=pk(dKey);d.setDate(d.getDate()+n);dKey=kd(d);drawDay()};
 $('dp').onclick=()=>step(-1);$('dn').onclick=()=>step(1);
 $('dclr').onclick=()=>{delete S.days[dKey];delete S.t[dKey];save();render();drawDay();toast('Deň vymazaný')};
@@ -369,11 +370,12 @@ function drawCats(){$('scats').innerHTML=draft.cats.map((c,i)=>`<div class="row"
  ${c.pay==='hour'?'<p class="hint">Pri hodinovej sadzbe sa čas zaznamenáva vždy, počíta sa z neho zárobok.</p>':''}
  <label class="ck"><input type="checkbox" data-tp="${i}"${c.tips?' checked':''}>Zapisovať tringelty</label>
  <label class="ck"><input type="checkbox" data-cr="${i}"${c.crew?' checked':''}>Zapisovať auto (ŠPZ) a s kým som bol</label>
+ ${c.crew?`<label class="l" style="margin-top:6px">Príplatok, keď idem sám (€ za deň)</label><input type="text" inputmode="decimal" data-sb="${i}" value="${c.soloB?String(c.soloB).replace('.',','):''}" placeholder="0">`:''}
  <label class="ck"><input type="checkbox" data-w="${i}"${c.work?' checked':''}>Počítať ako pracovný deň</label>
  <div class="sws">${HUES.map(h=>`<span class="sw${h===c.h?' on':''}" style="--h:${h}" data-s="${i}:${h}"></span>`).join('')}</div></div>`).join('')}
-$('scats').addEventListener('input',e=>{const d=e.target.dataset;if(d.n!=null)draft.cats[d.n].name=e.target.value;if(d.r!=null)draft.cats[d.r].rate=num(e.target.value)});
+$('scats').addEventListener('input',e=>{const d=e.target.dataset;if(d.n!=null)draft.cats[d.n].name=e.target.value;if(d.r!=null)draft.cats[d.r].rate=num(e.target.value);if(d.sb!=null)draft.cats[d.sb].soloB=num(e.target.value)});
 $('scats').addEventListener('change',e=>{const d=e.target.dataset;if(d.p!=null){draft.cats[d.p].pay=e.target.value;if(e.target.value==='hour')draft.cats[d.p].track=true;drawCats()}
- else if(d.t!=null)draft.cats[d.t].track=e.target.checked;else if(d.tp!=null)draft.cats[d.tp].tips=e.target.checked;else if(d.cr!=null)draft.cats[d.cr].crew=e.target.checked;else if(d.w!=null)draft.cats[d.w].work=e.target.checked});
+ else if(d.t!=null)draft.cats[d.t].track=e.target.checked;else if(d.tp!=null)draft.cats[d.tp].tips=e.target.checked;else if(d.cr!=null){draft.cats[d.cr].crew=e.target.checked;if(draft.cats[d.cr].soloB==null)draft.cats[d.cr].soloB=10;drawCats()}else if(d.w!=null)draft.cats[d.w].work=e.target.checked});
 $('scats').addEventListener('click',e=>{const t=e.target,d=t.dataset;
  if(d.s){const[i,h]=d.s.split(':');draft.cats[i].h=+h;drawCats()}
  else if(d.d!=null){const c=draft.cats[d.d],n=Object.values(S.days).filter(x=>x===c.id).length;
