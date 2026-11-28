@@ -196,16 +196,21 @@ body.multi #selbar{transform:none}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .dchips{display:flex;gap:8px;flex-wrap:wrap}
 .dchips .chip{min-height:40px;font-size:15px;padding:0 14px}
-input[type=time].inp{height:54px;font-size:24px;font-weight:700;text-align:center;-webkit-appearance:none;appearance:none;display:block}
-input[type=time]::-webkit-date-and-time-value{text-align:center}
-.res{height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;background:rgba(48,209,88,.14);border:1px solid rgba(48,209,88,.3);color:var(--green)}
+.tbox{position:relative;height:56px;border-radius:14px;border:1px solid var(--fieldB);background:var(--field);display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em;overflow:hidden}
+.tbox.sm{font-size:19px;font-weight:600}
+.tbox .ph{color:var(--mut2)}
+.tbox:focus-within{border-color:var(--acc)}
+.tbox input,.tbox select{position:absolute;inset:0;width:100%;height:100%;opacity:.011;font-size:16px;border:0;margin:0;padding:0;-webkit-appearance:none;appearance:none;background:none;color:transparent;cursor:pointer}
+.res{height:56px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;background:rgba(48,209,88,.14);border:1px solid rgba(48,209,88,.3);color:var(--green)}
 .res.warn{background:rgba(255,179,64,.12);border-color:rgba(255,179,64,.3);color:#ffb340;font-size:13px;font-weight:600;text-align:center;line-height:1.2;padding:0 6px}
 .res.muted{background:var(--field);border-color:var(--fieldB);color:var(--mut);font-size:13px;font-weight:500}
 .solo{height:44px;border-radius:12px;border:1px solid var(--fieldB);background:var(--field);display:flex;align-items:center;justify-content:space-between;padding:0 8px 0 12px;font-size:15px}
 .solo small{display:block;color:var(--green);font-size:12px}
-textarea.inp{height:auto;min-height:56px;padding:10px 12px;resize:none;line-height:1.35}
-.cpv{display:flex;gap:8px;align-items:center;border-radius:14px;border:1px dashed var(--fieldB);padding:8px 8px 8px 12px}
-.cpv span{flex:1;font-size:13px;color:var(--mut);overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+textarea.inp{height:auto;min-height:52px;padding:12px 14px;resize:none;line-height:1.4;overflow-y:hidden;display:block}
+.cpv{display:flex;gap:10px;align-items:center;border-radius:14px;border:1px solid var(--fieldB);background:var(--field);padding:10px 10px 10px 14px}
+.cpt{flex:1;min-width:0}
+.cpt b{display:block;font-size:14px;font-weight:600;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cpt span{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;font-size:13px;color:var(--mut);margin-top:2px;overflow-wrap:anywhere}
 .cpb{height:36px;border-radius:18px;border:0;background:rgba(10,132,255,.18);color:var(--acc);font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px;padding:0 12px;cursor:pointer;flex:none}
 .mgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:4px 16px 20px}
 .mo{min-height:50px;border-radius:14px;border:1px solid var(--fieldB);background:var(--field);font-size:15px;cursor:pointer}
@@ -589,8 +594,10 @@ function drawDay() {
   let h = `<div><div class="fl">Práca</div><div class="dchips" id="dch">${S.cats.map(x => `<button class="chip${c && c.id === x.id ? ' on' : ''}" style="--h:${x.h}" data-c="${x.id}">${esc(x.name)}</button>`).join('')}${c ? '<button class="chip gray" data-c="">Žiadna</button>' : ''}</div></div>`;
   if (tracks(c)) {
     let bo = ''; for (let b = 0; b <= 240; b += 5) bo += `<option value="${b}"${(+t.b || 0) === b ? ' selected' : ''}>${b} min</option>`;
-    h += `<div class="two"><div><div class="fl">Začiatok</div><input class="inp" type="time" id="ds" value="${t.s || ''}"></div><div><div class="fl">Koniec</div><input class="inp" type="time" id="de" value="${t.e || ''}"></div></div>
-      <div class="two"><div><div class="fl">Prestávka</div><select class="inp" id="dbr">${bo}</select></div><div><div class="fl">Odpracované</div><div class="res" id="dres"></div></div></div>
+    const tv = v => v ? hm(v) : '<span class="ph">–:–</span>';
+    h += `<div class="two"><div><div class="fl">Začiatok</div><label class="tbox"><span id="vs">${tv(t.s)}</span><input type="time" id="ds" value="${t.s || ''}" aria-label="Začiatok"></label></div>
+        <div><div class="fl">Koniec</div><label class="tbox"><span id="ve">${tv(t.e)}</span><input type="time" id="de" value="${t.e || ''}" aria-label="Koniec"></label></div></div>
+      <div class="two"><div><div class="fl">Prestávka</div><label class="tbox sm"><span id="vb">${+t.b || 0} min</span><select id="dbr" aria-label="Prestávka">${bo}</select></label></div><div><div class="fl">Odpracované</div><div class="res" id="dres"></div></div></div>
       ${S.lastT && !t.s && !t.e ? `<button class="lnk" id="dq" style="align-self:center">Vyplniť ako naposledy: ${hm(S.lastT.s)} – ${hm(S.lastT.e)}</button>` : ''}`;
   }
   if (c && c.crew) {
@@ -603,27 +610,33 @@ function drawDay() {
     h += `<div class="two" style="align-items:end">${c.tips ? `<div><div class="fl">Tringelt (€)</div><input class="inp" id="dtip" inputmode="decimal" placeholder="0" value="${t.tip ? String(t.tip).replace('.', ',') : ''}"></div>` : '<div></div>'}
       ${c.crew ? `<label class="solo"><span>Išiel som sám${sb ? `<small>+${fmt(sb)}</small>` : ''}</span><input type="checkbox" class="sw" id="dsolo"${t.solo ? ' checked' : ''}></label>` : '<div></div>'}</div>`;
   }
-  h += `<div><div class="fl">Poznámka</div><textarea class="inp" id="dnote" rows="2" placeholder="napr. čo si robil">${esc(t.n || '')}</textarea></div><div id="dcp"></div>`;
-  $('db').innerHTML = h; updRes(); updCopy();
+  h += `<div><div class="fl">Poznámka</div><textarea class="inp" id="dnote" rows="1" placeholder="napr. čo si robil">${esc(t.n || '')}</textarea></div><div id="dcp"></div>`;
+  $('db').innerHTML = h; updRes(); updCopy(); grow($('dnote'));
 }
+function grow(el) { if (!el) return; el.style.height = 'auto'; const max = Math.round(innerHeight * .4); el.style.height = Math.min(el.scrollHeight + 2, max) + 'px'; el.style.overflowY = el.scrollHeight > max ? 'auto' : 'hidden'; }
 function updRes() {
   const r = $('dres'); if (!r) return; const x = dayH(dKey), t = S.t[dKey];
   if (x === null) { r.className = 'res muted'; r.textContent = t && (t.s || t.e) ? 'doplň čas' : '–'; }
   else if (x === -1) { r.className = 'res warn'; r.textContent = 'koniec pred začiatkom'; }
   else { r.className = 'res'; r.textContent = fmtH(x) + ' h'; }
 }
-function copyText(key, force) {
+function copyParts(key) {
   const d = pk(key), t = S.t[key] || {}, c = cat(S.days[key]);
   let l = d.getDate() + '.' + (d.getMonth() + 1) + '.', x = false;
   if (tracks(c) && t.s && t.e) { l += ' - ' + hm(t.s) + ' - ' + hm(t.e); x = true; }
   if (c && c.tips) { l += ' (' + eur(+t.tip || 0) + ')'; x = true; }
   if (c && c.crew) { const cm = [(t.car || '').trim(), t.solo ? 'sám' : (t.mate || '').trim()].filter(Boolean).join(' '); if (cm) { l += ' ' + cm; x = true; } }
-  const n = (t.n || '').trim(); if (n) { l += (c && (c.tips || c.crew) ? ' ' : ' - ') + n; x = true; }
-  return x || force ? l : '';
+  const n = (t.n || '').trim().replace(/\s+/g, ' ');
+  return { head:l, note:n, sep:c && (c.tips || c.crew) ? ' ' : ' - ', any:x || !!n };
+}
+function copyText(key, force) {
+  const p = copyParts(key); if (!p.any && !force) return '';
+  return p.note ? p.head + p.sep + p.note : p.head;
 }
 function updCopy() {
   const el = $('dcp'); if (!el) return; const tx = copyText(dKey);
-  el.innerHTML = tx ? `<div class="cpv"><span>${esc(tx)}</span><button class="cpb" id="dcopy">${ICO.copy}Kopírovať</button></div>` : '';
+  const p = copyParts(dKey);
+  el.innerHTML = tx ? `<div class="fl">Na kopírovanie</div><div class="cpv"><div class="cpt"><b>${esc(p.head)}</b>${p.note ? `<span>${esc(p.note)}</span>` : ''}</div><button class="cpb" id="dcopy">${ICO.copy}Kopírovať</button></div>` : '';
 }
 function setT(f, v) {
   const t = tget(dKey); t[f] = v;
@@ -640,16 +653,17 @@ $('db').addEventListener('click', e => {
 });
 $('db').addEventListener('input', e => {
   const id = e.target.id, v = e.target.value;
+  if (id === 'ds' || id === 'de') { const sp = $(id === 'ds' ? 'vs' : 've'); if (sp) sp.innerHTML = vt(v) ? hm(v) : '<span class="ph">–:–</span>'; }
   if (id === 'ds') setT('s', vt(v)); else if (id === 'de') setT('e', vt(v));
-  else if (id === 'dnote') setT('n', v.slice(0, 2000));
+  else if (id === 'dnote') { grow(e.target); setT('n', v.slice(0, 2000)); }
   else if (id === 'dtip') setT('tip', num(v));
   else if (id === 'dcar') setT('car', v.trim().slice(0, 20));
   else if (id === 'dmate') setT('mate', v.trim().slice(0, 40));
 });
 $('db').addEventListener('change', e => {
   const id = e.target.id;
-  if (id === 'dbr') setT('b', +e.target.value || 0);
-  else if (id === 'ds') setT('s', vt(e.target.value)); else if (id === 'de') setT('e', vt(e.target.value));
+  if (id === 'dbr') { if ($('vb')) $('vb').textContent = (+e.target.value || 0) + ' min'; setT('b', +e.target.value || 0); }
+  else if (id === 'ds' || id === 'de') { const v = e.target.value, sp = $(id === 'ds' ? 'vs' : 've'); if (sp) sp.innerHTML = vt(v) ? hm(v) : '<span class="ph">–:–</span>'; setT(id === 'ds' ? 's' : 'e', vt(v)); }
   else if (id === 'dsolo') { setT('solo', e.target.checked); const m = $('dmate'); if (m) m.disabled = e.target.checked; }
 });
 const stepDay = n => { const d = pk(dKey); d.setDate(d.getDate() + n); dKey = kd(d); drawDay(); };
