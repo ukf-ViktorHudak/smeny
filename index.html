@@ -202,7 +202,7 @@ const $=i=>document.getElementById(i),pad=n=>String(n).padStart(2,'0'),
  tracks=c=>!!c&&(c.pay==='hour'||!!c.track);
 
 function normalize(o){o=o&&typeof o==='object'?o:DEF;const n={v:2,cats:[],days:{},t:{},theme:'auto',lastExport:0,lastT:null};
- n.cats=(Array.isArray(o.cats)?o.cats:[]).filter(c=>c&&c.id!=null).map(c=>({id:String(c.id),name:String(c.name||'Bez názvu').slice(0,60),work:c.work!==false,h:isFinite(+c.h)?+c.h:230,pay:c.pay==='hour'?'hour':'day',rate:+c.rate>0?+c.rate:0,track:c.pay==='hour'||!!c.track,tips:!!c.tips,crew:!!c.crew,soloB:c.soloB!=null&&c.soloB!==''&&isFinite(+c.soloB)&&+c.soloB>=0?+c.soloB:10}));
+ n.cats=(Array.isArray(o.cats)?o.cats:[]).filter(c=>c&&c.id!=null).map(c=>({id:String(c.id),name:String(c.name||'Bez názvu').slice(0,60),work:c.work!==false,h:isFinite(+c.h)?+c.h:230,pay:c.pay==='hour'?'hour':'day',rate:+c.rate>0?+c.rate:0,track:c.pay==='hour'||!!c.track,tips:!!c.tips,crew:!!c.crew,soloB:c.soloB!=null&&c.soloB!==''&&isFinite(+c.soloB)&&+c.soloB>=0?+c.soloB:10,fond:+c.fond>0?+c.fond:0}));
  const ids=new Set(n.cats.map(c=>c.id));
  if(o.days&&typeof o.days==='object')for(const x in o.days)if(isKey(x)&&ids.has(String(o.days[x])))n.days[x]=String(o.days[x]);
  if(o.t&&typeof o.t==='object')for(const x in o.t){const t=o.t[x];if(isKey(x)&&t&&typeof t==='object'){const r={s:vt(t.s),e:vt(t.e),b:Math.max(0,Math.min(600,+t.b||0)),n:String(t.n||'').slice(0,2000),tip:Math.max(0,Math.min(9999,+t.tip||0)),car:String(t.car||'').slice(0,20),mate:String(t.mate||'').slice(0,40),solo:!!t.solo};if(r.s||r.e||r.n||r.tip||r.car||r.mate||r.solo)n.t[x]=r}}
@@ -251,12 +251,13 @@ function render(){
  for(let d=1;d<=dim;d++){const key=k(y,m,d),c=cat(S.days[key]);if(!c){u++;continue}const p=P[c.id];p.d++;if(c.work)w++;const past=key<=kd(new Date());
   let hh=0;if(tracks(c)){const x=dayH(key);if(x>0){hh=x;p.h+=x;tot+=x}else if(c.pay==='hour'&&past)p.miss++}
   const so=c.crew&&S.t[key]&&S.t[key].solo?c.soloB:0;if(so)p.solo=(p.solo||0)+1;const e=(c.pay==='hour'?c.rate*hh:c.rate)+so;p.m+=e;earn+=e;const tp=c.tips&&S.t[key]?+S.t[key].tip||0:0;p.tipd=(p.tipd||0)+(tp?1:0);if(tp){p.tip+=tp;tips+=tp}}
+ S.cats.forEach(c=>{const p=P[c.id];if(c.fond&&p.d){p.fd=c.fond;p.m-=c.fond;earn-=c.fond}});
  const paid=S.cats.filter(c=>c.rate>0||P[c.id].tip!==0);
  $('stats').innerHTML=`<div class="title">Štatistiky – ${MN[m]} ${y}</div>
  <div class="stats"><div class="box a">Pracovné dni<b>${w}</b></div><div class="box">Neoznačené dni<b>${u}</b></div>
  <div class="box">Odpracované hodiny<b>${fmtH(tot)} h</b></div><div class="box${S.tax.on&&earn>0?'':' g'}">Hrubý zárobok<b>${fmt(earn)}</b></div>${tips?`<div class="box" style="grid-column:1/-1;flex-direction:row;justify-content:space-between;align-items:center">Tringelty navyše<b>${tips>0?'+ ':''}${fmt(tips)}</b></div>`:''}</div>${netHtml(y+'-'+pad(m+1),earn)}
  <h3>Dni podľa kategórie</h3><div class="cats">${S.cats.map(c=>`<div class="cat" style="--h:${c.h}">${esc(c.name)}<b>${P[c.id].d} ${P[c.id].d===1?'deň':P[c.id].d>1&&P[c.id].d<5?'dni':'dní'}</b>${tracks(c)?`<small>${fmtH(P[c.id].h)} h</small>`:''}</div>`).join('')}</div>
- ${paid.length?`<h3>Zárobok podľa práce</h3><div class="cats">${paid.map(c=>{const p=P[c.id];return `<div class="cat" style="--h:${c.h}">${esc(c.name)}<b>${fmt(p.m)}</b><small>${c.pay==='hour'?fmtH(p.h)+' h × '+fmt(c.rate):p.d+' × '+fmt(c.rate)}</small>${p.solo?`<small>+ sám ${p.solo}× ${fmt(c.soloB)}</small>`:''}${p.tip?`<small>tringelty navyše: ${fmt(p.tip)}</small>`:''}${p.miss?`<small class="w">⚠ ${p.miss} ${p.miss===1?'deň':p.miss<5?'dni':'dní'} bez platného času</small>`:''}</div>`}).join('')}</div>`:''}
+ ${paid.length?`<h3>Zárobok podľa práce</h3><div class="cats">${paid.map(c=>{const p=P[c.id];return `<div class="cat" style="--h:${c.h}">${esc(c.name)}<b>${fmt(p.m)}</b><small>${c.pay==='hour'?fmtH(p.h)+' h × '+fmt(c.rate):p.d+' × '+fmt(c.rate)}</small>${p.solo?`<small>+ sám ${p.solo}× ${fmt(c.soloB)}</small>`:''}${p.fd?`<small>− fond opráv ${fmt(p.fd)}</small>`:''}${p.tip?`<small>tringelty navyše: ${fmt(p.tip)}</small>`:''}${p.miss?`<small class="w">⚠ ${p.miss} ${p.miss===1?'deň':p.miss<5?'dni':'dní'} bez platného času</small>`:''}</div>`}).join('')}</div>`:''}
  ${S.cats.some(c=>P[c.id].d)?`<h3>Kopírovať mesiac</h3><div class="chips">${S.cats.filter(c=>P[c.id].d&&c.work).map(c=>`<button class="chip" style="--h:${c.h}" data-mcp="${c.id}">📋 ${esc(c.name)}</button>`).join('')}</div>`:''}
  <p class="note">${S.tax.on?'Odhad. Daň sa reálne platí raz ročne v daňovom priznaní.':'Hrubý odhad, bez daní a odvodov.'}</p>`;
 
@@ -334,7 +335,7 @@ function copyText(key,force){const d=pk(key),t=S.t[key]||{},c=cat(S.days[key]);l
  return x||force?l:''}
 function monthText(cid){const y=V.getFullYear(),m=V.getMonth(),dim=new Date(y,m+1,0).getDate(),c=cat(cid),L=[MN[m]];let d0=0,h=0,tip=0,so=0;
  for(let d=1;d<=dim;d++){const key=k(y,m,d);if(S.days[key]!==cid)continue;d0++;L.push(copyText(key,true));const x=dayH(key);if(tracks(c)&&x>0)h+=x;if(c.tips&&S.t[key])tip+=+S.t[key].tip||0;if(c.crew&&S.t[key]&&S.t[key].solo)so++}
- if(c.tips){const e=c.pay==='hour'?c.rate*h:c.rate*d0,sb=so*c.soloB;L.push('',(c.pay==='hour'?fmtH(h)+' h':d0+' '+dniW(d0))+' = '+eur(e));if(sb)L.push('Sám '+so+'× = '+eur(sb));L.push('Tringelt = '+eur(tip),'Celkovo = '+eur(e+sb+tip))}
+ if(c.tips){const e=c.pay==='hour'?c.rate*h:c.rate*d0,sb=so*c.soloB;const fd=d0&&c.fond?c.fond:0;L.push('',(c.pay==='hour'?fmtH(h)+' h':d0+' '+dniW(d0))+' = '+eur(e)+(fd?' - '+eur(fd)+'(fond)':''));if(sb)L.push('Sám '+so+'× = '+eur(sb));L.push('Tringelt = '+eur(tip),'Celkovo = '+eur(e+sb+tip-fd))}
  return L.join('\n')}
 function updCopy(){const el=$('dcp');if(!el)return;const tx=copyText(dKey);
  el.innerHTML=tx?`<div class="cpv">${esc(tx)}</div><button class="btn" id="dcopy" style="width:100%;margin-top:8px">📋 Kopírovať</button>`:''}
@@ -371,9 +372,11 @@ function drawCats(){$('scats').innerHTML=draft.cats.map((c,i)=>`<div class="row"
  <label class="ck"><input type="checkbox" data-tp="${i}"${c.tips?' checked':''}>Zapisovať tringelty</label>
  <label class="ck"><input type="checkbox" data-cr="${i}"${c.crew?' checked':''}>Zapisovať auto (ŠPZ) a s kým som bol</label>
  ${c.crew?`<label class="l" style="margin-top:6px">Príplatok, keď idem sám (€ za deň)</label><input type="text" inputmode="decimal" data-sb="${i}" value="${c.soloB?String(c.soloB).replace('.',','):''}" placeholder="0">`:''}
+ <label class="l" style="margin-top:10px">Mesačná zrážka – fond opráv (€, nepovinné)</label><input type="text" inputmode="decimal" data-fd="${i}" value="${c.fond?String(c.fond).replace('.',','):''}" placeholder="0">
+ <p class="hint">Odpočíta sa raz za mesiac, ak máš v ňom aspoň jeden deň tejto práce.</p>
  <label class="ck"><input type="checkbox" data-w="${i}"${c.work?' checked':''}>Počítať ako pracovný deň</label>
  <div class="sws">${HUES.map(h=>`<span class="sw${h===c.h?' on':''}" style="--h:${h}" data-s="${i}:${h}"></span>`).join('')}</div></div>`).join('')}
-$('scats').addEventListener('input',e=>{const d=e.target.dataset;if(d.n!=null)draft.cats[d.n].name=e.target.value;if(d.r!=null)draft.cats[d.r].rate=num(e.target.value);if(d.sb!=null)draft.cats[d.sb].soloB=num(e.target.value)});
+$('scats').addEventListener('input',e=>{const d=e.target.dataset;if(d.n!=null)draft.cats[d.n].name=e.target.value;if(d.r!=null)draft.cats[d.r].rate=num(e.target.value);if(d.sb!=null)draft.cats[d.sb].soloB=num(e.target.value);if(d.fd!=null)draft.cats[d.fd].fond=num(e.target.value)});
 $('scats').addEventListener('change',e=>{const d=e.target.dataset;if(d.p!=null){draft.cats[d.p].pay=e.target.value;if(e.target.value==='hour')draft.cats[d.p].track=true;drawCats()}
  else if(d.t!=null)draft.cats[d.t].track=e.target.checked;else if(d.tp!=null)draft.cats[d.tp].tips=e.target.checked;else if(d.cr!=null){draft.cats[d.cr].crew=e.target.checked;if(draft.cats[d.cr].soloB==null)draft.cats[d.cr].soloB=10;drawCats()}else if(d.w!=null)draft.cats[d.w].work=e.target.checked});
 $('scats').addEventListener('click',e=>{const t=e.target,d=t.dataset;
