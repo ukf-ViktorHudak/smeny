@@ -43,7 +43,7 @@ input,textarea,select{-webkit-user-select:text;user-select:text}
 button{font:inherit;color:inherit}
 a{color:var(--acc)}
 .glow{position:fixed;inset:0;pointer-events:none;opacity:var(--glow);z-index:0}
-.glow i{position:absolute;border-radius:50%}
+.glow i{position:absolute;border-radius:50%;opacity:0;background-color:transparent;-webkit-mask-image:radial-gradient(circle closest-side,#000 0%,rgba(0,0,0,.55) 45%,transparent 100%);mask-image:radial-gradient(circle closest-side,#000 0%,rgba(0,0,0,.55) 45%,transparent 100%);transition:background-color 1s ease,opacity 1s ease}
 .mut{color:var(--mut)}
 .wrap{max-width:560px;margin:0 auto}
 
@@ -51,9 +51,8 @@ a{color:var(--acc)}
 #views{position:fixed;inset:0;z-index:1;overflow:hidden}
 .view{position:absolute;inset:0;overflow-y:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
   padding:calc(env(safe-area-inset-top) + 14px) calc(env(safe-area-inset-right) + 14px) calc(env(safe-area-inset-bottom) + 120px) calc(env(safe-area-inset-left) + 14px);
-  transition:opacity .22s ease,transform .26s cubic-bezier(.2,.8,.2,1),visibility 0s linear .26s;opacity:0;visibility:hidden;pointer-events:none;transform:translateX(18px)}
-.view.on{opacity:1;visibility:visible;pointer-events:auto;transform:none;transition:opacity .22s ease,transform .26s cubic-bezier(.2,.8,.2,1)}
-.view.left{transform:translateX(-18px)}
+  opacity:0;visibility:hidden;pointer-events:none;will-change:transform,opacity;transform-origin:50% 40%}
+.view.on{opacity:1;visibility:visible;pointer-events:auto}
 .stack{display:flex;flex-direction:column;gap:12px}
 
 /* hlavička */
@@ -72,7 +71,11 @@ a{color:var(--acc)}
 .card{border-radius:20px;border:1px solid var(--glassB);background:var(--glass);box-shadow:inset 0 1px 0 var(--glassHi)}
 
 /* ============ Kalendár ============ */
-.calwrap{touch-action:pan-y;will-change:transform}
+.calwrap{touch-action:pan-y;overflow:hidden;margin:0 -14px;padding:0 14px}
+.track{position:relative}
+.track .mon{will-change:transform,opacity;transform-origin:50% 45%}
+#gP,#gN{position:absolute;top:0;left:0;width:100%;opacity:0;pointer-events:none}
+#dowr{margin-bottom:-7px}
 .grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
 .dow{text-align:center;font-size:11px;font-weight:600;color:var(--mut2);padding-bottom:2px}
 .dow.we{color:var(--we)}
@@ -200,6 +203,8 @@ body.multi #selbar{transform:none}
 .tbox.sm{font-size:19px;font-weight:600}
 .tbox .ph{color:var(--mut2)}
 .tbox:focus-within{border-color:var(--acc)}
+.tclr{position:absolute;top:6px;right:6px;z-index:2;width:28px;height:28px;border-radius:14px;border:0;background:rgba(120,120,128,.3);color:var(--tx);font-size:13px;line-height:28px;padding:0;cursor:pointer}
+.tclr[hidden]{display:none}
 .tbox input,.tbox select{position:absolute;inset:0;width:100%;height:100%;opacity:.011;font-size:16px;border:0;margin:0;padding:0;-webkit-appearance:none;appearance:none;background:none;color:transparent;cursor:pointer}
 .res{height:56px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;background:rgba(48,209,88,.14);border:1px solid rgba(48,209,88,.3);color:var(--green)}
 .res.warn{background:rgba(255,179,64,.12);border-color:rgba(255,179,64,.3);color:#ffb340;font-size:13px;font-weight:600;text-align:center;line-height:1.2;padding:0 6px}
@@ -240,9 +245,9 @@ body.multi #toast{bottom:calc(env(safe-area-inset-bottom) + 150px)}
 </head>
 <body>
 <div class="glow" aria-hidden="true">
-  <i style="width:520px;height:520px;left:-260px;top:-20px;background:radial-gradient(circle,hsla(48,90%,50%,.2),transparent 62%)"></i>
-  <i style="width:500px;height:500px;right:-270px;top:230px;background:radial-gradient(circle,hsla(355,90%,55%,.18),transparent 62%)"></i>
-  <i style="width:480px;height:480px;left:-120px;bottom:-260px;background:radial-gradient(circle,hsla(150,80%,45%,.16),transparent 62%)"></i>
+  <i id="gl0" style="width:620px;height:620px;left:-330px;top:-80px"></i>
+  <i id="gl1" style="width:600px;height:600px;right:-330px;top:180px"></i>
+  <i id="gl2" style="width:580px;height:580px;left:-170px;bottom:-320px"></i>
 </div>
 
 <main id="views">
@@ -256,7 +261,8 @@ body.multi #toast{bottom:calc(env(safe-area-inset-bottom) + 150px)}
       </div>
     </div>
     <div class="row2"><button class="lnk" id="today">Dnes</button><button class="lnk" id="ms">Vybrať viac dní</button></div>
-    <div class="calwrap" id="cw"><div class="grid" id="g"></div></div>
+    <div class="grid" id="dowr"></div>
+    <div class="calwrap" id="cw"><div class="track" id="trk"><div class="grid mon" id="gP"></div><div class="grid mon" id="g"></div><div class="grid mon" id="gN"></div></div></div>
     <button class="card sumc" id="sumc" aria-label="Otvoriť prehľad mesiaca"></button>
   </div></section>
 
@@ -470,11 +476,10 @@ function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('on
 let V = new Date(); V.setDate(1);
 let multi = false, sel = new Set();
 
-function renderCal() {
-  const y = V.getFullYear(), m = V.getMonth(), dim = new Date(y, m + 1, 0).getDate(), off = (new Date(y, m, 1).getDay() + 6) % 7, rows = Math.ceil((off + dim) / 7) * 7, tk = todayKey();
-  $('mtt').textContent = MN[m]; $('yt').textContent = y;
-  let h = DOW.map((d, i) => `<div class="dow${i > 4 ? ' we' : ''}">${d}</div>`).join('');
-  for (let i = 0; i < rows; i++) {
+function gridHTML(y, m, cur) {
+  const off = (new Date(y, m, 1).getDay() + 6) % 7, tk = todayKey();
+  let h = '';
+  for (let i = 0; i < 42; i++) {
     const dt = new Date(y, m, 1 - off + i), inm = dt.getMonth() === m, key = kd(dt), c = inm && cat(S.days[key]), t = S.t[key];
     let hl = '', tl = '';
     if (inm && tracks(c)) {
@@ -484,13 +489,36 @@ function renderCal() {
       else if (c.pay === 'hour' && key <= tk) hl = '<span class="h warn">? h</span>';
     }
     if (inm && c && c.tips && t && t.tip > 0) tl = `<span class="h">+${fmtH(t.tip)} €</span>`;
-    h += `<div class="day${inm ? '' : ' out'}${i % 7 > 4 ? ' we' : ''}${c ? ' has' : ''}${sel.has(key) ? ' sel' : ''}" data-k="${key}"${c ? ` style="--h:${c.h}"` : ''}>` +
+    h += `<div class="day${inm ? '' : ' out'}${i % 7 > 4 ? ' we' : ''}${c ? ' has' : ''}${cur && sel.has(key) ? ' sel' : ''}"${cur ? ` data-k="${key}"` : ''}${c ? ` style="--h:${c.h}"` : ''}>` +
       `<span class="n${inm && key === tk ? ' today' : ''}">${dt.getDate()}</span>${c ? `<span class="c" data-name="${esc(c.name)}">${esc(c.name)}</span>` : ''}${hl}${tl}${inm && t && t.n ? '<span class="nt"></span>' : ''}</div>`;
   }
-  $('g').innerHTML = h; fitLabels();
+  return h;
+}
+function renderCal() {
+  const y = V.getFullYear(), m = V.getMonth();
+  $('mtt').textContent = MN[m]; $('yt').textContent = y;
+  if (!$('dowr').firstChild) $('dowr').innerHTML = DOW.map((d, i) => `<div class="dow${i > 4 ? ' we' : ''}">${d}</div>`).join('');
+  const P = new Date(y, m - 1, 1), N = new Date(y, m + 1, 1);
+  $('g').innerHTML = gridHTML(y, m, true);
+  $('gP').innerHTML = gridHTML(P.getFullYear(), P.getMonth(), false);
+  $('gN').innerHTML = gridHTML(N.getFullYear(), N.getMonth(), false);
+  fitLabels(); updateGlow(y, m); if (!anim) setProg(0);
   const R = stats(y, m);
   $('sumc').innerHTML = `<div><div class="l">Tento mesiac</div><div class="v">${R.w} ${dniW(R.w)} · ${fmtH(R.hrs)} h · hrubý ${fmt(R.earn)}</div></div>` +
     `<div style="display:flex;align-items:center;gap:6px">${S.tax.on ? `<div style="text-align:right"><div class="l">Čistý</div><div class="big"${R.net < 0 ? ' style="color:var(--red)"' : ''}>${fmt(R.net)}</div></div>` : ''}${ICO.chev}</div>`;
+}
+// farebné žiary v pozadí podľa prác v zobrazenom mesiaci (plynulý prechod farieb)
+function updateGlow(y, m) {
+  const dim = new Date(y, m + 1, 0).getDate(), cnt = {};
+  for (let d = 1; d <= dim; d++) { const id = S.days[k(y, m, d)]; if (id && cat(id)) cnt[id] = (cnt[id] || 0) + 1; }
+  const top = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]).slice(0, 3), total = top.reduce((a, id) => a + cnt[id], 0);
+  const pick = [top[0], top[1] || top[0], top[2] || top[1] || top[0]];
+  pick.forEach((id, i) => {
+    const el = $('gl' + i); if (!el) return;
+    if (!id) { el.style.opacity = '0'; return; }
+    const share = cnt[id] / total, fill = Math.min(1, total / 12), a = ((0.16 + 0.12 * share) * (0.45 + 0.55 * fill)).toFixed(3);   // málo dní = jemnejšia žiara
+    el.style.backgroundColor = `hsla(${cat(id).h},90%,52%,${a})`; el.style.opacity = '1';
+  });
 }
 let calT; const renderCalSoon = () => { clearTimeout(calT); calT = setTimeout(renderCal, 250); };
 
@@ -498,38 +526,63 @@ let dirtySum = false, dirtySet = false;
 function refreshSum() { if (tab === 1) renderSum(); else dirtySum = true; }
 function renderAll() { renderCal(); if (tab === 1) renderSum(); else dirtySum = true; if (tab === 2) renderSet(); else dirtySet = true; }
 
-// plynulá zmena mesiaca
-let anim = false;
-function moveMonth(dir, jump) {
-  if (anim) return; anim = true;
-  const cw = $('cw');
-  cw.style.transition = 'transform .2s ease, opacity .2s ease';
-  cw.style.transform = `translateX(${-dir * 40}%)`; cw.style.opacity = '0';
-  setTimeout(() => {
-    if (jump) { V = new Date(); V.setDate(1); } else V = new Date(V.getFullYear(), V.getMonth() + dir, 1);
-    if (multi) clearSel();
-    renderCal(); refreshSum();
-    cw.style.transition = 'none'; cw.style.transform = `translateX(${dir * 40}%)`;
-    void cw.offsetWidth;
-    cw.style.transition = 'transform .28s cubic-bezier(.2,.8,.2,1), opacity .25s ease';
-    cw.style.transform = 'none'; cw.style.opacity = '1';
-    setTimeout(() => { anim = false; }, 280);
-  }, 190);
+// plynulá zmena mesiaca: odchádzajúci mesiac sa posúva, zmenšuje a stráca do pozadia,
+// nový prichádza z druhej strany presne zrkadlovo (p = -1 … ďalší mesiac, +1 … predošlý)
+let anim = false, prog = 0, raf = 0;
+const slotW = () => $('cw').clientWidth;
+function setProg(p) {
+  prog = p; const W = slotW();
+  [['gP', -1], ['g', 0], ['gN', 1]].forEach(([id, o]) => {
+    const q = o + p, a = Math.min(1, Math.abs(q)), el = $(id);
+    el.style.transform = `translate3d(${(q * W).toFixed(1)}px,0,0) scale(${(1 - .14 * a).toFixed(4)})`;
+    el.style.opacity = Math.pow(1 - a, 1.25).toFixed(3);
+  });
 }
+const easeIO = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const easeO = t => 1 - Math.pow(1 - t, 3);
+function animProg(to, ms, ease, done) {
+  cancelAnimationFrame(raf);
+  const from = prog, t0 = performance.now();
+  const step = now => {
+    const t = Math.min(1, (now - t0) / ms);
+    setProg(from + (to - from) * ease(t));
+    if (t < 1) raf = requestAnimationFrame(step); else if (done) done();
+  };
+  raf = requestAnimationFrame(step);
+}
+// dir = +1 ďalší mesiac, -1 predošlý; target = konkrétny mesiac (tlačidlo Dnes); dragged = pustený prst
+function moveMonth(dir, target, dragged) {
+  if (anim) return; anim = true;
+  const T = target || new Date(V.getFullYear(), V.getMonth() + dir, 1);
+  if (target) $(dir > 0 ? 'gN' : 'gP').innerHTML = gridHTML(T.getFullYear(), T.getMonth(), false);
+  if (multi) clearSel();
+  updateGlow(T.getFullYear(), T.getMonth());                      // farby sa prelievajú už počas posunu
+  const tt = $('mtt'), yt = $('yt');
+  tt.style.transition = yt.style.transition = 'opacity .22s ease';
+  tt.style.opacity = yt.style.opacity = 0;
+  setTimeout(() => { tt.textContent = MN[T.getMonth()]; yt.textContent = T.getFullYear(); tt.style.opacity = yt.style.opacity = 1; }, 220);
+  const rem = Math.abs(-dir - prog);
+  const ms = dragged ? 260 + 340 * rem : 620;
+  animProg(-dir, ms, dragged ? easeO : easeIO, () => {
+    V = T; renderCal(); setProg(0); refreshSum();
+    requestAnimationFrame(() => { anim = false; });
+  });
+}
+function snapBack() { animProg(0, 380, easeO); }
 document.querySelectorAll('[data-mv]').forEach(b => { b.innerHTML = +b.dataset.mv < 0 ? ICO.l : ICO.r; b.onclick = () => moveMonth(+b.dataset.mv); });
 $('today').onclick = () => {
   const n = new Date(); const d = (n.getFullYear() - V.getFullYear()) * 12 + n.getMonth() - V.getMonth();
-  if (d) moveMonth(d > 0 ? 1 : -1, true);
+  if (d) { const t = new Date(); t.setDate(1); moveMonth(d > 0 ? 1 : -1, t); }
 };
 
 // gestá v kalendári: ťuknutie, podržanie (výber), ťahanie (výber / zmena mesiaca)
 const CW = $('cw'); let pd = null;
-const keyAt = (x, y) => { const el = document.elementFromPoint(x, y), d = el && el.closest && el.closest('.day'); return d && !d.classList.contains('out') ? d.dataset.k : null; };
-function applySel(key, op) { op === 'add' ? sel.add(key) : sel.delete(key); const el = CW.querySelector(`[data-k="${key}"]`); if (el) el.classList.toggle('sel', sel.has(key)); $('cnt').textContent = sel.size; }
+const keyAt = (x, y) => { const el = document.elementFromPoint(x, y), d = el && el.closest && el.closest('#g .day'); return d && !d.classList.contains('out') ? d.dataset.k : null; };
+function applySel(key, op) { op === 'add' ? sel.add(key) : sel.delete(key); const el = $('g').querySelector(`[data-k="${key}"]`); if (el) el.classList.toggle('sel', sel.has(key)); $('cnt').textContent = sel.size; }
 CW.addEventListener('pointerdown', e => {
   if (e.button > 0 || anim) return;
   const key = keyAt(e.clientX, e.clientY);
-  pd = { x:e.clientX, y:e.clientY, key, moved:false, lp:false, op:null, swipe:false };
+  pd = { x:e.clientX, y:e.clientY, t:performance.now(), key, moved:false, lp:false, op:null, swipe:false, dx:0 };
   if (multi) { if (key) { pd.op = sel.has(key) ? 'del' : 'add'; applySel(key, pd.op); } }
   else if (key) pd.timer = setTimeout(() => { if (!pd || pd.moved) return; pd.lp = true; setMulti(true); pd.op = 'add'; applySel(key, 'add'); try { navigator.vibrate && navigator.vibrate(12); } catch (_) {} }, 430);
 });
@@ -538,20 +591,22 @@ CW.addEventListener('pointermove', e => {
   const dx = e.clientX - pd.x, dy = e.clientY - pd.y;
   if (!pd.moved && Math.hypot(dx, dy) > 10) { pd.moved = true; if (!pd.lp) clearTimeout(pd.timer); if (!multi && Math.abs(dx) > Math.abs(dy)) pd.swipe = true; }
   if (pd.op && pd.moved) { const key = keyAt(e.clientX, e.clientY); if (key) applySel(key, pd.op); }
-  else if (pd.swipe) { CW.style.transition = 'none'; CW.style.transform = `translateX(${dx * .6}px)`; CW.style.opacity = String(1 - Math.min(.5, Math.abs(dx) / 600)); }
+  else if (pd.swipe && !anim) { pd.dx = dx; cancelAnimationFrame(raf); setProg(Math.max(-1, Math.min(1, dx / (slotW() * .9)))); }
 });
 CW.addEventListener('pointerup', e => {
   if (!pd) return; clearTimeout(pd.timer); const p = pd; pd = null;
   if (p.lp || p.op) return;
   const dx = e.clientX - p.x;
   if (p.swipe) {
-    if (Math.abs(dx) > 60) moveMonth(dx < 0 ? 1 : -1);
-    else { CW.style.transition = 'transform .25s, opacity .25s'; CW.style.transform = 'none'; CW.style.opacity = '1'; }
+    if (anim) return;
+    const v = dx / Math.max(1, performance.now() - p.t);
+    if (Math.abs(dx) > slotW() * .22 || Math.abs(v) > .35) moveMonth(dx < 0 ? 1 : -1, null, true);
+    else snapBack();
     return;
   }
   if (!p.moved && p.key) openDay(p.key);
 });
-CW.addEventListener('pointercancel', () => { if (!pd) return; clearTimeout(pd.timer); if (pd.swipe) { CW.style.transition = 'transform .25s, opacity .25s'; CW.style.transform = 'none'; CW.style.opacity = '1'; } pd = null; });
+CW.addEventListener('pointercancel', () => { if (!pd) return; clearTimeout(pd.timer); if (pd.swipe && !anim) snapBack(); pd = null; });
 CW.addEventListener('contextmenu', e => e.preventDefault());
 
 /* ---------- Výber viacerých dní ---------- */
@@ -595,8 +650,8 @@ function drawDay() {
   if (tracks(c)) {
     let bo = ''; for (let b = 0; b <= 240; b += 5) bo += `<option value="${b}"${(+t.b || 0) === b ? ' selected' : ''}>${b} min</option>`;
     const tv = v => v ? hm(v) : '<span class="ph">–:–</span>';
-    h += `<div class="two"><div><div class="fl">Začiatok</div><label class="tbox"><span id="vs">${tv(t.s)}</span><input type="time" id="ds" value="${t.s || ''}" aria-label="Začiatok"></label></div>
-        <div><div class="fl">Koniec</div><label class="tbox"><span id="ve">${tv(t.e)}</span><input type="time" id="de" value="${t.e || ''}" aria-label="Koniec"></label></div></div>
+    h += `<div class="two"><div><div class="fl">Začiatok</div><label class="tbox"><span id="vs">${tv(t.s)}</span><input type="time" id="ds" aria-label="Začiatok"><button type="button" class="tclr" data-clr="s" aria-label="Vymazať začiatok"${t.s ? '' : ' hidden'}>✕</button></label></div>
+        <div><div class="fl">Koniec</div><label class="tbox"><span id="ve">${tv(t.e)}</span><input type="time" id="de" aria-label="Koniec"><button type="button" class="tclr" data-clr="e" aria-label="Vymazať koniec"${t.e ? '' : ' hidden'}>✕</button></label></div></div>
       <div class="two"><div><div class="fl">Prestávka</div><label class="tbox sm"><span id="vb">${+t.b || 0} min</span><select id="dbr" aria-label="Prestávka">${bo}</select></label></div><div><div class="fl">Odpracované</div><div class="res" id="dres"></div></div></div>
       ${S.lastT && !t.s && !t.e ? `<button class="lnk" id="dq" style="align-self:center">Vyplniť ako naposledy: ${hm(S.lastT.s)} – ${hm(S.lastT.e)}</button>` : ''}`;
   }
@@ -611,9 +666,16 @@ function drawDay() {
       ${c.crew ? `<label class="solo"><span>Išiel som sám${sb ? `<small>+${fmt(sb)}</small>` : ''}</span><input type="checkbox" class="sw" id="dsolo"${t.solo ? ' checked' : ''}></label>` : '<div></div>'}</div>`;
   }
   h += `<div><div class="fl">Poznámka</div><textarea class="inp" id="dnote" rows="1" placeholder="napr. čo si robil">${esc(t.n || '')}</textarea></div><div id="dcp"></div>`;
-  $('db').innerHTML = h; updRes(); updCopy(); grow($('dnote'));
+  $('db').innerHTML = h;
+  if ($('ds')) { $('ds').value = t.s || ''; $('de').value = t.e || ''; }   // len vlastnosť, nie predvolená hodnota
+  updRes(); updCopy(); grow($('dnote'));
 }
 function grow(el) { if (!el) return; el.style.height = 'auto'; const max = Math.round(innerHeight * .4); el.style.height = Math.min(el.scrollHeight + 2, max) + 'px'; el.style.overflowY = el.scrollHeight > max ? 'auto' : 'hidden'; }
+function setTime(f, v) {
+  v = vt(v); const sp = $(f === 's' ? 'vs' : 've'), cl = $('db').querySelector(`[data-clr="${f}"]`);
+  if (sp) sp.innerHTML = v ? hm(v) : '<span class="ph">–:–</span>'; if (cl) cl.hidden = !v;
+  setT(f, v);
+}
 function updRes() {
   const r = $('dres'); if (!r) return; const x = dayH(dKey), t = S.t[dKey];
   if (x === null) { r.className = 'res muted'; r.textContent = t && (t.s || t.e) ? 'doplň čas' : '–'; }
@@ -647,14 +709,15 @@ function setT(f, v) {
 $('db').addEventListener('click', e => {
   const b = e.target.closest('.chip');
   if (b && b.parentNode.id === 'dch') { const id = b.dataset.c; if (id) S.days[dKey] = id; else delete S.days[dKey]; save(); renderCal(); refreshSum(); drawDay(); return; }
+  const clr = e.target.closest('[data-clr]');
+  if (clr) { e.preventDefault(); const f = clr.dataset.clr, inp = $(f === 's' ? 'ds' : 'de'); if (inp) inp.value = ''; setTime(f, ''); return; }
   const id = e.target.closest('button') && e.target.closest('button').id;
   if (id === 'dcopy') doCopy(copyText(dKey));
   else if (id === 'dq') { const t = tget(dKey); t.s = S.lastT.s; t.e = S.lastT.e; save(); renderCal(); refreshSum(); drawDay(); }
 });
 $('db').addEventListener('input', e => {
   const id = e.target.id, v = e.target.value;
-  if (id === 'ds' || id === 'de') { const sp = $(id === 'ds' ? 'vs' : 've'); if (sp) sp.innerHTML = vt(v) ? hm(v) : '<span class="ph">–:–</span>'; }
-  if (id === 'ds') setT('s', vt(v)); else if (id === 'de') setT('e', vt(v));
+  if (id === 'ds' || id === 'de') setTime(id === 'ds' ? 's' : 'e', v);
   else if (id === 'dnote') { grow(e.target); setT('n', v.slice(0, 2000)); }
   else if (id === 'dtip') setT('tip', num(v));
   else if (id === 'dcar') setT('car', v.trim().slice(0, 20));
@@ -663,7 +726,7 @@ $('db').addEventListener('input', e => {
 $('db').addEventListener('change', e => {
   const id = e.target.id;
   if (id === 'dbr') { if ($('vb')) $('vb').textContent = (+e.target.value || 0) + ' min'; setT('b', +e.target.value || 0); }
-  else if (id === 'ds' || id === 'de') { const v = e.target.value, sp = $(id === 'ds' ? 'vs' : 've'); if (sp) sp.innerHTML = vt(v) ? hm(v) : '<span class="ph">–:–</span>'; setT(id === 'ds' ? 's' : 'e', vt(v)); }
+  else if (id === 'ds' || id === 'de') setTime(id === 'ds' ? 's' : 'e', e.target.value);
   else if (id === 'dsolo') { setT('solo', e.target.checked); const m = $('dmate'); if (m) m.disabled = e.target.checked; }
 });
 const stepDay = n => { const d = pk(dKey); d.setDate(d.getDate() + n); dKey = kd(d); drawDay(); };
@@ -995,15 +1058,41 @@ let tab = 0;
 document.querySelectorAll('.tab').forEach((b, i) => { b.innerHTML = TABS[i][2] + TABS[i][1]; });
 function capW() { const nav = $('tabs'); return (nav.clientWidth - 12) / 3; }
 function placeCap(i, px) { const cap = $('cap'); cap.style.width = capW() + 'px'; cap.style.transform = `translateX(${px != null ? px : i * capW()}px)`; }
-function setTab(i) {
-  if (i === tab) { placeCap(i); const v = $(TABS[i][0]); v.scrollTo({ top:0, behavior:'smooth' }); return; }
-  if (pushOpen) closePush();
-  if (multi) setMulti(false);
-  if (i === 1 && dirtySum) { renderSum(); dirtySum = false; }
-  if (i === 2 && dirtySet) { renderSet(); dirtySet = false; }
-  TABS.forEach(([id], j) => { const v = $(id); v.classList.toggle('on', j === i); v.classList.toggle('left', j < i); });
+// karty sa prelínajú rovnako ako mesiace: posun + zmenšenie + stmievanie do pozadia
+let TP = 0, tabRaf = 0, tabAnim = false;
+function setTP(P) {
+  TP = P; const W = innerWidth;
+  TABS.forEach(([id], i) => {
+    const q = i - P, a = Math.min(1, Math.abs(q)), v = $(id);
+    v.style.transform = a < .0005 ? '' : `translate3d(${(q * W).toFixed(1)}px,0,0) scale(${(1 - .14 * a).toFixed(4)})`;
+    v.style.opacity = Math.pow(1 - a, 1.25).toFixed(3);
+    v.style.visibility = a >= 1 ? 'hidden' : 'visible';
+  });
+}
+function prepTabs(lo, hi) {   // pred prechodom vykresli karty, cez ktoré sa ide
+  for (let j = Math.max(0, lo); j <= Math.min(2, hi); j++) {
+    if (j === 1 && dirtySum) { renderSum(); dirtySum = false; }
+    if (j === 2 && dirtySet) { renderSet(); dirtySet = false; }
+  }
+}
+function animTab(to, ms, ease) {
+  cancelAnimationFrame(tabRaf); tabAnim = true;
+  const from = TP, t0 = performance.now();
+  const step = now => {
+    const t = Math.min(1, (now - t0) / ms); setTP(from + (to - from) * ease(t));
+    if (t < 1) tabRaf = requestAnimationFrame(step); else tabAnim = false;
+  };
+  tabRaf = requestAnimationFrame(step);
+}
+function setTab(i, dragged) {
+  if (i === tab && Math.abs(TP - i) < .001) { placeCap(i); if (dragged) return; const v = $(TABS[i][0]); v.scrollTo({ top:0, behavior:'smooth' }); return; }
+  if (i !== tab) { if (pushOpen) closePush(); if (multi) setMulti(false); }
+  prepTabs(Math.min(Math.floor(TP), i), Math.max(Math.ceil(TP), i));
+  TABS.forEach(([id], j) => $(id).classList.toggle('on', j === i));
   document.querySelectorAll('.tab').forEach((b, j) => b.classList.toggle('on', j === i));
   tab = i; placeCap(i);
+  const rem = Math.abs(i - TP);
+  animTab(i, dragged ? 240 + 320 * Math.min(1, rem) : 380 + 90 * rem, dragged ? easeO : easeIO);
 }
 (() => {
   const nav = $('tabs'); let sx = null, moved = false, base = 0;
@@ -1011,69 +1100,47 @@ function setTab(i) {
   nav.addEventListener('pointermove', e => {
     if (sx == null) return; const dx = e.clientX - sx; if (Math.abs(dx) > 6) moved = true; if (!moved) return;
     const x = Math.max(0, Math.min(2 * capW(), base + dx)); $('cap').classList.add('drag'); placeCap(0, x);
+    cancelAnimationFrame(tabRaf); tabAnim = false; const P = x / capW();
+    prepTabs(Math.floor(P), Math.ceil(P)); setTP(P);                // obsah ide s bublinou
   });
   const end = e => {
     if (sx == null) return; const r = nav.getBoundingClientRect(); sx = null; $('cap').classList.remove('drag');
     const i = Math.max(0, Math.min(2, Math.floor((e.clientX - r.left - 6) / capW())));
-    setTab(i); placeCap(i);
+    setTab(i, moved);
   };
   nav.addEventListener('pointerup', end);
-  nav.addEventListener('pointercancel', () => { sx = null; $('cap').classList.remove('drag'); placeCap(tab); });
+  nav.addEventListener('pointercancel', () => { sx = null; $('cap').classList.remove('drag'); setTab(tab, true); });
 })();
-addEventListener('resize', () => { placeCap(tab); fitLabels(); });
+addEventListener('resize', () => { placeCap(tab); fitLabels(); if (!tabAnim) setTP(TP); });
 
 /* ---------- Potiahnutie prstom medzi kartami (mimo kalendárnej mriežky) ---------- */
 (() => {
   const VW = $('views'); let g = null, swiped = 0;
-  const views = () => TABS.map(([id]) => $(id));
-  const reset = els => els.forEach(e => { e.style.transition = ''; e.style.transform = ''; e.style.opacity = ''; e.style.visibility = ''; });
   VW.addEventListener('pointerdown', e => {
-    if (multi || openSh || pushOpen || anim) return;
+    if (multi || openSh || pushOpen || anim || tabAnim) return;
     if (e.target.closest('#cw,input,select,textarea,.sw')) return;   // mriežka kalendára = mesiace
-    g = { x:e.clientX, y:e.clientY, t:performance.now(), on:false, nb:null, dx:0 };
+    g = { x:e.clientX, y:e.clientY, t:performance.now(), on:false, dx:0 };
   });
   VW.addEventListener('pointermove', e => {
     if (!g) return; const dx = e.clientX - g.x, dy = e.clientY - g.y;
     if (!g.on) {
       if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { g = null; return; }
       if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-        g.on = true; VW.setPointerCapture && VW.setPointerCapture(e.pointerId);
-        const nb = tab + (dx < 0 ? 1 : -1); g.nb = nb >= 0 && nb <= 2 ? nb : null;
-        if (g.nb === 1 && dirtySum) { renderSum(); dirtySum = false; }
-        if (g.nb === 2 && dirtySet) { renderSet(); dirtySet = false; }
+        g.on = true; VW.setPointerCapture && VW.setPointerCapture(e.pointerId); prepTabs(tab - 1, tab + 1);
       } else return;
     }
-    const W = innerWidth, cur = views()[tab];
-    // pri okraji (prvá/posledná karta) len jemne „pruží“
-    const nb = tab + (dx < 0 ? 1 : -1); g.nb = nb >= 0 && nb <= 2 ? nb : null;
-    const x = g.nb === null ? dx * .25 : dx; g.dx = x;
-    cur.style.transition = 'none'; cur.style.transform = `translateX(${x}px)`;
-    views().forEach((v, i) => { if (i !== tab) { v.style.transition = 'none'; if (i === g.nb) { v.style.visibility = 'visible'; v.style.opacity = '1'; v.style.transform = `translateX(${x + (i > tab ? W : -W)}px)`; } else { v.style.visibility = ''; v.style.opacity = ''; v.style.transform = ''; } } });
-    $('cap').classList.add('drag'); placeCap(0, Math.max(0, Math.min(2 * capW(), tab * capW() - x / W * capW())));
+    const W = innerWidth; let P = tab - dx / W;
+    if (P < 0) P = P * .25; else if (P > 2) P = 2 + (P - 2) * .25;     // pri okraji len jemne pruží
+    P = Math.max(tab - 1, Math.min(tab + 1, P)); g.dx = dx;
+    setTP(P); $('cap').classList.add('drag'); placeCap(0, Math.max(0, Math.min(2, P)) * capW());
   });
   const end = e => {
     if (!g) return; const st = g; g = null; if (!st.on) return;
     swiped = Date.now(); $('cap').classList.remove('drag');
-    const W = innerWidth, all = views(), cur = all[tab], v = st.dx / Math.max(1, performance.now() - st.t);
-    const go = st.nb !== null && (Math.abs(st.dx) > W * .25 || Math.abs(v) > .4);
-    const ease = 'transform .3s cubic-bezier(.2,.8,.2,1)';
-    if (go) {
-      const nbEl = all[st.nb], dir = st.nb > tab ? 1 : -1;
-      cur.style.transition = ease; nbEl.style.transition = ease;
-      cur.style.transform = `translateX(${-dir * W}px)`; nbEl.style.transform = 'translateX(0)';
-      placeCap(st.nb);
-      setTimeout(() => {
-        cur.style.transition = 'none'; cur.style.opacity = '0'; cur.style.visibility = 'hidden';
-        nbEl.style.transition = 'none';
-        setTab(st.nb);
-        requestAnimationFrame(() => requestAnimationFrame(() => reset(all)));
-      }, 300);
-    } else {
-      cur.style.transition = ease; cur.style.transform = 'translateX(0)';
-      if (st.nb !== null) { const nbEl = all[st.nb]; nbEl.style.transition = ease; nbEl.style.transform = `translateX(${st.nb > tab ? W : -W}px)`; }
-      placeCap(tab);
-      setTimeout(() => reset(all), 320);
-    }
+    const W = innerWidth, v = st.dx / Math.max(1, performance.now() - st.t);
+    const nb = tab + (st.dx < 0 ? 1 : -1);
+    const go = nb >= 0 && nb <= 2 && (Math.abs(st.dx) > W * .25 || Math.abs(v) > .4);
+    setTab(go ? nb : tab, true);
   };
   VW.addEventListener('pointerup', end);
   VW.addEventListener('pointercancel', e => { if (g && g.on) end(e); g = null; });
@@ -1091,7 +1158,7 @@ addEventListener('keydown', e => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { renderCal(); if (tab === 1) renderSum(); } });
 
 /* ---------- Štart ---------- */
-applyTheme(); renderAll(); placeCap(0);
+applyTheme(); renderAll(); placeCap(0); setTP(0);
 requestAnimationFrame(() => placeCap(0));
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
