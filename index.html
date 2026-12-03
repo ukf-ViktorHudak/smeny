@@ -206,6 +206,8 @@ body.multi #selbar{transform:none}
 .tclr{position:absolute;top:6px;right:6px;z-index:2;width:28px;height:28px;border-radius:14px;border:0;background:rgba(120,120,128,.3);color:var(--tx);font-size:13px;line-height:28px;padding:0;cursor:pointer}
 .tclr[hidden]{display:none}
 .tbox input,.tbox select{position:absolute;inset:0;width:100%;height:100%;opacity:.011;font-size:16px;border:0;margin:0;padding:0;-webkit-appearance:none;appearance:none;background:none;color:transparent;cursor:pointer}
+.res small{display:block;font-size:13px;font-weight:600;opacity:.8;margin-top:1px}
+.res>span{text-align:center;line-height:1.1}
 .res{height:56px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;background:rgba(48,209,88,.14);border:1px solid rgba(48,209,88,.3);color:var(--green)}
 .res.warn{background:rgba(255,179,64,.12);border-color:rgba(255,179,64,.3);color:#ffb340;font-size:13px;font-weight:600;text-align:center;line-height:1.2;padding:0 6px}
 .res.muted{background:var(--field);border-color:var(--fieldB);color:var(--mut);font-size:13px;font-weight:500}
@@ -676,11 +678,20 @@ function setTime(f, v) {
   if (sp) sp.innerHTML = v ? hm(v) : '<span class="ph">–:–</span>'; if (cl) cl.hidden = !v;
   setT(f, v);
 }
+// zárobok za jeden deň (bez fondu opráv – ten sa odpočítava raz za mesiac; tringelt sa nepočíta)
+function dayEarn(key) {
+  const c = cat(S.days[key]); if (!c || !c.work) return null;
+  const v = cv(c, key.slice(0, 7)), t = S.t[key], x = dayH(key);
+  const so = c.crew && t && t.solo ? v.soloB : 0;
+  if (c.pay === 'hour') return x > 0 ? v.rate * x + so : null;
+  return v.rate + so;
+}
 function updRes() {
-  const r = $('dres'); if (!r) return; const x = dayH(dKey), t = S.t[dKey];
-  if (x === null) { r.className = 'res muted'; r.textContent = t && (t.s || t.e) ? 'doplň čas' : '–'; }
+  const r = $('dres'); if (!r) return; const x = dayH(dKey), t = S.t[dKey], e = dayEarn(dKey);
+  const money = e != null && e > 0 ? `<small>${fmt(Math.round(e * 100) / 100)}</small>` : '';
+  if (x === null) { r.className = 'res muted'; r.innerHTML = `<span>${t && (t.s || t.e) ? 'doplň čas' : '–'}${money}</span>`; }
   else if (x === -1) { r.className = 'res warn'; r.textContent = 'koniec pred začiatkom'; }
-  else { r.className = 'res'; r.textContent = fmtH(x) + ' h'; }
+  else { r.className = 'res'; r.innerHTML = `<span>${fmtH(x)} h${money}</span>`; }
 }
 function copyParts(key) {
   const d = pk(key), t = S.t[key] || {}, c = cat(S.days[key]);
