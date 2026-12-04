@@ -64,6 +64,9 @@ a{color:var(--acc)}
 .gb{width:44px;height:44px;border-radius:22px;border:1px solid var(--glassB);background:var(--glass);box-shadow:inset 0 1px 0 var(--glassHi);display:inline-grid;place-items:center;padding:0;cursor:pointer;flex:none}
 .gb svg{width:18px;height:18px}
 .row2{display:flex;justify-content:space-between;align-items:center;padding:0 4px}
+.seg{display:flex;gap:2px;padding:2px;border-radius:10px;background:var(--field);border:1px solid var(--fieldB)}
+.seg button{border:0;background:none;color:var(--mut);font:inherit;font-size:13px;font-weight:700;min-width:36px;height:26px;border-radius:8px;cursor:pointer;transition:background .2s,color .2s}
+.seg button.on{background:var(--acc);color:#fff}
 .lnk{background:none;border:0;color:var(--acc);font-size:15px;font-weight:600;padding:0;min-height:32px;cursor:pointer}
 .pill{height:40px;border-radius:20px;background:var(--acc);color:#fff;border:0;font-size:16px;font-weight:600;padding:0 18px;cursor:pointer}
 
@@ -262,7 +265,7 @@ body.multi #toast{bottom:calc(env(safe-area-inset-bottom) + 150px)}
         <button class="gb" data-mv="1" aria-label="Ďalší mesiac"></button>
       </div>
     </div>
-    <div class="row2"><button class="lnk" id="today">Dnes</button><button class="lnk" id="ms">Vybrať viac dní</button></div>
+    <div class="row2"><button class="lnk" id="today">Dnes</button><div class="seg" id="cvt" role="group" aria-label="V kalendári zobraziť"><button data-cv="h">h</button><button data-cv="e">€</button></div><button class="lnk" id="ms">Vybrať viac dní</button></div>
     <div class="grid" id="dowr"></div>
     <div class="calwrap" id="cw"><div class="track" id="trk"><div class="grid mon" id="gP"></div><div class="grid mon" id="g"></div><div class="grid mon" id="gN"></div></div></div>
     <button class="card sumc" id="sumc" aria-label="Otvoriť prehľad mesiaca"></button>
@@ -413,6 +416,7 @@ function normalize(o) {
   }
   n.theme = ['auto','light','dark'].includes(o.theme) ? o.theme : (o.dark === true ? 'dark' : 'auto');
   n.lastExport = +o.lastExport || 0;
+  n.cv = o.cv === 'e' ? 'e' : 'h';   // v bunkách kalendára hodiny alebo sumy
   if (o.lastT && vt(o.lastT.s) && vt(o.lastT.e)) n.lastT = { s:o.lastT.s, e:o.lastT.e };
   const tx = o.tax && typeof o.tax === 'object' ? o.tax : DEF_TAX;
   const hs = (Array.isArray(tx.hist) ? tx.hist : []).filter(h => h && isMk(h.from)).map(h => ({ from:h.from, zp:Math.max(0, +h.zp || 0), sp:Math.max(0, +h.sp || 0) })).sort((a, b) => a.from < b.from ? -1 : 1);
@@ -484,7 +488,12 @@ function gridHTML(y, m, cur) {
   for (let i = 0; i < 42; i++) {
     const dt = new Date(y, m, 1 - off + i), inm = dt.getMonth() === m, key = kd(dt), c = inm && cat(S.days[key]), t = S.t[key];
     let hl = '', tl = '';
-    if (inm && tracks(c)) {
+    if (inm && c && c.work && S.cv === 'e') {         // režim „€“: zárobok za deň, zaokrúhlený na celé eurá
+      const e = dayEarn(key), x = dayH(key);
+      if (e != null && e > 0) hl = `<span class="h">${Math.round(e)}\u00a0€</span>`;
+      else if (x === -1) hl = '<span class="h warn">⚠ čas</span>';
+      else if (c.pay === 'hour' && key <= tk) hl = '<span class="h warn">? €</span>';
+    } else if (inm && tracks(c)) {
       const x = dayH(key);
       if (x !== null && x >= 0) hl = `<span class="h">${fmtH(x)} h</span>`;
       else if (x === -1) hl = '<span class="h warn">⚠ čas</span>';
@@ -497,6 +506,7 @@ function gridHTML(y, m, cur) {
   return h;
 }
 function renderCal() {
+  if (typeof paintCv === 'function') paintCv();
   const y = V.getFullYear(), m = V.getMonth();
   $('mtt').textContent = MN[m]; $('yt').textContent = y;
   if (!$('dowr').firstChild) $('dowr').innerHTML = DOW.map((d, i) => `<div class="dow${i > 4 ? ' we' : ''}">${d}</div>`).join('');
@@ -572,6 +582,12 @@ function moveMonth(dir, target, dragged) {
 }
 function snapBack() { animProg(0, 380, easeO); }
 document.querySelectorAll('[data-mv]').forEach(b => { b.innerHTML = +b.dataset.mv < 0 ? ICO.l : ICO.r; b.onclick = () => moveMonth(+b.dataset.mv); });
+function paintCv() { document.querySelectorAll('#cvt button').forEach(b => b.classList.toggle('on', b.dataset.cv === S.cv)); }
+paintCv();
+$('cvt').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.dataset.cv === S.cv) return;
+  S.cv = b.dataset.cv; save(); paintCv(); renderCal();
+});
 $('today').onclick = () => {
   const n = new Date(); const d = (n.getFullYear() - V.getFullYear()) * 12 + n.getMonth() - V.getMonth();
   if (d) { const t = new Date(); t.setDate(1); moveMonth(d > 0 ? 1 : -1, t); }
