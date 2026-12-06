@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; font-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'self'; worker-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://api.github.com; font-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'self'; worker-src 'self'">
 <title>Smeny</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -100,6 +100,8 @@ a{color:var(--acc)}
 .sumc:active{transform:scale(.98)}
 .sumc .l{font-size:12px;color:var(--mut)}
 .sumc .v{font-size:15px;font-weight:600;margin-top:2px}
+.card.lines .pl{display:flex;justify-content:space-between;color:var(--mut);font-size:13px;padding-top:2px;margin-top:0;border-top:0}
+.nw{white-space:nowrap}
 .sumc .big{font-size:20px;font-weight:700;color:var(--green)}
 
 /* ============ Prehľad ============ */
@@ -293,6 +295,7 @@ body.multi #toast{bottom:calc(env(safe-area-inset-bottom) + 150px)}
 <div id="pshade"></div>
 <div class="push" id="pJob"><div class="wrap stack" id="job"></div></div>
 <div class="push" id="pOdv"><div class="wrap stack" id="odv"></div></div>
+<div class="push" id="pSync"><div class="wrap stack" id="syn"></div></div>
 
 <div id="dim"></div>
 <div class="sheet" id="sDay" role="dialog" aria-label="Detail dňa">
@@ -417,6 +420,8 @@ function normalize(o) {
   n.theme = ['auto','light','dark'].includes(o.theme) ? o.theme : (o.dark === true ? 'dark' : 'auto');
   n.lastExport = +o.lastExport || 0;
   n.cv = o.cv === 'e' ? 'e' : 'h';   // v bunkách kalendára hodiny alebo sumy
+  n.mod = {};                        // čas poslednej zmeny každého dňa / prác / odvodov (pre synchronizáciu)
+  if (o.mod && typeof o.mod === 'object') for (const x in o.mod) if (/^(d:\d{4}-\d{2}-\d{2}|cats|tax)$/.test(x) && +o.mod[x] > 0) n.mod[x] = +o.mod[x];
   if (o.lastT && vt(o.lastT.s) && vt(o.lastT.e)) n.lastT = { s:o.lastT.s, e:o.lastT.e };
   const tx = o.tax && typeof o.tax === 'object' ? o.tax : DEF_TAX;
   const hs = (Array.isArray(tx.hist) ? tx.hist : []).filter(h => h && isMk(h.from)).map(h => ({ from:h.from, zp:Math.max(0, +h.zp || 0), sp:Math.max(0, +h.sp || 0) })).sort((a, b) => a.from < b.from ? -1 : 1);
@@ -427,7 +432,192 @@ function normalize(o) {
 /* ---------- Uloženie ---------- */
 let S;
 try { S = normalize(JSON.parse(localStorage.getItem(KEY) || 'null')); } catch (e) { S = normalize(null); }
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Uloženie zlyhalo!'); } }
+function persist() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Uloženie zlyhalo!'); } }
+// uloženie + zapamätanie, čo presne sa zmenilo (každý deň má vlastný čas zmeny) + odoslanie na GitHub
+function save() {
+  const m = keyMap(S), now = Date.now(); let ch = false;
+  if (SNAP) { for (const x in m) if (m[x] !== SNAP[x]) { S.mod[x] = now; ch = true; } for (const x in SNAP) if (!(x in m)) { S.mod[x] = now; ch = true; } }
+  SNAP = m; persist();
+  if (SY && ch) { syDirty = true; clearTimeout(syT); syT = setTimeout(sync, 1200); }
+}
+
+/* =====================================================================
+   SYNCHRONIZÁCIA – súkromný repozitár na GitHube, dáta šifrované heslom
+   (GitHub vidí iba nečitateľný text; kľúč nikdy neopustí zariadenie)
+   ===================================================================== */
+const SKEY = 'planovac-sync', SFILE = 'smeny.json';
+let SY = null; try { SY = JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch (e) {}
+let SNAP = keyMap(S), CK = null, syBusy = false, syAgain = false, syDirty = false, syT = 0, syEtag = null, sySha = null, syLast = 0, syErr = '';
+const saveSY = () => { try { SY ? localStorage.setItem(SKEY, JSON.stringify(SY)) : localStorage.removeItem(SKEY); } catch (e) {} };
+const b64e = buf => { let r = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) r += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(r); };
+const b64d = x => Uint8Array.from(atob(x), c => c.charCodeAt(0));
+function keyMap(st) {
+  const m = {};
+  for (const x in st.days) m['d:' + x] = 1; for (const x in st.t) m['d:' + x] = 1;
+  for (const x in m) { const d = x.slice(2); m[x] = JSON.stringify([st.days[d] || null, st.t[d] || null]); }
+  m.cats = JSON.stringify(st.cats); m.tax = JSON.stringify(st.tax); return m;
+}
+function itemVal(x) {
+  if (x.startsWith('d:')) { const d = x.slice(2); return S.days[d] || S.t[d] ? [S.days[d] || null, S.t[d] || null] : null; }
+  return x === 'cats' ? S.cats : x === 'tax' ? S.tax : null;
+}
+function setItem(x, v) {
+  if (x.startsWith('d:')) { const d = x.slice(2); if (v && v[0]) S.days[d] = String(v[0]); else delete S.days[d]; if (v && v[1]) S.t[d] = v[1]; else delete S.t[d]; }
+  else if (x === 'cats' && Array.isArray(v) && v.length) S.cats = v;
+  else if (x === 'tax' && v && typeof v === 'object') S.tax = v;
+}
+function buildDoc() {
+  const items = {}, ks = new Set([...Object.keys(keyMap(S)), ...Object.keys(S.mod)]);
+  for (const x of ks) items[x] = { ts:S.mod[x] || 0, v:itemVal(x) };
+  return { v:1, items };
+}
+// spojenie dát: pri každom dni (a pri prácach / odvodoch) vyhráva novšia zmena
+function mergeDoc(doc, first) {
+  const it = doc && doc.items || {}, loc = keyMap(S); let newer = false, hit = false;
+  for (const x of new Set([...Object.keys(loc), ...Object.keys(S.mod), ...Object.keys(it)])) {
+    if (!/^(d:\d{4}-\d{2}-\d{2}|cats|tax)$/.test(x)) continue;
+    const has = x in loc || x in S.mod, lt = !has ? -1 : x in S.mod ? S.mod[x] : first ? -0.5 : 0;
+    const rt = x in it ? +it[x].ts || 0 : -1;
+    if (rt > lt) { setItem(x, it[x].v); if (rt > 0) S.mod[x] = rt; hit = true; }
+    else if (lt > rt) newer = true;
+  }
+  let changed = false;
+  if (hit) {
+    S = normalize(S); const now = keyMap(S);
+    changed = Object.keys(now).length !== Object.keys(loc).length || Object.keys(now).some(x => now[x] !== loc[x]);
+    SNAP = now; persist();
+  }
+  return { changed, newer };
+}
+async function deriveKey(pass, salt) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name:'PBKDF2', salt, iterations:250000, hash:'SHA-256' }, base, { name:'AES-GCM', length:256 }, true, ['encrypt', 'decrypt']);
+}
+async function encDoc(doc) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name:'AES-GCM', iv }, CK, new TextEncoder().encode(JSON.stringify(doc)));
+  return JSON.stringify({ app:'smeny', v:1, salt:SY.salt, iv:b64e(iv), ct:b64e(ct) });
+}
+async function decDoc(txt, key) {
+  const o = JSON.parse(txt);
+  const pt = await crypto.subtle.decrypt({ name:'AES-GCM', iv:b64d(o.iv) }, key || CK, b64d(o.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+const ghH = tok => ({ Authorization:'Bearer ' + tok, Accept:'application/vnd.github+json' });
+const ghURL = repo => `https://api.github.com/repos/${repo}/contents/${SFILE}`;
+function ghErr(st) {
+  if (st === 401) return 'Token je neplatný alebo vypršal – vytvor nový a pripoj sa znova.';
+  if (st === 403) return 'Token nemá právo zapisovať do repozitára (Contents: Read and write) alebo GitHub dočasne obmedzil požiadavky.';
+  return 'GitHub odpovedal chybou ' + st + '.';
+}
+async function ghGet(repo, tok, tag) {
+  const h = ghH(tok); if (tag) h['If-None-Match'] = tag;
+  const r = await fetch(ghURL(repo), { headers:h, cache:'no-store' });
+  if (r.status === 304) return { st:304 };
+  if (r.status === 404) return { st:404 };
+  if (!r.ok) throw new Error(ghErr(r.status));
+  const j = await r.json();
+  return { st:200, sha:j.sha, tag:r.headers.get('ETag'), txt:new TextDecoder().decode(b64d(String(j.content).replace(/\s/g, ''))) };
+}
+async function ghPut(txt) {
+  const body = { message:'sync', content:btoa(txt) }; if (sySha) body.sha = sySha;
+  const r = await fetch(ghURL(SY.repo), { method:'PUT', headers:Object.assign(ghH(SY.token), { 'Content-Type':'application/json' }), body:JSON.stringify(body), cache:'no-store' });
+  if (r.status === 409 || r.status === 422) return false;          // medzitým zapísalo druhé zariadenie
+  if (!r.ok) throw new Error(ghErr(r.status));
+  const j = await r.json(); sySha = j.content && j.content.sha; syEtag = null; return true;
+}
+async function loadCK() { if (!CK && SY && SY.key) CK = await crypto.subtle.importKey('raw', b64d(SY.key), 'AES-GCM', false, ['encrypt', 'decrypt']); }
+async function sync() {
+  if (!SY) return; if (syBusy) { syAgain = true; return; }
+  syBusy = true; clearTimeout(syT); updSync();
+  try {
+    await loadCK();
+    for (let i = 0; i < 4; i++) {
+      const g = await ghGet(SY.repo, SY.token, i === 0 ? syEtag : null);
+      let push = syDirty;
+      if (g.st === 200) {
+        sySha = g.sha; syEtag = g.tag; let doc;
+        try { doc = await decDoc(g.txt); } catch (e) { throw new Error('Heslo nesedí s dátami na GitHube. Odpoj toto zariadenie a pripoj sa so správnym heslom.'); }
+        const r = mergeDoc(doc, !SY.done);
+        if (r.changed) onRemote();
+        push = push || r.newer;
+      } else if (g.st === 404) { sySha = null; syEtag = null; push = true; }
+      if (!SY.done) { SY.done = true; saveSY(); }
+      if (!push) break;
+      syDirty = false;
+      if (await ghPut(await encDoc(buildDoc()))) break;
+      syDirty = true; syEtag = null;
+    }
+    syLast = Date.now(); syErr = '';
+  } catch (e) {
+    syErr = !navigator.onLine ? 'Bez internetu – zmeny sa odošlú, keď bude pripojenie.' : (e && e.message) || String(e);
+  } finally {
+    syBusy = false; updSync();
+    if (syAgain) { syAgain = false; setTimeout(sync, 50); }
+  }
+}
+function onRemote() { renderAll(); if (openSh && typeof dKey !== 'undefined' && dKey && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#sDay'))) drawDay(); }
+async function syncConnect(repo, tok, pass) {
+  repo = repo.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/\/+$/, '');
+  tok = tok.trim();
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error('Repozitár zadaj v tvare meno/repozitar, napr. ukf-ViktorHudak/smeny-data.');
+  if (!tok) throw new Error('Chýba token.');
+  if (pass.length < 6) throw new Error('Heslo musí mať aspoň 6 znakov.');
+  const r = await fetch(`https://api.github.com/repos/${repo}`, { headers:ghH(tok), cache:'no-store' });
+  if (r.status === 404) throw new Error('Repozitár sa nenašiel alebo k nemu token nemá prístup.');
+  if (!r.ok) throw new Error(ghErr(r.status));
+  const info = await r.json();
+  if (!info.private) throw new Error('Repozitár musí byť súkromný (Private), inak by ho videl ktokoľvek.');
+  const g = await ghGet(repo, tok, null);
+  const salt = g.st === 200 ? JSON.parse(g.txt).salt : b64e(crypto.getRandomValues(new Uint8Array(16)));
+  const key = await deriveKey(pass, b64d(salt));
+  if (g.st === 200) { try { await decDoc(g.txt, key); } catch (e) { throw new Error('Nesprávne heslo – nesedí s dátami, ktoré už sú na GitHube.'); } }
+  CK = key; syEtag = null; sySha = null; syErr = '';
+  SY = { repo, token:tok, salt, key:b64e(await crypto.subtle.exportKey('raw', key)), done:false }; saveSY();
+  await sync();
+}
+function syncOff() { SY = null; CK = null; syErr = ''; syLast = 0; syEtag = null; sySha = null; saveSY(); updSync(); }
+function syLabel() { return !SY ? 'vypnutá' : syErr ? '⚠ chyba' : syBusy && !syLast ? 'pripájam…' : 'zapnutá ✓'; }
+function updSync() {
+  const a = $('syst'); if (a) a.textContent = syLabel();
+  if (pushOpen === 'pSync') drawSync(true);
+}
+function drawSync(soft) {
+  const el = $('syn'); if (!el) return;
+  if (soft && !SY) return;           // počas vypĺňania formulára ho neprekresľuj
+  const ago = syLast ? Math.max(0, Math.round((Date.now() - syLast) / 1000)) : null;
+  el.innerHTML = `<div class="ptop"><button class="back" data-back>${ICO.l}Nastavenia</button></div>
+    <div class="ph"><h1>Synchronizácia</h1></div>` + (SY ? `
+    <div class="list">
+      <div class="li"><span class="f">Stav</span><span class="r" style="${syErr ? 'color:var(--red)' : ''}">${syErr ? 'chyba' : syBusy ? 'synchronizujem…' : ago == null ? '–' : ago < 10 ? 'aktuálne ✓' : 'pred ' + (ago < 60 ? ago + ' s' : Math.round(ago / 60) + ' min')}</span></div>
+      <div class="li"><span class="f">Repozitár</span><span class="r" style="font-size:14px">${esc(SY.repo)}</span></div>
+      <button class="li blue" id="synow"><span class="f">Synchronizovať teraz</span></button>
+      <button class="li" id="syoff" style="color:var(--red)"><span class="f">Odpojiť toto zariadenie</span></button>
+    </div>
+    ${syErr ? `<p class="note" style="color:var(--red)">${esc(syErr)}</p>` : ''}
+    <p class="note">Zmeny sa odošlú asi sekundu po úprave a druhé zariadenie ich načíta do 3 – 5 sekúnd (keď je appka otvorená). Dáta sú pred odoslaním zašifrované tvojím heslom – GitHub vidí len nečitateľný text. Po odpojení dáta v tomto zariadení ostanú.</p>` : `
+    <p class="note" style="margin-top:0">Rovnaké dáta na mobile aj na počítači. Treba súkromný repozitár na GitHube a token s prístupom iba k nemu (postup máš v čete).</p>
+    <div><div class="fl">Repozitár</div><input class="inp" id="syrepo" placeholder="ukf-ViktorHudak/smeny-data" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"></div>
+    <div><div class="fl">Token</div><input class="inp" id="sytok" type="password" placeholder="github_pat_…" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"></div>
+    <div><div class="fl">Heslo na šifrovanie</div><input class="inp" id="sypass" type="password" placeholder="na oboch zariadeniach rovnaké" autocomplete="new-password"></div>
+    <button class="btn blue" id="syon">Pripojiť</button>
+    <p class="note" id="symsg"></p>
+    <p class="note">Heslo si zapamätaj – bez neho sa dáta z GitHubu nedajú prečítať. Na druhom zariadení zadaj to isté heslo a ten istý repozitár.</p>`);
+}
+$('pSync').addEventListener('click', async e => {
+  if (e.target.closest('[data-back]')) { closePush(); return; }
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'synow') sync();
+  else if (b.id === 'syoff') { if (confirm('Odpojiť synchronizáciu na tomto zariadení? Dáta v ňom ostanú.')) { syncOff(); drawSync(); } }
+  else if (b.id === 'syon') {
+    const msg = $('symsg'); b.disabled = true; b.textContent = 'Pripájam…'; msg.style.color = ''; msg.textContent = '';
+    try { await syncConnect($('syrepo').value, $('sytok').value, $('sypass').value); drawSync(); toast(syErr ? 'Pripojené, ale nastala chyba' : 'Synchronizácia zapnutá'); }
+    catch (err) { msg.style.color = 'var(--red)'; msg.textContent = (err && err.message) || String(err); b.disabled = false; b.textContent = 'Pripojiť'; }
+  }
+});
+setInterval(() => { if (SY && !document.hidden && navigator.onLine) sync(); else if (pushOpen === 'pSync') drawSync(true); }, 3000);
+document.addEventListener('visibilitychange', () => { if (SY) sync(); });   // pri otvorení načítaj, pri odchode odošli
+addEventListener('online', () => { if (SY) sync(); });
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
 
 /* ---------- Výpočty ---------- */
@@ -880,12 +1070,13 @@ function renderSet() {
         <select id="theme" aria-label="Svetlý alebo tmavý režim"><option value="auto"${S.theme === 'auto' ? ' selected' : ''}>Podľa iPhonu</option><option value="dark"${S.theme === 'dark' ? ' selected' : ''}>Vždy tmavý</option><option value="light"${S.theme === 'light' ? ' selected' : ''}>Vždy svetlý</option></select></div>
       <button class="li blue" id="exp"><span class="f">Exportovať zálohu</span><span class="r" style="font-size:13px">${S.lastExport ? 'naposledy ' + new Date(S.lastExport).toLocaleDateString('sk-SK') : 'ešte nikdy'}</span></button>
       <button class="li blue" id="imp"><span class="f">Importovať zálohu</span></button>
+      <button class="li" data-push="pSync"><span class="f">Synchronizácia s počítačom</span><span class="r" id="syst">${syLabel()}</span>${ICO.chev}</button>
     </div>
-    <p class="note">Všetky dáta sú uložené iba v tomto zariadení a aplikácia nič neodosiela na internet. Ak ikonu vymažeš z plochy, vymažú sa aj dáta – preto si rob zálohu. Importovať sa dá aj súbor data.json z PC verzie.</p>`;
+    <p class="note">${SY ? 'Dáta sú v tomto zariadení a zašifrovaná kópia v tvojom súkromnom repozitári na GitHube.' : 'Všetky dáta sú uložené iba v tomto zariadení a aplikácia nič neodosiela na internet.'} Ak ikonu vymažeš z plochy, vymažú sa aj dáta – preto si rob zálohu. Importovať sa dá aj súbor data.json z PC verzie.</p>`;
 }
 $('set').addEventListener('click', e => {
   const j = e.target.closest('[data-job]'); if (j) { openJob(j.dataset.job); return; }
-  const p = e.target.closest('[data-push]'); if (p) { drawOdv(); openPush('pOdv'); return; }
+  const p = e.target.closest('[data-push]'); if (p) { if (p.dataset.push === 'pSync') { drawSync(); openPush('pSync'); } else { drawOdv(); openPush('pOdv'); } return; }
   const id = e.target.closest('button') && e.target.closest('button').id;
   if (id === 'addjob') {
     const used = S.cats.map(c => c.h), h = HUES.find(x => !used.includes(x)) ?? 230;
@@ -1186,6 +1377,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { re
 
 /* ---------- Štart ---------- */
 applyTheme(); renderAll(); placeCap(0); setTP(0);
+if (SY) sync();                                   // hneď po otvorení načítaj zmeny z druhého zariadenia
 requestAnimationFrame(() => placeCap(0));
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
