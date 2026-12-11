@@ -105,6 +105,11 @@ details.man[open] summary{margin-bottom:8px}
 .day .eh{font-size:10px;line-height:1.3;font-weight:700;white-space:nowrap;color:var(--ec,var(--acc));margin-top:1px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .evl{display:flex;flex-direction:column;gap:6px}
 .evr{display:flex;align-items:center;gap:10px;width:100%;min-height:46px;padding:0 12px 0 0;border-radius:14px;border:1px solid var(--fieldB);background:var(--field);color:var(--tx);font:inherit;font-size:16px;text-align:left;cursor:pointer;overflow:hidden}
+.evw{position:relative;border-radius:14px;overflow:hidden;flex:none;transition:height .2s ease,margin .2s ease,opacity .2s}
+.evw .evx{position:absolute;inset:0;background:var(--red);color:#fff;border:0;font:inherit;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:flex-end;padding-right:18px;cursor:pointer}
+.evw .evr{position:relative;background:linear-gradient(var(--field),var(--field)),var(--evbg);touch-action:pan-y}
+:root{--evbg:#1e1e24}body.light{--evbg:#f6f6fa}
+.evw .evr.anim{transition:transform .22s cubic-bezier(.2,.8,.2,1)}
 .evr::before{content:"";align-self:stretch;width:4px;background:var(--ec,var(--acc));flex:none}
 .evr .et{font-weight:700;font-variant-numeric:tabular-nums;min-width:44px}
 .evr .en{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1091,14 +1096,49 @@ function evHTML() {
   const a = S.ev[dKey] || [];
   return a.map((e, i) => {
     const col = evCol(e.k), st = col ? ` style="--ec:${col}"` : '';
-    if (i !== evEd) return `<button class="evr" data-ev="${i}"${st}><span class="et">${e.s ? hm(e.s) : '–'}</span><span class="en">${esc(e.n || 'Bez názvu')}</span>${e.k ? `<span class="ek">${EVK[e.k].n}</span>` : ''}${ICO.chev}</button>`;
+    if (i !== evEd) return `<div class="evw"><button class="evx" data-evx="${i}" tabindex="-1">Zmazať</button><button class="evr" data-ev="${i}"${st}><span class="et">${e.s ? hm(e.s) : '–'}</span><span class="en">${esc(e.n || 'Bez názvu')}</span>${e.k ? `<span class="ek">${EVK[e.k].n}</span>` : ''}${ICO.chev}</button></div>`;
     return `<div class="eved"><div class="row"><label class="tbox sm"><span id="vev">${e.s ? hm(e.s) : '<span class="ph">čas</span>'}</span><input type="time" id="evs" aria-label="Čas udalosti"></label>
       <input class="inp" id="evn" maxlength="80" placeholder="napr. Psychologička" autocapitalize="sentences" value="${esc(e.n)}"></div>
       <div class="dchips" id="evk"><button class="chip gray${!e.k ? ' on' : ''}" data-ek="">Bez typu</button>${Object.entries(EVK).map(([k, v]) => `<button class="chip${e.k === k ? ' on' : ''}" style="--h:${v.h}" data-ek="${k}">${v.n}</button>`).join('')}</div>
       <div class="act"><button class="lnk" id="evdel" style="color:var(--red)">Zmazať</button><button class="lnk" id="evok">Hotovo</button></div></div>`;
   }).join('') + (evEd === -1 ? `<button class="lnk" id="evadd" style="align-self:flex-start">+ Pridať udalosť</button>` : '');
 }
+/* potiahnutie udalosti doľava = zmazanie (ako na iPhone): kúsok → ukáže sa „Zmazať“, celé → zmaže sa hneď */
+let evSwAt = 0, evOpen = null, evG = null;
+const EVBTN = 92;
+function evMove(row, x, anim) { row.classList.toggle('anim', !!anim); row.style.transform = x ? `translateX(${x}px)` : ''; }
+function evShut() { if (evOpen) evMove(evOpen, 0, true); evOpen = null; }
+function evRemove(i, wrap) {
+  const row = wrap && wrap.querySelector('.evr'); evOpen = null;
+  if (row) evMove(row, -wrap.offsetWidth, true);
+  if (wrap) { wrap.style.height = wrap.offsetHeight + 'px'; requestAnimationFrame(() => { wrap.style.height = '0px'; wrap.style.marginTop = '-6px'; wrap.style.opacity = '0'; }); }
+  setTimeout(() => { const a = S.ev[dKey]; if (a) a.splice(i, 1); evSave(true); toast('Udalosť zmazaná'); }, wrap ? 240 : 0);
+}
+$('db').addEventListener('pointerdown', e => {
+  const row = e.target.closest('.evr'); if (!row || evEd !== -1) return;
+  if (evOpen && evOpen !== row) evShut();
+  evG = { row, x:e.clientX, y:e.clientY, base:evOpen === row ? -EVBTN : 0, on:false, dx:0 };
+});
+$('db').addEventListener('pointermove', e => {
+  if (!evG) return; const dx = e.clientX - evG.x, dy = e.clientY - evG.y;
+  if (!evG.on) {
+    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { evG = null; return; }
+    if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+    evG.on = true; evG.row.setPointerCapture && evG.row.setPointerCapture(e.pointerId);
+  }
+  const w = evG.row.offsetWidth; let x = Math.min(0, evG.base + dx);
+  if (x < -w) x = -w; evG.dx = x; evMove(evG.row, x);
+});
+const evEnd = () => {
+  if (!evG) return; const g = evG; evG = null; if (!g.on) return;
+  evSwAt = Date.now(); const w = g.row.offsetWidth;
+  if (g.dx < -w * .55) evRemove(+g.row.dataset.ev, g.row.parentNode);            // potiahnuté až do konca → zmazať
+  else if (g.dx < -40) { evMove(g.row, -EVBTN, true); evOpen = g.row; }          // ukáž tlačidlo Zmazať
+  else { evMove(g.row, 0, true); if (evOpen === g.row) evOpen = null; }
+};
+$('db').addEventListener('pointerup', evEnd); $('db').addEventListener('pointercancel', evEnd);
 function evDraw(focus) {
+  evOpen = null;
   const l = $('evl'); if (!l) return; l.innerHTML = evHTML();
   const e = (S.ev[dKey] || [])[evEd]; if (e && $('evs')) $('evs').value = e.s || '';
   if (focus && $('evn')) $('evn').focus();
@@ -1162,8 +1202,15 @@ $('db').addEventListener('click', e => {
   if (b && b.parentNode.id === 'dch') { const id = b.dataset.c; if (id) S.days[dKey] = id; else delete S.days[dKey]; save(); renderCal(); refreshSum(); drawDay(); return; }
   const clr = e.target.closest('[data-clr]');
   if (clr) { e.preventDefault(); const f = clr.dataset.clr, inp = $(f === 's' ? 'ds' : 'de'); if (inp) inp.value = ''; setTime(f, ''); return; }
+  const ex = e.target.closest('[data-evx]');
+  if (ex) { evRemove(+ex.dataset.evx, ex.parentNode); return; }
   const er = e.target.closest('[data-ev]');
-  if (er) { if (evEd !== -1) evClose(); evEd = +er.dataset.ev; evDraw(); return; }
+  if (er) {
+    if (Date.now() - evSwAt < 400) return;                       // práve sa potiahlo – nie je to ťuknutie
+    if (evOpen) { evShut(); return; }                             // otvorený riadok najprv zavri
+    if (evEd !== -1) evClose(); evEd = +er.dataset.ev; evDraw(); return;
+  }
+  if (evOpen) evShut();
   const ek = e.target.closest('[data-ek]');
   if (ek) { const ev = (S.ev[dKey] || [])[evEd]; if (ev) { ev.k = ek.dataset.ek; evSave(true); } return; }
   const id = e.target.closest('button') && e.target.closest('button').id;
