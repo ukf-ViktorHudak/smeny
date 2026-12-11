@@ -1296,6 +1296,13 @@ function renderSum() {
   h += `<div class="box3"><div class="card box"><div class="l">Prac. dni</div><b>${R.w}</b></div><div class="card box"><div class="l">Hodiny</div><b>${fmtH(R.hrs)} h</b></div><div class="card box"><div class="l">Tringelty</div><b>${R.tips ? '+ ' : ''}${fmt(R.tips)}</b></div></div>`;
   h += `<div class="card lines"><div><span>Hrubý zárobok</span><span>${fmt(R.earn)}</span></div>` +
     (S.tax.on ? `<div class="minus"><span>Zdravotné + sociálne</span><span>−${fmt(R.zp + R.sp)}</span></div>${S.tax.res ? `<div class="minus"><span>Rezerva na daň ${fmtH(S.tax.res)} %</span><span>−${fmt(R.rz)}</span></div>` : ''}<div class="tot"><span>Čistý odhad</span><span${R.net < 0 ? ' style="color:var(--red)"' : ''}>${fmt(R.net)}</span></div>` : '') + '</div>';
+  // priemer na odpracovaný deň: len práce (nie voľno/dovolenka), v aktuálnom mesiaci len dni do dneška,
+  // hodinové dni bez vyplneného času sa nepočítajú (zárobok z nich ešte nie je známy); bez tringeltov
+  {
+    const fut = !cur && !past, B = cur ? stats(y, m, tk) : R; let ad = 0, ae = 0;
+    S.cats.forEach(c => { if (!c.work) return; const p = B.P[c.id]; ad += p.d - p.miss; ae += p.m; });
+    if (ad > 0) h += `<div class="card lines"><div><span>Priemer na odpracovaný deň${fut ? ' (plán)' : ''}</span><span>${fmt(ae / ad)}</span></div></div>`;
+  }
   const paid = S.cats.filter(c => R.P[c.id].d && (cv(c, mk).rate > 0 || R.P[c.id].tip > 0 || c.work));
   paid.forEach(c => {
     const p = R.P[c.id], v = cv(c, mk), parts = [];
