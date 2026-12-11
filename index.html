@@ -1114,21 +1114,29 @@ function evRemove(i, wrap) {
   if (wrap) { wrap.style.height = wrap.offsetHeight + 'px'; requestAnimationFrame(() => { wrap.style.height = '0px'; wrap.style.marginTop = '-6px'; wrap.style.opacity = '0'; }); }
   setTimeout(() => { const a = S.ev[dKey]; if (a) a.splice(i, 1); evSave(true); toast('Udalosť zmazaná'); }, wrap ? 240 : 0);
 }
-$('db').addEventListener('pointerdown', e => {
-  const row = e.target.closest('.evr'); if (!row || evEd !== -1) return;
+// iPhone: dotykové udalosti (spoľahlivejšie v posúvateľnom paneli – vodorovný ťah zastaví posúvanie stránky);
+// myš na PC: pointer udalosti
+function evStart(row, x, y) {
+  if (!row || evEd !== -1) return;
   if (evOpen && evOpen !== row) evShut();
-  evG = { row, x:e.clientX, y:e.clientY, base:evOpen === row ? -EVBTN : 0, on:false, dx:0 };
-});
-$('db').addEventListener('pointermove', e => {
-  if (!evG) return; const dx = e.clientX - evG.x, dy = e.clientY - evG.y;
+  evG = { row, x, y, base:evOpen === row ? -EVBTN : 0, on:false, dx:0 };
+}
+function evDrag(x, y) {   // vráti true, keď ide o vodorovný ťah
+  if (!evG) return false; const dx = x - evG.x, dy = y - evG.y;
   if (!evG.on) {
-    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { evG = null; return; }
-    if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
-    evG.on = true; evG.row.setPointerCapture && evG.row.setPointerCapture(e.pointerId);
+    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { evG = null; return false; }
+    if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy) * 1.2) return false;
+    evG.on = true;
   }
-  const w = evG.row.offsetWidth; let x = Math.min(0, evG.base + dx);
-  if (x < -w) x = -w; evG.dx = x; evMove(evG.row, x);
-});
+  const w = evG.row.offsetWidth; let p = Math.min(0, evG.base + dx);
+  if (p < -w) p = -w; evG.dx = p; evMove(evG.row, p); return true;
+}
+const db = $('db');
+db.addEventListener('touchstart', e => { if (e.touches.length === 1) evStart(e.target.closest('.evr'), e.touches[0].clientX, e.touches[0].clientY); else evG = null; }, { passive:true });
+db.addEventListener('touchmove', e => { if (evG && e.touches.length === 1 && evDrag(e.touches[0].clientX, e.touches[0].clientY)) e.preventDefault(); }, { passive:false });
+db.addEventListener('touchend', () => evEnd()); db.addEventListener('touchcancel', () => evEnd());
+db.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') evStart(e.target.closest('.evr'), e.clientX, e.clientY); });
+db.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && evG && evDrag(e.clientX, e.clientY)) e.preventDefault(); });
 const evEnd = () => {
   if (!evG) return; const g = evG; evG = null; if (!g.on) return;
   evSwAt = Date.now(); const w = g.row.offsetWidth;
@@ -1136,7 +1144,8 @@ const evEnd = () => {
   else if (g.dx < -40) { evMove(g.row, -EVBTN, true); evOpen = g.row; }          // ukáž tlačidlo Zmazať
   else { evMove(g.row, 0, true); if (evOpen === g.row) evOpen = null; }
 };
-$('db').addEventListener('pointerup', evEnd); $('db').addEventListener('pointercancel', evEnd);
+db.addEventListener('pointerup', e => { if (e.pointerType === 'mouse') evEnd(); });
+db.addEventListener('pointercancel', e => { if (e.pointerType === 'mouse') evEnd(); });
 function evDraw(focus) {
   evOpen = null;
   const l = $('evl'); if (!l) return; l.innerHTML = evHTML();
