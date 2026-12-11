@@ -608,7 +608,6 @@ async function checkLogin() {
 async function makeLoginFile(pass) {
   const k1 = await deriveKey(pass, b64d(SY.salt));
   if (b64e(await crypto.subtle.exportKey('raw', k1)) !== SY.key) throw new Error('Toto nie je heslo synchronizácie (to, ktoré si zadal pri pripájaní).');
-  if (pass.length < 12) throw new Error('Na prihlásenie z iných zariadení musí mať heslo aspoň 12 znakov. Najprv ho zmeň cez „Zmeniť heslo“.');
   const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
   const k = await deriveKey(pass, salt, LIT);
   const ct = await crypto.subtle.encrypt({ name:'AES-GCM', iv }, k, new TextEncoder().encode(JSON.stringify({ repo:SY.repo, token:SY.token })));
@@ -648,7 +647,7 @@ async function logout() {
 }
 async function changePass(p1, p2) {
   if (p1 !== p2) throw new Error('Heslá sa nezhodujú.');
-  if (p1.length < 12) throw new Error('Heslo musí mať aspoň 12 znakov (napr. 3 – 4 slová).');
+  if (p1.length < 6) throw new Error('Heslo musí mať aspoň 6 znakov.');
   await waitIdle(); await sync(); if (syErr) throw new Error('Synchronizácia teraz nefunguje: ' + syErr);
   const salt = b64e(crypto.getRandomValues(new Uint8Array(16))), key = await deriveKey(p1, b64d(salt));
   CK_OLD = CK; CK = key; SY.salt = salt; SY.key = b64e(await crypto.subtle.exportKey('raw', key)); saveSY();
@@ -724,7 +723,7 @@ function drawSync(soft) {
     ${t ? '' : `
     <div class="sec">Heslo</div>
     <div class="list"><button class="li blue" id="chpopen"><span class="f">Zmeniť heslo</span>${ICO.chev}</button></div>
-    ${syUi.chp ? `<div class="stack"><div><div class="fl">Nové heslo (aspoň 12 znakov)</div><input class="inp" id="chp1" type="password" autocomplete="new-password" placeholder="napr. modry-bicykel-pod-mostom"></div>
+    ${syUi.chp ? `<div class="stack"><div><div class="fl">Nové heslo (aspoň 6 znakov)</div><input class="inp" id="chp1" type="password" autocomplete="new-password" placeholder="napr. modry-bicykel-pod-mostom"></div>
       <div><div class="fl">Nové heslo ešte raz</div><input class="inp" id="chp2" type="password" autocomplete="new-password"></div>
       <button class="btn blue" id="chpgo">Uložiť nové heslo</button><p class="note" id="chpmsg"></p>
       <p class="note">Na ostatných zariadeniach ťa appka potom vyzve zadať nové heslo. Prihlasovací súbor login.json treba vytvoriť a nahrať znova.</p></div>` : ''}
