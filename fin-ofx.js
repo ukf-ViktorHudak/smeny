@@ -124,7 +124,7 @@ const OFX = (() => {
       o.tm = c.tm;
       if (c.fcur !== cur && isFinite(c.fa)) { o.fa = c.fa; o.fcur = c.fcur; }   // platba v cudzej mene
     } else {
-      o.shop = clean(raw.NAME) || memo || '(bez popisu)';                   // prevod: NAME = protistrana
+      o.shop = clean(clean(raw.NAME).replace(/\b\d{4,6}\*{2,}\d{2,4}\b/g, '')) || memo || '(bez popisu)';   // prevod: NAME = protistrana (maskovanú kartu nikdy neukladať)
     }
     if (iban) o.iban = iban; else if (acct && !/^0+$/.test(acct)) o.acct = acct + (clean(raw.BANKID) ? '/' + clean(raw.BANKID) : '');
     return o;
