@@ -231,6 +231,19 @@ body[data-part=home] #home,body[data-part=fin] #fin{opacity:1;visibility:visible
 .fempty svg{width:40px;height:40px;color:var(--mut2);margin-bottom:6px}
 .fempty b{font-size:17px}
 .fempty span{font-size:14px;color:var(--mut);line-height:1.4}
+.fempty .btn{margin-top:10px;padding:0 22px;display:flex;align-items:center;gap:8px}
+.fempty .btn svg,.fimpl svg{width:18px;height:18px;margin:0;color:inherit}
+.fimpl{display:flex;align-items:center;gap:6px}
+.fcov{display:flex;gap:12px;align-items:flex-start;padding:12px 16px}
+.fcov i{width:10px;height:10px;border-radius:50%;background:var(--green);flex:none;margin-top:5px}
+.fcov.wait i{background:#ffb340}.fcov.bad i{background:var(--red)}
+.fcov b{display:block;font-size:15px}.fcov span{display:block;font-size:13px;color:var(--mut);line-height:1.4;margin-top:2px}
+.fres{padding:12px 0 10px}.fres .frh{display:flex;justify-content:space-between;align-items:center;padding:0 16px}.fres b{font-size:17px}
+.fres .lines{padding:2px 16px}.fres .note{margin:6px 16px 0}
+.lines .fin{color:var(--green)}
+.ftx{cursor:default}.ftx .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px}
+.ftx .am{color:var(--tx);font-weight:600;font-variant-numeric:tabular-nums}.ftx .am.in{color:var(--green)}
+.fdel{color:var(--red);align-self:center;font-size:14px;margin-top:10px}
 
 /* ============ Výber viacerých dní ============ */
 #selbar{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 12px);max-width:536px;margin:0 auto;border-radius:28px;border:1px solid var(--glassHi);background:var(--bar);
@@ -723,7 +736,7 @@ async function loginPw(pass, remember) {
 async function logout() {
   if (SY) { await waitIdle(); if (syDirty) await sync(); }
   if (SY && syDirty && !confirm('Niektoré zmeny sa ešte neodoslali (asi nie je internet). Ak sa odhlásiš teraz, stratia sa. Odhlásiť aj tak?')) return;
-  try { [TMPK, KEY, SKEY].forEach(k => { sessionStorage.removeItem(k); localStorage.removeItem(k); }); } catch (e) {}
+  try { [TMPK, KEY, SKEY, 'planovac-fin'].forEach(k => { sessionStorage.removeItem(k); localStorage.removeItem(k); }); } catch (e) {}
   location.reload();
 }
 async function changePass(p1, p2) {
@@ -1766,6 +1779,7 @@ checkLogin();                                   // hneď po otvorení načítaj 
 requestAnimationFrame(() => placeCap(0));
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
+<script src="fin-ofx.js"></script>
 <script src="fin.js"></script>
 </body>
 </html>

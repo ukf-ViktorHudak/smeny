@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Test importu OFX</title>
+<style>
+body{font:15px -apple-system,system-ui,sans-serif;background:#05060a;color:#f5f5f7;margin:16px}
+li.ok::marker{content:"✓ ";color:#30D158}li.ko{color:#FF6961}li.ko::marker{content:"✗ "}
+#sum{font-weight:700;font-size:17px}
+</style>
+</head>
+<body>
+<!-- Kontrola parsera výpisov (fin-ofx.js) na vymyslených dátach z tests/vzor-pohyby-ofx.xml.
+     Otvor na GitHub Pages: …/smeny/tests/test-ofx.html (nič sa neukladá, nič sa neodosiela). -->
+<h1>Test importu OFX</h1>
+<p id="sum">Beží…</p>
+<ol id="out"></ol>
+<script src="../fin-ofx.js"></script>
+<script>
+"use strict";
+const R = [];
+const ok = (name, cond, info) => R.push([name, !!cond, info]);
+const eq = (name, got, exp) => ok(name, JSON.stringify(got) === JSON.stringify(exp), `dostal ${JSON.stringify(got)}, čakal ${JSON.stringify(exp)}`);
+const sum = a => Math.round(a.reduce((s, x) => s + x, 0) * 100) / 100;
+const STT = (b) => `<STMTTRN><TRNTYPE>DEBIT</TRNTYPE><DTPOSTED>2026120${b.d}</DTPOSTED><TRNAMT>${b.a}</TRNAMT><NAME>${b.n}</NAME><BANKACCTTO><ACCTID>0</ACCTID></BANKACCTTO><MEMO>${b.m || 'POS nakup'}</MEMO><CURRENCY>EUR</CURRENCY></STMTTRN>`;
+const wrap = (from, to, body) => `<?xml version="1.0" encoding="UTF-8"?><OFX><STMTRS><BANKTRANLIST>${from ? `<DTSTART>${from}</DTSTART><DTEND>${to}</DTEND>` : ''}${body}</BANKTRANLIST></STMTRS></OFX>`;
+
+(async () => {
+  try {
+    const buf = await (await fetch('vzor-pohyby-ofx.xml', { cache:'no-store' })).arrayBuffer();
+    const p = OFX.parse(OFX.decode(buf));
+    eq('Obdobie výpisu', [p.from, p.to, p.est], ['2026-11-01', '2026-11-30', false]);
+    eq('Počet pohybov v súbore', p.tx.length, 47);
+
+    const F = { tx:{}, imp:[] };
+    const r1 = OFX.merge(F, p, 1);
+    eq('Prvý import: nové / duplicity', [r1.n, r1.dup, r1.bad], [47, 0, 0]);
+    const T = Object.values(F.tx);
+    const D = T.filter(t => t.t === 'D'), C = T.filter(t => t.t === 'C');
+    eq('42× DEBIT spolu 1 679,43 €', [D.length, sum(D.map(t => t.a))], [42, 1679.43]);
+    eq('5× CREDIT spolu 1 384,99 €', [C.length, sum(C.map(t => t.a))], [5, 1384.99]);
+    const r2 = OFX.merge(F, OFX.parse(OFX.decode(buf)), 2);
+    eq('Opakovaný import pridá 0', [r2.n, r2.dup, Object.keys(F.tx).length], [0, 47, 47]);
+
+    const shops = new Set(T.map(t => t.shop));
+    ok('Obchod McDonald\'s - Triblavin (entita &apos; dekódovaná)', shops.has("McDonald's - Triblavin"));
+    ok('Obchod BILLA 113', shops.has('BILLA 113'));
+    ok('Obchod LIDL DAKUJEME 1234', shops.has('LIDL DAKUJEME 1234'));
+    const dec = T.find(t => t.shop === 'DECATHLON' && t.d === '2026-11-30');
+    eq('Dátum a čas platby z NAME (DECATHLON)', dec && [dec.d, dec.pd, dec.tm, dec.card], ['2026-11-30', '2026-11-28', '16:42', 1]);
+    const js = JSON.stringify(F);
+    ok('Maskovaná karta sa neukladá', !/\*{3}/.test(js) && !/400000/.test(js));
+    ok('Meno držiteľa z platby kartou sa neukladá (mimo prevodov)', T.filter(t => t.card).every(t => !/NOVAK/.test(JSON.stringify(t))));
+    ok('Platba kartou nemá IBAN ani účet', T.filter(t => t.card).every(t => !t.iban && !t.acct));
+    const sav = T.filter(t => t.iban === 'SK0000000000000000000009');
+    eq('Sporiaci účet …0009: 200 € odoslané, 50 € výber', sav.map(t => t.t + t.a).sort(), ['C50', 'D200']);
+    const kov = T.find(t => t.iban === 'SK0000000000000000000007');
+    eq('Prevod od KOVAC PETER: obchod = NAME, MEMO = správa', kov && [kov.t, kov.a, kov.shop, kov.memo], ['C', 15, 'KOVAC PETER', 'za obed']);
+    const alza = T.find(t => t.t === 'C' && /ALZA/i.test(t.shop));
+    eq('Vrátenie od ALZA.SK rozpoznané ako platba kartou', alza && [alza.a, alza.card], [19.99, 1]);
+    eq('Pokrytie novembra: čaká na 3 dni decembra', OFX.month(F.imp, 2026, 10).st, 'wait');
+
+    // --- syntetické prípady (vymyslené) ---
+    const N = (d, t, a, cur, shop) => `400000******0000 PRAHA TEST USER 2026120${d} 10:00:0${d} ${a}${cur} ${shop}`;
+    const G = { tx:{}, imp:[] };
+    const a = OFX.merge(G, OFX.parse(wrap('20261201', '20261205', STT({ d:2, a:'4.50', n:N(2, '', '4.50', 'EUR', 'KAVA') }) + STT({ d:2, a:'4.50', n:N(2, '', '4.50', 'EUR', 'KAVA') }))), 1);
+    eq('Dve rovnaké platby v jednom súbore: ponechá obe', a.n, 2);
+    const b = OFX.merge(G, OFX.parse(wrap('20261201', '20261210', STT({ d:2, a:'4.50', n:N(2, '', '4.50', 'EUR', 'KAVA') }) + STT({ d:2, a:'4.50', n:N(2, '', '4.50', 'EUR', 'KAVA') }) + STT({ d:8, a:'11.02', n:N(8, '', '12.00', 'USD', 'STEAM') }))), 2);
+    eq('Prekrývajúci výpis: doplní len chýbajúce', [b.n, b.dup], [1, 2]);
+    const usd = Object.values(G.tx).find(t => t.shop === 'STEAM');
+    eq('Cudzia mena: suma v EUR z TRNAMT, pôvodná suma z NAME', usd && [usd.a, usd.cur, usd.fa, usd.fcur], [11.02, 'EUR', 12, 'USD']);
+    eq('Pokrytie 1.–10. 12.: neúplný mesiac do 10.', (m => [m.st, m.to])(OFX.month(G.imp, 2026, 11)), ['part', 10]);
+    G.imp.push({ from:'2026-12-15', to:'2026-12-31' });
+    eq('Medzera 11.–14. 12.', (m => [m.st, m.miss])(OFX.month(G.imp, 2026, 11)), ['gap', [[11, 14]]]);
+    G.imp.push({ from:'2026-12-11', to:'2027-01-03' });
+    eq('Pokrytie do 3. 1.: december úplný', OFX.month(G.imp, 2026, 11).st, 'full');
+    eq('Mesiac bez výpisu', OFX.month(G.imp, 2026, 5).st, 'none');
+
+    const sg = 'OFXHEADER:100\nDATA:OFXSGML\nCHARSET:1252\n\n<OFX><STMTRS><BANKTRANLIST><DTSTART>20261201<DTEND>20261202\n<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261201120000<TRNAMT>-3.20<NAME>Obchod &amp; syn<MEMO>Platba</STMTTRN></BANKTRANLIST></STMTRS></OFX>';
+    const sp = OFX.parse(sg), st = OFX.toTx(sp.tx[0], 'EUR');
+    eq('Starý formát OFX (SGML bez uzatváracích značiek)', [sp.from, sp.to, st.d, st.t, st.a, st.shop], ['2026-12-01', '2026-12-02', '2026-12-01', 'D', 3.2, 'Obchod & syn']);
+    const ne = OFX.parse(wrap('', '', STT({ d:3, a:'1.00', n:'TEST', m:'x' }) + STT({ d:6, a:'2.00', n:'TEST', m:'y' })));
+    eq('Bez DTSTART/DTEND: obdobie odhadnuté z pohybov', [ne.from, ne.to, ne.est], ['2026-12-03', '2026-12-06', true]);
+    let err = ''; try { OFX.parse('<html>nie</html>'); } catch (e) { err = e.message; }
+    ok('Iný súbor: zrozumiteľná chyba', /OFX/.test(err), err);
+    const w1250 = new Uint8Array([...new TextEncoder().encode('<?xml version="1.0" encoding="windows-1250"?><OFX><NAME>'), 0x9A, 0xE8, ...new TextEncoder().encode('</NAME></OFX>')]);
+    ok('Kódovanie windows-1250 z hlavičky', OFX.decode(w1250.buffer).includes('šč'));
+  } catch (e) { ok('Test spadol', false, e.stack || e.message); }
+
+  const bad = R.filter(r => !r[1]).length;
+  document.getElementById('sum').textContent = bad ? `${bad} z ${R.length} kontrol zlyhalo` : `Všetkých ${R.length} kontrol prešlo`;
+  document.getElementById('out').innerHTML = R.map(([n, g, i]) => `<li class="${g ? 'ok' : 'ko'}">${n.replace(/</g, '&lt;')}${g ? '' : ' — ' + String(i).replace(/</g, '&lt;')}</li>`).join('');
+  window.RESULT = { total:R.length, failed:bad, fails:R.filter(r => !r[1]) };
+})();
+</script>
+</body>
+</html>
