@@ -632,20 +632,25 @@ async function decDoc(txt, key) {
   return JSON.parse(new TextDecoder().decode(pt));
 }
 const ghH = tok => ({ Authorization:'Bearer ' + tok, Accept:'application/vnd.github+json' });
-const ghURL = repo => `https://api.github.com/repos/${repo}/contents/${SFILE}`;
+const ghURL = (repo, f) => `https://api.github.com/repos/${repo}/contents/${f || SFILE}`;
 function ghErr(st) {
   if (st === 401) return 'Token je neplatný alebo vypršal – vytvor nový a pripoj sa znova.';
   if (st === 403) return 'Token nemá právo zapisovať do repozitára (Contents: Read and write) alebo GitHub dočasne obmedzil požiadavky.';
   return 'GitHub odpovedal chybou ' + st + '.';
 }
-async function ghGet(repo, tok, tag) {
+async function ghGet(repo, tok, tag, f) {
   const h = ghH(tok); if (tag) h['If-None-Match'] = tag;
-  const r = await fetch(ghURL(repo), { headers:h, cache:'no-store' });
+  const r = await fetch(ghURL(repo, f), { headers:h, cache:'no-store' });
   if (r.status === 304) return { st:304 };
   if (r.status === 404) return { st:404 };
   if (!r.ok) throw new Error(ghErr(r.status));
-  const j = await r.json();
-  return { st:200, sha:j.sha, tag:r.headers.get('ETag'), txt:new TextDecoder().decode(b64d(String(j.content).replace(/\s/g, ''))) };
+  const j = await r.json(); let c = j.content;
+  if (!c && j.sha && j.size > 0) {   // súbor nad 1 MB: GitHub obsah nepošle priamo, treba ho načítať ako blob
+    const b = await fetch(`https://api.github.com/repos/${repo}/git/blobs/${j.sha}`, { headers:ghH(tok), cache:'no-store' });
+    if (!b.ok) throw new Error(ghErr(b.status));
+    c = (await b.json()).content;
+  }
+  return { st:200, sha:j.sha, tag:r.headers.get('ETag'), txt:new TextDecoder().decode(b64d(String(c).replace(/\s/g, ''))) };
 }
 async function ghPut(txt) {
   const body = { message:'sync', content:btoa(txt) }; if (sySha) body.sha = sySha;
@@ -678,12 +683,51 @@ async function sync() {
       if (await ghPut(await encDoc(buildDoc()))) break;
       syDirty = true; syEtag = null;
     }
+    try { await syncFin(); fiErr = ''; } catch (e) { fiErr = navigator.onLine ? (e && e.message) || String(e) : ''; if (!navigator.onLine) throw e; }
     syLast = Date.now(); syErr = ''; if (TEMP()) try { sessionStorage.setItem(TMPK, String(syLast)); } catch (e) {}
   } catch (e) {
     syErr = !navigator.onLine ? 'Bez internetu – zmeny sa odošlú, keď bude pripojenie.' : (e && e.message) || String(e);
   } finally {
     syBusy = false; updSync();
     if (syAgain) { syAgain = false; setTimeout(sync, 50); }
+  }
+}
+/* ---------- Financie: samostatný súbor financie.json v tom istom repozitári ----------
+   Rovnaké šifrovanie a rovnaký princíp {ts,v} ako smeny.json (pri každej položke vyhráva novšia zmena).
+   Do smeny.json sa nič nepridáva – staršia verzia appky by tam neznáme položky zmazala.
+   Položky a spájanie sú vo fin-sync.js, dáta Financií vo fin.js (FIN.syncDoc / FIN.syncMerge). */
+const FFILE = 'financie.json';
+let fiEtag = null, fiSha = null, fiDirty = false, fiErr = '', fiKey = false, fiForce = false;
+function finChanged() { if (!SY) return; fiDirty = true; clearTimeout(syT); syT = setTimeout(sync, 1200); }
+async function ghPutF(txt) {
+  const body = { message:'sync financie', content:btoa(txt) }; if (fiSha) body.sha = fiSha;
+  const r = await fetch(ghURL(SY.repo, FFILE), { method:'PUT', headers:Object.assign(ghH(SY.token), { 'Content-Type':'application/json' }), body:JSON.stringify(body), cache:'no-store' });
+  if (r.status === 409 || r.status === 422) return false;          // medzitým zapísalo druhé zariadenie
+  if (!r.ok) throw new Error(ghErr(r.status));
+  const j = await r.json(); fiSha = j.content && j.content.sha; fiEtag = null; return true;
+}
+async function syncFin() {
+  if (typeof FIN === 'undefined') return;
+  if (!FIN.syncOk()) throw new Error('Uložené dáta Financií v tomto zariadení sa nedajú prečítať, preto ich nesynchronizujem.');
+  for (let i = 0; i < 4; i++) {
+    const g = await ghGet(SY.repo, SY.token, i === 0 ? fiEtag : null, FFILE);
+    let push = fiDirty;
+    if (g.st === 200) {
+      fiSha = g.sha; fiEtag = g.tag; let doc = null;
+      try { doc = await decDoc(g.txt); } catch (e) { if (CK_OLD) try { doc = await decDoc(g.txt, CK_OLD); push = true; } catch (e2) {} }
+      if (!doc && !fiForce) { fiKey = true; throw new Error('Financie na GitHube sú zašifrované iným heslom (asi bolo zmenené v staršej verzii appky).'); }
+      fiKey = false;
+      if (doc) {
+        if (doc.kind !== 'fin' || !doc.items) throw new Error('Súbor financie.json na GitHube nemá správny tvar.');
+        if (+doc.schema > FIN.SCHEMA) throw new Error('Financie na GitHube uložila novšia verzia appky. Zavri appku a otvor ju znova, aby sa aktualizovala.');
+        push = FIN.syncMerge(doc, SY.repo).newer || push;
+      } else push = true;
+    } else if (g.st === 404) { fiSha = null; fiEtag = null; push = true; }
+    FIN.syncDone(SY.repo);
+    if (!push) break;
+    fiDirty = false;
+    if (await ghPutF(await encDoc(FIN.syncDoc()))) { fiForce = false; break; }
+    fiDirty = true; fiEtag = null;
   }
 }
 function onRemote() { renderAll(); if (openSh && typeof dKey !== 'undefined' && dKey && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#sDay'))) drawDay(); }
@@ -702,11 +746,11 @@ async function syncConnect(repo, tok, pass) {
   const salt = g.st === 200 ? JSON.parse(g.txt).salt : b64e(crypto.getRandomValues(new Uint8Array(16)));
   const key = await deriveKey(pass, b64d(salt));
   if (g.st === 200) { try { await decDoc(g.txt, key); } catch (e) { throw new Error('Nesprávne heslo – nesedí s dátami, ktoré už sú na GitHube.'); } }
-  CK = key; syEtag = null; sySha = null; syErr = '';
+  CK = key; syEtag = null; sySha = null; syErr = ''; fiEtag = null; fiSha = null; fiErr = ''; fiKey = false;
   SY = { repo, token:tok, salt, key:b64e(await crypto.subtle.exportKey('raw', key)), done:false }; saveSY();
   await sync();
 }
-function syncOff() { SY = null; CK = null; syErr = ''; syLast = 0; syEtag = null; sySha = null; syPw = false; saveSY(); updSync(); }
+function syncOff() { SY = null; CK = null; syErr = ''; syLast = 0; syEtag = null; sySha = null; syPw = false; fiEtag = null; fiSha = null; fiErr = ''; fiKey = false; fiDirty = false; saveSY(); updSync(); }
 const waitIdle = async () => { for (let i = 0; i < 100 && syBusy; i++) await new Promise(r => setTimeout(r, 100)); };
 
 /* ---------- Prihlásenie heslom z iného zariadenia ----------
@@ -752,8 +796,8 @@ async function loginPw(pass, remember) {
   }
 }
 async function logout() {
-  if (SY) { await waitIdle(); if (syDirty) await sync(); }
-  if (SY && syDirty && !confirm('Niektoré zmeny sa ešte neodoslali (asi nie je internet). Ak sa odhlásiš teraz, stratia sa. Odhlásiť aj tak?')) return;
+  if (SY) { await waitIdle(); if (syDirty || fiDirty) await sync(); }
+  if (SY && (syDirty || fiDirty) && !confirm('Niektoré zmeny sa ešte neodoslali (asi nie je internet). Ak sa odhlásiš teraz, stratia sa. Odhlásiť aj tak?')) return;
   try { [TMPK, KEY, SKEY, 'planovac-fin'].forEach(k => { sessionStorage.removeItem(k); localStorage.removeItem(k); }); } catch (e) {}
   location.reload();
 }
@@ -763,15 +807,16 @@ async function changePass(p1, p2) {
   await waitIdle(); await sync(); if (syErr) throw new Error('Synchronizácia teraz nefunguje: ' + syErr);
   const salt = b64e(crypto.getRandomValues(new Uint8Array(16))), key = await deriveKey(p1, b64d(salt));
   CK_OLD = CK; CK = key; SY.salt = salt; SY.key = b64e(await crypto.subtle.exportKey('raw', key)); saveSY();
-  syDirty = true; syEtag = null; await waitIdle(); await sync();
+  syDirty = true; syEtag = null; fiDirty = true; fiEtag = null; await waitIdle(); await sync();
   if (syErr) throw new Error(syErr);
+  if (fiErr) throw new Error('Smeny sú uložené s novým heslom, ale Financie nie: ' + fiErr);
   CK_OLD = null;
 }
 async function rekey(pass) {   // heslo zmenené na inom zariadení
   const g = await ghGet(SY.repo, SY.token, null); if (g.st !== 200) throw new Error('Na GitHube nie sú dáta.');
   const salt = JSON.parse(g.txt).salt, key = await deriveKey(pass, b64d(salt));
   try { await decDoc(g.txt, key); } catch (e) { throw new Error('Nesprávne heslo.'); }
-  CK = key; SY.salt = salt; SY.key = b64e(await crypto.subtle.exportKey('raw', key)); saveSY(); syPw = false; syErr = ''; syEtag = null;
+  CK = key; SY.salt = salt; SY.key = b64e(await crypto.subtle.exportKey('raw', key)); saveSY(); syPw = false; syErr = ''; syEtag = null; fiEtag = null;
   await sync();
 }
 function updLoginCard() {
@@ -787,7 +832,7 @@ $('loginc').addEventListener('click', e => {
   if (b.dataset.lg === 'out') { if (confirm('Odhlásiť sa a vymazať dáta z tohto zariadenia? Na GitHube aj v tvojich zariadeniach ostanú.')) logout(); }
   else { setTab(2); drawSync(); openPush('pSync'); }
 });
-function syLabel() { return !SY ? 'vypnutá' : syErr ? '⚠ chyba' : syBusy && !syLast ? 'pripájam…' : 'zapnutá ✓'; }
+function syLabel() { return !SY ? 'vypnutá' : syErr || fiErr ? '⚠ chyba' : syBusy && !syLast ? 'pripájam…' : 'zapnutá ✓'; }
 function updSync() {
   const a = $('syst'); if (a) a.textContent = syLabel();
   updLoginCard();
@@ -804,7 +849,8 @@ function drawSync(soft) {
     if (!SY) return;
     const st = $('systat'); if (st) { st.textContent = syStat(); st.style.color = syErr ? 'var(--red)' : ''; }
     const er = $('syerr'); if (er) er.textContent = syErr;
-    if (syPw === !!$('sypw') || typing) return;
+    const fe = $('fierr'); if (fe) fe.textContent = fiErr ? 'Financie: ' + fiErr : '';
+    if ((syPw === !!$('sypw') && fiKey === !!$('fikey')) || typing) return;
   }
   const head = `<div class="ptop"><button class="back" data-back>${ICO.l}Nastavenia</button></div><div class="ph"><h1>Synchronizácia</h1></div>`;
   if (!SY) {
@@ -831,6 +877,9 @@ function drawSync(soft) {
       <button class="li blue" id="synow"><span class="f">Synchronizovať teraz</span></button>
     </div>
     <p class="note" id="syerr" style="color:var(--red)">${esc(syErr)}</p>
+    <p class="note" id="fierr" style="color:var(--red);margin-top:0">${fiErr ? 'Financie: ' + esc(fiErr) : ''}</p>
+    ${fiKey ? `<div id="fikey" class="stack"><p class="note" style="margin-top:0">Smeny sa synchronizujú normálne. Financie z GitHubu sa nedajú prečítať, môžeš ich nahradiť Financiami z tohto zariadenia (čo je len na GitHube, sa stratí).</p>
+      <button class="btn" id="fiforce">Nahradiť Financie na GitHube dátami z tohto zariadenia</button></div>` : ''}
     ${syPw ? `<div id="sypw" class="stack"><div><div class="fl">Nové heslo</div><input class="inp" id="rkpass" type="password" autocomplete="current-password"></div>
       <button class="btn blue" id="rkgo">Použiť nové heslo</button><p class="note" id="rkmsg"></p></div>` : ''}
     ${t ? '' : `
@@ -856,7 +905,7 @@ function drawSync(soft) {
       ${t ? '' : `<button class="li" id="syoff"><span class="f">Odpojiť (dáta v zariadení ostanú)</span></button>`}
       <button class="li" id="sylogout" style="color:var(--red)"><span class="f">Odhlásiť a vymazať dáta z tohto zariadenia</span></button>
     </div>
-    <p class="note">Zmeny sa odošlú asi sekundu po úprave a ostatné zariadenia ich načítajú do pár sekúnd. Dáta sú zašifrované tvojím heslom – GitHub vidí len nečitateľný text.</p>`;
+    <p class="note">Zmeny sa odošlú asi sekundu po úprave a ostatné zariadenia ich načítajú do pár sekúnd. Dáta sú zašifrované tvojím heslom – GitHub vidí len nečitateľný text. Smeny sú v súbore smeny.json, Financie v samostatnom súbore financie.json.</p>`;
 }
 $('pSync').addEventListener('click', async e => {
   if (e.target.closest('[data-back]')) { closePush(); return; }
@@ -867,6 +916,7 @@ $('pSync').addEventListener('click', async e => {
     finally { b.disabled = false; b.textContent = old; }
   };
   if (b.id === 'synow') sync();
+  else if (b.id === 'fiforce') { if (confirm('Nahradiť Financie na GitHube dátami z tohto zariadenia? Ostatné zariadenia potom dostanú tieto dáta.')) { fiForce = true; fiEtag = null; sync(); } }
   else if (b.id === 'syoff') { if (confirm('Odpojiť synchronizáciu na tomto zariadení? Dáta v ňom ostanú.')) { syncOff(); drawSync(); } }
   else if (b.id === 'sylogout') { if (confirm('Odhlásiť sa a vymazať dáta z tohto zariadenia? Na GitHube aj v ostatných zariadeniach ostanú.')) logout(); }
   else if (b.id === 'chpopen') { syUi.chp = !syUi.chp; syUi.lf = false; drawSync(); }
@@ -1801,6 +1851,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 </script>
 <script src="fin-ofx.js"></script>
 <script src="fin-cat.js"></script>
+<script src="fin-sync.js"></script>
 <script src="fin.js"></script>
 </body>
 </html>
