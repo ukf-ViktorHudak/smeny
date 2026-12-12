@@ -121,6 +121,38 @@ const NOV = '2026-11';
     F.tx.nn.ty = 'ref'; CAT.addRule(F, 'test osoba', 'zab'); P = CAT.prep(F);
     eq('Pravidlo podľa prezývky', CAT.cls(P, 'nn').cat, 'zab');
     delete F.tx.nn;
+    // vstavaný slovník obchodov (fáza „automatické zaraďovanie“): len v kóde, do dát sa nič nepridá
+    const D = CAT.upgrade({ tx:{}, imp:[] }); D.rules = [];
+    const add = (id, shop, o) => { D.tx[id] = Object.assign({ d:'2026-11-10', t:'D', a:10, cur:'EUR', shop, memo:'AP nakup POS', card:1 }, o); };
+    add('y1', 'YEME 12'); add('b1', 'BOLT.EU/O/2612'); add('b2', 'Bolt Food'); add('m1', "McDonald's - Triblavin");
+    add('d1', 'DM DROGERIE 0451'); add('x1', 'DMX TEST'); add('h1', 'H&M 123');
+    add('r1', "ROOSTER'S CORNER", { a:3 }); add('r2', "ROOSTER'S CORNER", { a:2.9, d:'2026-11-19' }); add('u1', 'NEZNAMY OBCHOD 77');
+    add('p1', 'KOVAC PETER', { card:undefined, iban:'SK0000000000000000000007', memo:'Platba' });
+    add('p2', 'KOVAC PETER', { card:undefined, iban:'SK0000000000000000000007', memo:'Platba', a:5 });
+    add('n1', 'Platba 0000/000000-0000000005', { card:undefined, acct:'0000000005/0000', memo:'Platba 0000/000000-0000000005' });
+    const before2 = JSON.stringify(D);
+    let Q = CAT.prep(D);
+    const cc = id => [CAT.cls(Q, id).cat, CAT.cls(Q, id).catBy];
+    eq('Slovník: YEME → Jedlo', cc('y1'), ['jedlo', 'dict']);
+    eq('Slovník: BOLT → Doprava, Bolt Food → Reštaurácie', [cc('b1')[0], cc('b2')[0]], ['dopr', 'rest']);
+    eq('Slovník: McDonald\'s, DM, H&M', [cc('m1')[0], cc('d1')[0], cc('h1')[0]], ['rest', 'drog', 'obl']);
+    eq('Slovník hľadá celé slová (DMX nie je DM)', cc('x1')[0], 'nez');
+    eq('Slovník nič neuloží do dát', JSON.stringify(D), before2);
+    CAT.addRule(D, 'YEME', 'ost'); Q = CAT.prep(D);
+    eq('Vlastné pravidlo má prednosť pred slovníkom', cc('y1'), ['ost', 'rule']);
+    D.tx.d1.cat = 'zab'; Q = CAT.prep(D);
+    eq('Ručná voľba má prednosť pred slovníkom', cc('d1'), ['zab', 'man']);
+    CAT.delCat(D, 'obl'); Q = CAT.prep(D);
+    eq('Zmazaná kategória sa zo slovníka nepoužije', cc('h1')[0], 'nez');
+    // hromadné zaradenie podľa obchodu
+    const gr = CAT.groups(Q);
+    eq('Skupiny od najčastejších: účet s IBAN zvlášť, obchod bez kódu pobočky, prevod len s číslom účtu vynechaný',
+      gr.map(g => [g.name, g.n, g.sum, !!g.iban]), [['KOVAC PETER', 2, 15, true], ["ROOSTER'S CORNER", 2, 5.9, false], ['DMX TEST', 1, 10, false], ['H&M', 1, 10, false], ['NEZNAMY OBCHOD', 1, 10, false]]);
+    const gn = n => gr.find(g => g.name === n);
+    eq('Zaradenie skupiny obchodu = pravidlo pre všetky jeho platby', [CAT.setGroup(D, gn("ROOSTER'S CORNER"), 'rest'), (Q = CAT.prep(D), cc('r1')[0]), cc('r2')[0]], [true, 'rest', 'rest']);
+    eq('Zaradenie skupiny účtu = pravidlo pre IBAN', [CAT.setGroup(D, gn('KOVAC PETER'), 'zab'), D.trules.SK0000000000000000000007, (Q = CAT.prep(D), cc('p2')[0])], [true, { ty:'exp', cat:'zab' }, 'zab']);
+    eq('Do Nezaradené ani neexistujúcej kategórie sa skupina nezaradí', [CAT.setGroup(D, gn('DMX TEST'), 'nez'), CAT.setGroup(D, gn('DMX TEST'), 'xyz')], [false, false]);
+    eq('Po zaradení skupina zmizne', CAT.groups(Q).map(g => g.name), ['DMX TEST', 'H&M', 'NEZNAMY OBCHOD']);
     ok('V dátach nie sú maskované karty', !/\*{3}/.test(JSON.stringify(F)));
   } catch (e) { ok('Test spadol', false, e.stack || e.message); }
 

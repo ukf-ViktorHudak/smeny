@@ -135,7 +135,7 @@ const FIN = (() => {
         ${ms.map(mk => row(`${MN[+mk.slice(5) - 1]} ${mk.slice(0, 4)}`, r.months[mk] + ' nových')).join('')}
       </div>
       ${r.est ? '<div class="note">Výpis neobsahoval obdobie (DTSTART/DTEND), pokrytie som odhadol z dátumov pohybov.</div>' : ''}
-      ${pend ? '<div class="note">Prichádzajúce platby od cudzích ľudí appka nezaraďuje sama. Rozhodni o nich nižšie.</div>' : ''}</div>`;
+      ${pend ? '<div class="note">Prichádzajúce platby od cudzích ľudí appka nezaraďuje sama. Rozhodni o nich nižšie.</div>' : ''}${nez ? zarBtn() : ''}</div>`;
   }
 
   // „Je tento účet tvoj?“ – neznámy IBAN, kde je protistranou tvoje meno
@@ -171,6 +171,25 @@ const FIN = (() => {
       <div class="s">${cnt(n, 'pohyb', 'pohyby', 'pohybov')}${ok ? ' · <span class="fok">celý mesiac</span>' : ''}</div>${x.length ? `<div class="s2">${esc(x.join(' · '))}</div>` : ''}</div>`;
   }
 
+  // tlačidlo na hromadné zaradenie (všetky mesiace naraz)
+  function zarBtn() {
+    const g = CAT.groups(P); if (!g.length) return '';
+    return `<button class="btn blue fzarb" data-fzar>Zaradiť podľa obchodu (${cnt(g.length, 'obchod', 'obchody', 'obchodov')})</button>`;
+  }
+  // obrazovka „Zaradiť“: nezaradené výdavky zo všetkých mesiacov zoskupené podľa obchodu / účtu
+  let zarL = [];
+  function drawZar() {
+    zarL = CAT.groups(P);
+    const opts = F.cats.filter(c => c.id !== NEZ).map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+    const n = zarL.reduce((a, g) => a + g.n, 0);
+    $('fzar').innerHTML = `<div class="ptop"><button class="back" data-back>${ICO.l}Výdavky</button></div>
+      <div class="ph"><h1>Zaradiť podľa obchodu</h1></div>
+      ${zarL.length ? `<p class="note">${cnt(n, 'nezaradená platba', 'nezaradené platby', 'nezaradených platieb')} zo všetkých mesiacov, zoskupené podľa obchodu. Keď obchodu vyberieš kategóriu, zaradia sa všetky jeho platby aj tie, ktoré prídu v ďalších výpisoch. Uloží sa ako pravidlo, ktoré zmeníš alebo zmažeš v Nastaveniach Financií.</p>
+      <div class="list">${zarL.map((g, i) => `<div class="fzr"><div class="f"><div class="nm">${esc(g.name)}</div>
+        <div class="s">${cnt(g.n, 'platba', 'platby', 'platieb')} · ${eur(g.sum)} · naposledy ${dmy(g.last, true)}${g.iban ? ' · prevod na účet …' + esc(g.iban.slice(-4)) : ''}</div></div>
+        <select class="inp" data-zg="${i}" aria-label="Kategória pre ${esc(g.name)}"><option value="">Kategória…</option>${opts}</select></div>`).join('')}</div>`
+      : `<div class="card fempty"><b>Všetko je zaradené</b><span>Nezaradené ostali len prevody, pri ktorých je iba číslo účtu. Tie zaradíš v detaile pohybu.</span></div>`}`;
+  }
   // jeden riadok „Treba sa pozrieť“: pokrytie výpisu, nové účty, čakajúce platby, nezaradené výdavky
   let todoOpen = false;
   function todoCard() {
@@ -185,7 +204,7 @@ const FIN = (() => {
     if (covBad) parts.push(c.st === 'gap' ? 'chýbajú dni vo výpise' : c.st === 'part' ? `výpis len do ${c.to}. ${vm + 1}.` : 'mesiac ešte nie je úplný');
     const t = n ? `Treba sa pozrieť na ${cnt(n, 'vec', 'veci', 'vecí')}` : 'Výpis za mesiac nie je úplný';
     return `<details class="card ftodo${c.st === 'gap' ? ' bad' : ''}"${todoOpen ? ' open' : ''}><summary><i></i><span class="t">${t}<span>${esc(parts.join(', '))}</span></span>${ICO.r}</summary>
-      <div class="ftb">${covBad ? covCard() : ''}${ownCard()}${pendCard()}${nez ? `<button class="lnk" data-fflt="c:${NEZ}">Ukázať ${cnt(nez, 'nezaradený výdavok', 'nezaradené výdavky', 'nezaradených výdavkov')}</button>` : ''}</div></details>`;
+      <div class="ftb">${covBad ? covCard() : ''}${ownCard()}${pendCard()}${nez ? `<button class="lnk" data-fflt="c:${NEZ}">Ukázať ${cnt(nez, 'nezaradený výdavok', 'nezaradené výdavky', 'nezaradených výdavkov')}</button>` : ''}${zarBtn()}</div></details>`;
   }
 
   // filter ako posuvné čipy: kategórie a typy, ktoré sa v mesiaci vyskytujú
@@ -211,6 +230,7 @@ const FIN = (() => {
     for (const [id, t] of list) { const c = CAT.cls(P, id); if (t.off) continue; if (c.ty === 'exp') dsum[txDay(t)] = (dsum[txDay(t)] || 0) + t.a; else if (c.ty === 'ref') dsum[txDay(t)] = (dsum[txDay(t)] || 0) - t.a; }
     let h = '', day = '', rows = '';
     if (flt.c && flt.c[0] === 'c') { const v = CAT.month(P, mk).byCat[flt.c.slice(2)]; if (v) h += `<div class="note">${esc(catOf(flt.c.slice(2)).name)}: spolu ${eur(v)} v tomto mesiaci</div>`; }
+    if (flt.c === 'c:' + NEZ) h += zarBtn();
     const flush = () => { if (rows) h += `<div class="list">${rows}</div>`; rows = ''; };
     for (const [id, t] of list) {
       const d = txDay(t), c = CAT.cls(P, id);
@@ -254,7 +274,7 @@ const FIN = (() => {
     const fc = $('fchips').querySelector('.fon'); if (fc && fc.offsetLeft > $('fchips').clientWidth - 40) $('fchips').scrollLeft = fc.offsetLeft - 16;
     drawList();
   }
-  function redraw() { re(); const y = $('vFExp').scrollTop, ys = $('vFSum').scrollTop; drawExp(); drawSum(); $('vFExp').scrollTop = y; $('vFSum').scrollTop = ys; if (txId && openSh === 'sFTx') drawTx(); if (pushOpen === 'pFSet') drawSet(); }
+  function redraw() { re(); const y = $('vFExp').scrollTop, ys = $('vFSum').scrollTop; drawExp(); drawSum(); $('vFExp').scrollTop = y; $('vFSum').scrollTop = ys; if (txId && openSh === 'sFTx') drawTx(); if (pushOpen === 'pFSet') drawSet(); if (pushOpen === 'pFZar') drawZar(); }
 
   /* ---------- Prehľad: záložky Mesiac | Kategórie | Trendy ---------- */
   // príjem zo smien za mesiac: to isté číslo ako v Prehľade smien (čistý odhad, bez daní hrubý),
@@ -469,8 +489,18 @@ const FIN = (() => {
     <div class="grab" data-grab><i></i></div><div class="shd" data-grab><h2 id="ftxh"></h2></div>
     <div class="sbody" id="ftxb"></div>
     <div class="sfoot"><button class="btn red" id="ftxr">Zrušiť ručné zmeny</button><button class="btn blue" id="ftxok">Hotovo</button></div></div>
-    <div class="push" id="pFSet"><div class="wrap stack" id="fset"></div></div>`);
-  sheetDrag($('sFTx')); pushSwipe($('pFSet'));
+    <div class="push" id="pFSet"><div class="wrap stack" id="fset"></div></div>
+    <div class="push" id="pFZar"><div class="wrap stack" id="fzar"></div></div>`);
+  sheetDrag($('sFTx')); pushSwipe($('pFSet')); pushSwipe($('pFZar'));
+  $('fzar').addEventListener('click', e => { if (e.target.closest('[data-back]')) closePush(); });
+  $('fzar').addEventListener('change', e => {
+    const el = e.target; if (el.dataset.zg == null) return;
+    const g = zarL[+el.dataset.zg]; if (!g || !el.value) return;
+    if (!CAT.setGroup(F, g, el.value)) return;
+    const y = $('pFZar').scrollTop; save(); redraw(); $('pFZar').scrollTop = y;
+    toast(`${g.name}: ${cnt(g.n, 'platba', 'platby', 'platieb')} → ${P.cats[el.value].name}`);
+  });
+
   let txId = null;
   function openTx(id) { txId = id; drawTx(); $('ftxb').scrollTop = 0; openSheet('sFTx'); }
   function drawTx() {
@@ -490,7 +520,7 @@ const FIN = (() => {
       h += `<label class="list li" style="padding:0 16px;font-size:15px"><span class="f">Vždy takto pre účet ${esc(t.iban)}${r ? `<span class="s" style="display:block">Pravidlo: ${TY[r.ty]}${r.cat && P.cats[r.cat] ? ' · ' + esc(P.cats[r.cat].name) : ''}</span>` : ''}</span><input type="checkbox" class="sw" id="ftrule"${r ? ' checked' : ''}></label>`;
     }
     if (isC) {
-      h += `<div><div class="fl">Kategória${c.catBy === 'rule' ? ' · podľa pravidla' : c.catBy === 'link' ? ' · podľa nákupu' : ''}</div><select class="inp" id="fcat">${F.cats.map(k => `<option value="${k.id}"${k.id === c.cat ? ' selected' : ''}>${esc(k.name)}</option>`).join('')}</select></div>`;
+      h += `<div><div class="fl">Kategória${c.catBy === 'rule' ? ' · podľa pravidla' : c.catBy === 'dict' ? ' · podľa slovníka obchodov' : c.catBy === 'link' ? ' · podľa nákupu' : ''}</div><select class="inp" id="fcat">${F.cats.map(k => `<option value="${k.id}"${k.id === c.cat ? ' selected' : ''}>${esc(k.name)}</option>`).join('')}</select></div>`;
     }
     if (c.ty === 'ref' && t.t === 'C') {
       const d0 = OFX_dn(txDay(t));
@@ -569,7 +599,7 @@ const FIN = (() => {
       <div class="sec">Pravidlá</div>
       <div class="list">${F.rules.map((r, i) => `<div class="frow" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr) 36px"><input class="inp" data-rq="${i}" value="${esc(r.q)}">${cSel(r.cat, `data-rc="${i}"`)}${del(`data-rx="${i}"`, 'Zmazať pravidlo')}</div>`).join('')}
         <div class="frow" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px"><input class="inp" id="fnrq" placeholder="Popis obsahuje…">${cSel('jedlo', 'id="fnrc"')}<button class="add" id="fnradd" aria-label="Pridať pravidlo">+</button></div></div>
-      <p class="note">Ak popis pohybu obsahuje text (bez ohľadu na veľké písmená a diakritiku), dostane kategóriu. Platí prvé zhodné pravidlo zhora, nové pravidlá sa pridávajú navrch. Ručne zmenené pohyby pravidlá neprepíšu.</p>
+      <p class="note">Ak popis pohybu obsahuje text (bez ohľadu na veľké písmená a diakritiku), dostane kategóriu. Platí prvé zhodné pravidlo zhora, nové pravidlá sa pridávajú navrch. Ručne zmenené pohyby pravidlá neprepíšu. Keď žiadne pravidlo nesedí, appka skúsi vstavaný slovník bežných obchodov (Lidl, YEME, Bolt, DM…); tvoje pravidlá majú vždy prednosť.</p>
       <div class="sec">Záloha Financií</div>
       <div class="list">
         <button class="li blue" id="fbexp"><span class="f">Exportovať zálohu</span><span class="r" style="font-size:13px">${F.lastExport ? 'naposledy ' + new Date(F.lastExport).toLocaleDateString('sk-SK') : 'ešte nikdy'}</span></button>
@@ -617,6 +647,7 @@ const FIN = (() => {
     const t = e.target;
     if (t.closest('[data-fimp]')) { fi.click(); return; }
     if (t.closest('[data-fset]')) { drawSet(); openPush('pFSet'); return; }
+    if (t.closest('[data-fzar]')) { drawZar(); openPush('pFZar'); return; }
     const mv = t.closest('[data-fmv]');
     if (mv) { const d = new Date(vy, vm + +mv.dataset.fmv, 1); vy = d.getFullYear(); vm = d.getMonth(); last = null; drawExp(); drawSum(); return; }
     if (t.closest('#fresx')) { last = null; drawExp(); return; }
@@ -675,7 +706,7 @@ const FIN = (() => {
 
   /* ---------- Synchronizácia (sieť rieši index.html) ---------- */
   let pendDraw = false;
-  const typing = () => { const a = document.activeElement; return !!(a && a.closest && a.closest('#fin input, #fin textarea, #fin select, #sFTx input, #sFTx textarea, #sFTx select, #pFSet input, #pFSet select')); };
+  const typing = () => { const a = document.activeElement; return !!(a && a.closest && a.closest('#fin input, #fin textarea, #fin select, #sFTx input, #sFTx textarea, #sFTx select, #pFSet input, #pFSet select, #pFZar select')); };
   function remoteDraw() {
     if (!drawn) return;
     if (typing()) { pendDraw = true; return; }
