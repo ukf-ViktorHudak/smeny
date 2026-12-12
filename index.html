@@ -416,11 +416,20 @@ body[data-part=smeny] #homeb{left:calc(50% + 37px - min(300px,calc(100% - 122px)
 body[data-part=fin] #homeb{left:calc(50% + 37px - min(240px,calc(100% - 122px)) / 2 - 74px)}
 body[data-part=home] #homeb,body.multi #homeb{opacity:0;pointer-events:none;transform:translateY(140%)}
 /* režim „iba Financie“: bez Úvodu a Smien, lišta Financií v strede */
-body[data-only=fin] #homeb{display:none}
-body[data-only=fin] #ftabs{--bw:min(240px,calc(100% - 48px));left:50%}
 /* prihlásenie heslom na Úvode */
 .hlg{display:flex;flex-direction:column;gap:10px;padding:16px}.hlg b{font-size:17px}.hlg .s{color:var(--mut);font-size:14px}
 .hlg .row{display:flex;gap:8px}.hlg .inp{flex:1}.hlg .btn{width:auto;padding:0 18px;flex:none}
+/* Úvod pred prihlásením a tlačidlo nastavení appky */
+.hlo{display:flex;flex-direction:column;gap:18px;padding-top:9vh}
+.hlo .ic{display:flex;gap:10px;justify-content:center}.hlo .ic span{width:56px;height:56px;border-radius:16px;display:grid;place-items:center;color:#fff}.hlo .ic svg{width:28px;height:28px}
+.hlo .ic .s{background:linear-gradient(150deg,#5b63e8,#3a2fa8)}.hlo .ic .f{background:linear-gradient(150deg,#1fb894,#0d6f73)}
+.hlo h1{margin:4px 0 0;text-align:center;font-size:30px}.hlo .sub{margin:-10px 0 0;text-align:center;color:var(--mut);font-size:15px}
+.hlo form{display:flex;flex-direction:column;gap:12px;padding:16px}.hlo .btn{width:100%}
+.hlo .lnk{align-self:center;min-height:44px}
+.hmt{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 4px}
+.hmt .lt{padding:0}
+#appb{width:44px;height:44px;border-radius:22px;display:grid;place-items:center;border:1px solid var(--glassB);background:var(--glass);box-shadow:inset 0 1px 0 var(--glassHi);color:var(--tx);cursor:pointer;padding:0;flex:none}
+#appb svg{width:22px;height:22px}
 /* Úvod */
 .hm{display:flex;flex-direction:column;gap:14px;padding-top:12px}
 .hm .lt{font-size:15px;color:var(--mut);padding:0 4px}.hm h1{margin:-10px 0 4px;padding:0 4px;font-size:34px;font-weight:700;letter-spacing:-.02em}
@@ -500,6 +509,7 @@ body[data-only=fin] #ftabs{--bw:min(240px,calc(100% - 48px));left:50%}
 <div class="push" id="pJob"><div class="wrap stack" id="job"></div></div>
 <div class="push" id="pOdv"><div class="wrap stack" id="odv"></div></div>
 <div class="push" id="pSync"><div class="wrap stack" id="syn"></div></div>
+<div class="push" id="pApp"><div class="wrap stack" id="app"></div></div>
 
 <div id="dim"></div>
 <div class="sheet" id="sDay" role="dialog" aria-label="Detail dňa">
@@ -873,6 +883,7 @@ async function checkLogin() {
   loginHas = has; loginAvail = LOGINS.some(f => has[f]);
   updLoginCard(); if (pushOpen === 'pSync') drawSync();
   if (typeof PART !== 'undefined' && PART === 'home') renderHome();
+  if (pushOpen === 'pApp') drawApp();
 }
 // prečíta prihlasovací súbor: null = súbor nie je, false = iné heslo, inak { repo, token, mode? }
 async function readLogin(f, pass) {
@@ -943,6 +954,7 @@ async function logout() {
   if (SY) { await waitIdle(); if (syDirty || fiDirty) await sync(); }
   if (SY && (syDirty || fiDirty) && !confirm('Niektoré zmeny sa ešte neodoslali (asi nie je internet). Ak sa odhlásiš teraz, stratia sa. Odhlásiť aj tak?')) return;
   try { [TMPK, KEY, SKEY, 'planovac-fin', PKEY].forEach(k => { sessionStorage.removeItem(k); localStorage.removeItem(k); }); } catch (e) {}
+  if (UI.local) { delete UI.local; saveUI(); }
   location.reload();
 }
 async function changePass(p1, p2) {
@@ -963,13 +975,8 @@ async function rekey(pass) {   // heslo zmenené na inom zariadení
   CK = key; SY.salt = salt; SY.key = b64e(await crypto.subtle.exportKey('raw', key)); saveSY(); syPw = false; syErr = ''; syEtag = null; fiEtag = null;
   await sync();
 }
-function updLoginCard() {
-  const el = $('loginc'), el2 = $('loginc2'); if (!el || !el2) return;
-  let h = '', h2 = '';   // dočasné prihlásenie je v Nastaveniach, výzva na prihlásenie v kalendári
-  if (SY && TEMP()) h2 = `<div class="card lgbar"><span><b>Dočasne prihlásený</b><br>po odhlásení dáta z tohto zariadenia zmiznú</span><button data-lg="out">Odhlásiť</button></div>`;
-  else if (!SY && loginAvail && !Object.keys(S.days).length) h = `<button class="card lgcard" data-lg="in"><b>Prihlásiť sa k svojim dátam</b><span>Zadaj heslo a uvidíš svoj kalendár →</span></button>`;
-  if (el.innerHTML !== h) el.innerHTML = h;
-  if (el2.innerHTML !== h2) el2.innerHTML = h2;
+function updLoginCard() {   // prihlásenie a odhlásenie sú na Úvode a v Nastaveniach appky (ozubené koliesko)
+  const el = $('loginc'), el2 = $('loginc2'); if (el && el.innerHTML) el.innerHTML = ''; if (el2 && el2.innerHTML) el2.innerHTML = '';
 }
 $('upc').addEventListener('click', e => { const b = e.target.closest('[data-uk]'); if (b) openDay(b.dataset.uk); });
 const onLg = e => {
@@ -981,6 +988,8 @@ $('loginc').addEventListener('click', onLg); $('loginc2').addEventListener('clic
 function syLabel() { return !SY ? 'vypnutá' : syErr || fiErr ? '⚠ chyba' : syBusy && !syLast ? 'pripájam…' : 'zapnutá ✓'; }
 function updSync() {
   const a = $('syst'); if (a) a.textContent = syLabel();
+  const a2 = $('syst2'); if (a2) a2.textContent = syLabel();
+  if (document.querySelector('#hm .hlo') && SY) { renderHome(); }   // po pripojení tokenom zmizne prihlasovacia obrazovka
   updLoginCard();
   if (pushOpen === 'pSync') drawSync(true);
 }
@@ -1058,7 +1067,7 @@ function drawSync(soft) {
     <p class="note">Zmeny sa odošlú asi sekundu po úprave a ostatné zariadenia ich načítajú do pár sekúnd. Dáta sú zašifrované tvojím heslom – GitHub vidí len nečitateľný text. Smeny sú v súbore smeny.json, Financie v samostatnom súbore financie.json.</p>`;
 }
 $('pSync').addEventListener('click', async e => {
-  if (e.target.closest('[data-back]')) { closePush(); return; }
+  if (e.target.closest('[data-back]')) { closePush(); if (syFromApp) { syFromApp = false; setTimeout(() => { drawApp(); openPush('pApp'); }, 80); } return; }
   const b = e.target.closest('button'); if (!b) return;
   const busy = async (msgId, fn, label) => {
     const m = $(msgId); b.disabled = true; const old = b.textContent; b.textContent = label || 'Moment…'; if (m) { m.style.color = ''; m.textContent = ''; }
@@ -1645,7 +1654,6 @@ function renderSet() {
     if (tracks(c)) bits.push('čas'); if (c.tips) bits.push('tringelty'); if (c.crew) bits.push('auto'); if (v.fond) bits.push('fond');
     return `<button class="li" data-job="${c.id}" style="--h:${c.h};min-height:56px"><span class="sq" style="--h:${c.h}"></span><span class="f"><div>${esc(c.name)}</div><div class="s">${bits.join(' · ')}</div></span>${ICO.chev}</button>`;
   }).join('');
-  const th = { auto:'Podľa iPhonu', light:'Vždy svetlý', dark:'Vždy tmavý' };
   $('set').innerHTML = `<div class="hd"><h1>Nastavenia</h1></div>
     <div class="sec">Moje práce</div><div class="list">${jobs}<button class="li blue" id="addjob" style="min-height:48px">+ Pridať prácu</button></div>
     <div class="sec">Čistý zárobok (SZČO)</div><div class="list">
@@ -1654,13 +1662,10 @@ function renderSet() {
       <button class="li" data-push="pOdv"><span class="f">Rezerva na daň</span><span class="r">${fmtH(S.tax.res)} %</span>${ICO.chev}</button>
     </div>
     <div class="sec">Dáta</div><div class="list">
-      <div class="li rel"><span class="f">Svetlý / tmavý režim</span><span class="r">${th[S.theme]}</span>${ICO.chev}
-        <select id="theme" aria-label="Svetlý alebo tmavý režim"><option value="auto"${S.theme === 'auto' ? ' selected' : ''}>Podľa iPhonu</option><option value="dark"${S.theme === 'dark' ? ' selected' : ''}>Vždy tmavý</option><option value="light"${S.theme === 'light' ? ' selected' : ''}>Vždy svetlý</option></select></div>
       <button class="li blue" id="exp"><span class="f">Exportovať zálohu</span><span class="r" style="font-size:13px">${S.lastExport ? 'naposledy ' + new Date(S.lastExport).toLocaleDateString('sk-SK') : 'ešte nikdy'}</span></button>
       <button class="li blue" id="imp"><span class="f">Importovať zálohu</span></button>
-      <button class="li" data-push="pSync"><span class="f">Synchronizácia a prihlásenie</span><span class="r" id="syst">${syLabel()}</span>${ICO.chev}</button>
     </div>
-    <p class="note">${SY ? 'Dáta sú v tomto zariadení a zašifrovaná kópia v tvojom súkromnom repozitári na GitHube.' : 'Všetky dáta sú uložené iba v tomto zariadení a aplikácia nič neodosiela na internet.'} Ak ikonu vymažeš z plochy, vymažú sa aj dáta – preto si rob zálohu. Importovať sa dá aj súbor data.json z PC verzie.</p>`;
+    <p class="note">${SY ? 'Dáta sú v tomto zariadení a zašifrovaná kópia v tvojom súkromnom repozitári na GitHube.' : 'Všetky dáta sú uložené iba v tomto zariadení a aplikácia nič neodosiela na internet.'} Ak ikonu vymažeš z plochy, vymažú sa aj dáta – preto si rob zálohu. Importovať sa dá aj súbor data.json z PC verzie. Prihlásenie, synchronizácia a vzhľad sú v nastaveniach appky na Úvode (ozubené koliesko).</p>`;
 }
 $('set').addEventListener('click', e => {
   const j = e.target.closest('[data-job]'); if (j) { openJob(j.dataset.job); return; }
@@ -1973,7 +1978,9 @@ const UIKEY = 'planovac-ui';
 const UI = (() => { try { const o = JSON.parse(localStorage.getItem(UIKEY)); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } })();
 function saveUI() { try { localStorage.setItem(UIKEY, JSON.stringify(UI)); } catch (e) {} }
 const PARTS = ['home', 'smeny', 'fin'];
-let PART = PARTS.includes(UI.part) ? UI.part : 'home';
+// treba sa prihlásiť? (nikto tu nie je prihlásený, v prehliadači nie sú žiadne dáta a nezvolil „bez prihlásenia“)
+const needLogin = () => !SY && !UI.local && !foreignData();
+let PART = FINONLY ? 'fin' : needLogin() ? 'home' : PARTS.includes(UI.part) ? UI.part : 'home';
 ICO.home = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>';
 ICO.wal = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"/><path d="M3 7h16a2 2 0 0 1 2 2v3h-5a2 2 0 0 0 0 4h5"/><circle cx="16.5" cy="14" r=".6" fill="currentColor"/></svg>';
 document.querySelectorAll('.ico-l').forEach(e => { e.outerHTML = ICO.l; });
@@ -1991,25 +1998,77 @@ function nextShift() {
   return '';
 }
 const MNL = ['januári', 'februári', 'marci', 'apríli', 'máji', 'júni', 'júli', 'auguste', 'septembri', 'októbri', 'novembri', 'decembri'];
+const ICO_GEAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
+// Úvod pred prihlásením: iba prihlásenie, žiadne čísla ani widgety
+function homeLogin() {
+  const form = loginAvail ? `<form class="card" id="hlg"><div><div class="fl">Heslo</div><input class="inp" id="hlgpass" type="password" placeholder="Tvoje heslo" autocomplete="current-password"></div>
+      <label class="chk"><input type="checkbox" id="hlgrem"> Zapamätať si toto zariadenie</label>
+      <button class="btn blue" type="submit">Prihlásiť sa</button><p class="note" id="hlgmsg" style="margin:0"></p>
+      <p class="note" style="margin:0">Nezaškrtnuté = po zatvorení okna sa dáta z tohto zariadenia vymažú (napr. na spoločnom PC).</p></form>`
+    : loginAvail === false ? '<p class="sub">Prihlásenie heslom ešte nie je zapnuté.</p>' : '';
+  $('hm').innerHTML = `<div class="hlo"><div class="ic"><span class="s">${ICO.cal}</span><span class="f">${ICO.wal}</span></div>
+    <h1>Prihlás sa</h1><p class="sub">Zadaj svoje heslo. Otvoria sa iba tvoje dáta.</p>${form}
+    <button class="lnk" data-hl="sync">Pripojiť ručne tokenom</button>
+    <button class="lnk" data-hl="local" style="color:var(--mut)">Používať bez prihlásenia (dáta len v tomto zariadení)</button></div>`;
+}
 function renderHome() {
+  if (needLogin()) { if (!$('hlg') || loginAvail === false) homeLogin(); return; }
   const n = new Date(), y = n.getFullYear(), m = n.getMonth(), R = stats(y, m), hr = n.getHours();
   const date = n.toLocaleDateString('sk-SK', { weekday:'long', day:'numeric', month:'long' }).replace(/^./, x => x.toUpperCase());
   const hi = hr < 10 ? 'Dobré ráno' : hr < 18 ? 'Dobrý deň' : 'Dobrý večer';
   const ns = nextShift(), val = S.tax.on ? R.net : R.earn;
-  // na zariadení bez prihlásenia (napr. spoločné PC): hneď hore pole na heslo, dáta sa po zatvorení okna vymažú
-  const lg = !SY && loginAvail && !foreignData() ? `<form class="card hlg" id="hlg"><b>Prihlásiť sa</b><span class="s">Zadaj svoje heslo. Po zatvorení okna sa dáta z tohto zariadenia vymažú.</span>
-    <div class="row"><input class="inp" id="hlgpass" type="password" placeholder="Heslo" autocomplete="current-password" aria-label="Heslo"><button class="btn blue" type="submit">Prihlásiť</button></div><p class="note" id="hlgmsg" style="margin:0"></p></form>` : '';
-  let h = lg + `<div class="lt">${esc(date)}</div><h1>${hi}</h1>
-  <button class="wg s" data-go="smeny"><div class="h"><span>${ICO.cal}</span>Smeny${ICO.chev}</div><div class="row"><div><div class="k">${MN[m]} · ${S.tax.on ? 'čistý' : 'hrubý'} zárobok</div><div class="v">${fmt(val)}</div></div>
+  let h = `<div class="hmt"><div class="lt">${esc(date)}</div><button id="appb" aria-label="Nastavenia appky">${ICO_GEAR}</button></div><h1>${hi}</h1>`;
+  if (!FINONLY) h += `<button class="wg s" data-go="smeny"><div class="h"><span>${ICO.cal}</span>Smeny${ICO.chev}</div><div class="row"><div><div class="k">${MN[m]} · ${S.tax.on ? 'čistý' : 'hrubý'} zárobok</div><div class="v">${fmt(val)}</div></div>
     <div class="k">${R.w} ${dniW(R.w)} · ${fmtH(R.hrs)} h${ns ? '<br>' + esc(ns) : ''}</div></div></button>`;
   const W = typeof FIN !== 'undefined' && FIN.widget ? FIN.widget() : null;
   h += `<button class="wg f" data-go="fin"><div class="h"><span>${ICO.wal}</span>Financie${ICO.chev}</div>` + (W && !W.none
-    ? `<div class="row"><div><div class="k">Minul si v ${MNL[m]}</div><div class="v">${fmt(W.spent)}</div></div><div class="k">${W.left != null ? (W.left >= 0 ? 'Ostáva ' + fmt(W.left) : 'Nad zárobok o ' + fmt(-W.left)) : ''}${W.top ? '<br>Najviac: ' + esc(W.top) : ''}</div></div>`
+    ? `<div class="row"><div><div class="k">${FINONLY ? 'Výdavky' : 'Minul si'} v ${MNL[m]}</div><div class="v">${fmt(W.spent)}</div></div><div class="k">${W.left != null ? (W.left >= 0 ? 'Ostáva ' + fmt(W.left) : (FINONLY ? 'Nad príjem o ' : 'Nad zárobok o ') + fmt(-W.left)) : ''}${W.top ? '<br>Najviac: ' + esc(W.top) : ''}</div></div>`
     : `<div class="k">${W ? `Výpis za ${MN[m].toLowerCase()} ešte nie je načítaný.` : 'Zatiaľ tu nie sú žiadne pohyby. Otvor Financie a načítaj výpis z banky.'}</div>`) + `</button>`;
   $('hm').innerHTML = h;
 }
+/* ---------- Nastavenia appky (ozubené koliesko na Úvode): účet, synchronizácia, režim, vzhľad ---------- */
+let syFromApp = false;
+function drawApp() {
+  const t = SY && TEMP(), th = { auto:'Podľa zariadenia', light:'Vždy svetlý', dark:'Vždy tmavý' };
+  let h = `<div class="ptop"><button class="back" data-back>${ICO.l}Úvod</button></div><div class="ph"><h1>Nastavenia</h1></div><div class="sec">Účet</div><div class="list">`;
+  if (SY) h += `<div class="li"><span class="f">Prihlásený</span><span class="r" style="font-size:14px">${esc(SY.repo.split('/')[0])}${t ? ' · dočasne' : ''}</span></div>
+      <button class="li" data-ap="sync"><span class="f">Synchronizácia</span><span class="r" id="syst2">${syLabel()}</span>${ICO.chev}</button>
+      ${t ? '' : `<button class="li blue" data-ap="chp"><span class="f">Zmeniť heslo</span>${ICO.chev}</button>`}
+      <button class="li" data-ap="out" style="color:var(--red)"><span class="f">Odhlásiť sa</span></button>`;
+  else h += `<button class="li blue" data-ap="sync"><span class="f">Prihlásiť sa / zapnúť synchronizáciu</span>${ICO.chev}</button>`;
+  h += `</div><p class="note">${SY ? (t ? 'Dočasné prihlásenie: po odhlásení alebo zatvorení okna sa dáta z tohto zariadenia vymažú. Na GitHube ostanú.' : 'Odhlásenie vymaže dáta z tohto zariadenia. Na GitHube aj v ostatných zariadeniach ostanú.') : 'Bez prihlásenia sú dáta iba v tomto zariadení.'}</p>
+    <div class="sec">Appka</div><div class="list">
+      <label class="li"><span class="f">Iba Financie (bez Smien)</span><input type="checkbox" class="sw" id="afonly"${FINONLY ? ' checked' : ''}></label>
+      <div class="li rel"><span class="f">Vzhľad</span><span class="r">${th[S.theme]}</span>${ICO.chev}
+        <select id="atheme" aria-label="Svetlý alebo tmavý režim">${Object.entries(th).map(([k, v]) => `<option value="${k}"${S.theme === k ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
+    </div>
+    <p class="note">Iba Financie: Smeny sa skryjú (ich dáta ostanú) a príjem sa počíta z pohybov typu „Príjem (výplata)“ vo výpise. Platí len pre toto zariadenie.</p>`;
+  if (SY && !t) h += `<div class="sec">Prihlásenie na iných zariadeniach</div><div class="list">
+      <div class="li"><span class="f">Prihlásenie heslom</span><span class="r" style="font-size:14px">${loginAvail ? LOGINS.filter(f => loginHas[f]).join(', ') : loginAvail === false ? 'vypnuté' : '…'}</span></div>
+      <button class="li blue" data-ap="lf"><span class="f">Vytvoriť prihlasovací súbor</span>${ICO.chev}</button></div>`;
+  h += `<p class="note">Zálohy, práce, odvody, kategórie a ostatné nastavenia Smien a Financií sú v nastaveniach vnútri nich.</p>`;
+  $('app').innerHTML = h;
+}
+$('app').addEventListener('click', e => {
+  if (e.target.closest('[data-back]')) { closePush(); return; }
+  const b = e.target.closest('[data-ap]'); if (!b) return;
+  const a = b.dataset.ap;
+  if (a === 'out') { if (confirm('Odhlásiť sa a vymazať dáta z tohto zariadenia? Na GitHube aj v ostatných zariadeniach ostanú.')) logout(); return; }
+  syUi.chp = a === 'chp'; syUi.lf = a === 'lf'; syUi.lfDone = false; syFromApp = true;
+  closePush(); setTimeout(() => { drawSync(); openPush('pSync'); checkLogin(); }, 80);
+});
+$('app').addEventListener('change', e => {
+  if (e.target.id === 'afonly') {
+    const on = e.target.checked;
+    if (!confirm(on ? 'Prepnúť toto zariadenie na „Iba Financie“? Smeny sa skryjú (ich dáta ostanú), appka sa znova načíta.' : 'Vrátiť Smeny? Appka sa znova načíta.')) { e.target.checked = !on; return; }
+    setMode(on ? 'fin' : 'full'); UI.part = 'home'; saveUI(); location.reload();
+  } else if (e.target.id === 'atheme') { S.theme = e.target.value; save(); applyTheme(); drawApp(); }
+});
+pushSwipe($('pApp'));
 function showPart(p) {
-  if (!PARTS.includes(p) || FINONLY) p = FINONLY ? 'fin' : 'home';
+  if (!PARTS.includes(p)) p = 'home';
+  if (FINONLY && p === 'smeny') p = 'fin';
+  if (p !== 'home' && needLogin()) p = 'home';
   if (p !== 'smeny') { if (openSh) closeSheet(); if (pushOpen) closePush(); if (multi) setMulti(false); }
   PART = p; document.body.dataset.part = p;
   $('views').inert = $('tabs').inert = p !== 'smeny';
@@ -2019,14 +2078,20 @@ function showPart(p) {
   if (p === 'home') renderHome();
   if (!FINONLY && UI.part !== p) { UI.part = p; saveUI(); }   // v režime iba Financie sa nepamätá (planovac-ui je spoločné pre prehliadač)
 }
-document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) showPart(b.dataset.go); });
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-go]'); if (b) { showPart(b.dataset.go); return; }
+  if (e.target.closest('#appb')) { drawApp(); openPush('pApp'); checkLogin(); return; }
+  const l = e.target.closest('[data-hl]'); if (!l) return;
+  if (l.dataset.hl === 'local') { UI.local = 1; saveUI(); renderHome(); }
+  else { syFromApp = false; drawSync(); openPush('pSync'); checkLogin(); }
+});
 document.addEventListener('submit', async e => {
   if (e.target.id !== 'hlg') return;
   e.preventDefault();
   const b = e.target.querySelector('button'), m = $('hlgmsg');
-  b.disabled = true; b.textContent = 'Overujem…'; m.style.color = ''; m.textContent = '';
-  try { await loginPw($('hlgpass').value, false); }
-  catch (err) { m.style.color = 'var(--red)'; m.textContent = (err && err.message) || String(err); b.disabled = false; b.textContent = 'Prihlásiť'; }
+  b.disabled = true; b.textContent = 'Overujem…'; m.style.color = ''; m.textContent = '';  // po úspechu sa appka znova načíta
+  try { await loginPw($('hlgpass').value, $('hlgrem').checked); }
+  catch (err) { m.style.color = 'var(--red)'; m.textContent = (err && err.message) || String(err); b.disabled = false; b.textContent = 'Prihlásiť sa'; }
 });
 if (FINONLY) document.body.dataset.only = 'fin';
 

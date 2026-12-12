@@ -550,12 +550,6 @@ const FIN = (() => {
     const tr = Object.entries(F.trules);
     $('fset').innerHTML = `<div class="ptop"><button class="back" data-back>${ICO.l}Výdavky</button></div>
       <div class="ph"><h1>Nastavenia Financií</h1></div>
-      <div class="sec">Appka v tomto zariadení</div>
-      <div class="list">
-        <label class="li"><span class="f">Iba Financie (bez Smien)</span><input type="checkbox" class="sw" id="fonly"${FO ? ' checked' : ''}></label>
-        <button class="li" id="fsyn"><span class="f">Synchronizácia a prihlásenie</span><span class="r">${typeof syLabel === 'function' ? syLabel() : ''}</span>${ICO.chev}</button>
-      </div>
-      <p class="note">Iba Financie: appka sa otvorí rovno vo Financiách, bez Úvodu a Smien, a príjem sa počíta z pohybov typu „Príjem (výplata)“ vo výpise. Prichádzajúcu výplatu raz označ ako Príjem a zapni „Vždy takto pre účet“. Platí len pre toto zariadenie.</p>
       <div class="sec">Moje meno</div>
       <div class="list"><div class="frow" style="grid-template-columns:1fr"><input class="inp" id="fme" placeholder="Meno a priezvisko ako vo výpise" value="${esc(F.me)}" autocomplete="off"></div></div>
       <p class="note">Podľa mena appka spozná prevody z tvojich iných účtov a opýta sa, či je účet tvoj. Uloží sa len v dátach appky v tomto zariadení.</p>
@@ -604,17 +598,12 @@ const FIN = (() => {
       save(); redraw(); toast('Účet pridaný'); return;
     }
     if (t.closest('#fbexp')) { exportBk(); return; }
-    if (t.closest('#fsyn')) { closePush(); setTimeout(() => { drawSync(); openPush('pSync'); checkLogin(); }, 80); return; }
     if (t.closest('#fbimp')) { bi.click(); return; }
     if (t.closest('#fncadd')) { if (CAT.addCat(F, $('fncat').value)) { save(); redraw(); } return; }
     if (t.closest('#fnradd')) { if (CAT.addRule(F, $('fnrq').value, $('fnrc').value)) { save(); redraw(); toast('Pravidlo pridané'); } }
   });
   $('fset').addEventListener('change', e => {
     const el = e.target, d = el.dataset;
-    if (el.id === 'fonly') {
-      if (!confirm(el.checked ? 'Prepnúť toto zariadenie na „Iba Financie“? Smeny sa skryjú (dáta smien ostanú), appka sa znova načíta.' : 'Vrátiť Smeny a Úvod? Appka sa znova načíta.')) { el.checked = !el.checked; return; }
-      setMode(el.checked ? 'fin' : 'full'); if (!el.checked) { UI.part = 'home'; saveUI(); } location.reload(); return;
-    }
     if (el.id === 'fme') { F.me = el.value.trim().slice(0, 80); save(); redraw(); return; }
     if (d.an != null) { const a = F.accts[+d.an]; if (a) { a.name = el.value.trim().slice(0, 40); save(); redraw(); } return; }
     if (d.ak != null) { const a = F.accts[+d.ak]; if (a) { a.k = el.value; save(); redraw(); } return; }
