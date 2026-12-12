@@ -12,6 +12,9 @@
    číta cez stats() z index.html, planovac-m sa nemení.
    Fáza 7: trendy 12 mesiacov, kalendár výdavkov, vývoj kategórie, deň
    v týždni, pravidelné platby, prepočet výdavkov na prácu zo smien.
+   Prehľadnejšie obrazovky: Prehľad má záložky Mesiac | Kategórie | Trendy,
+   hore jedno hlavné číslo a vety „Čo z toho vyplýva“ (SUM.insights);
+   Výdavky majú jedno číslo, riadok „Treba sa pozrieť“ a filter ako čipy.
    Dáta sú pod vlastným kľúčom planovac-fin (dáta smien planovac-m sa tu
    nemenia; Prehľad z nich len číta odhad zárobku cez stats()). Úložisko ST je to isté ako pri smenách, takže
    pri dočasnom prihlásení idú aj Financie len do sessionStorage.
@@ -152,30 +155,46 @@ const FIN = (() => {
     </div>`).join('')}</div>`;
   }
 
-  function sumCard() {
-    const s = CAT.month(P, mkey());
-    const row = (l, v, c) => `<div><span>${l}</span><span${c ? ` class="${c}"` : ''}>${v}</span></div>`;
-    let h = `<div class="card lines">
-      ${row('Výdavky', eur(s.net), 'minus')}
-      ${s.ref ? row('z toho odpočítané vrátenia', eur(s.ref)) : ''}
-      ${row('Sporenie a investície (čisté)', eur(s.netSav))}
-      ${s.wd ? row('z toho výbery zo sporenia', '−' + eur(s.wd)) : ''}
-      ${s.inc ? row('Ostatné príjmy', '+' + eur(s.inc), 'fin') : ''}
-      ${s.own ? row('Vlastné prevody (nerátajú sa)', eur(s.own)) : ''}
-    </div>`;
-    const w = [];
-    if (s.pend) w.push(`${cnt(s.pend, 'pohyb čaká', 'pohyby čakajú', 'pohybov čaká')} na rozhodnutie`);
-    if (s.nez) w.push(`${cnt(s.nez, 'výdavok je nezaradený', 'výdavky sú nezaradené', 'výdavkov je nezaradených')}`);
-    if (w.length) h += `<div class="note">${w.join(', ')}. Ťukni na pohyb a vyber typ alebo kategóriu.</div>`;
-    return h;
+  // hlavné číslo Výdavkov: koľko som minul, ostatné typy len drobným písmom
+  function spentCard(n) {
+    const s = CAT.month(P, mkey()), x = [];
+    if (s.netSav) x.push(`odložené ${eur(s.netSav)}`);
+    if (s.ref) x.push(`odpočítané vrátenia ${eur(s.ref)}`);
+    if (s.wd) x.push(`výbery zo sporenia ${eur(s.wd)}`);
+    if (s.inc) x.push(`ostatné príjmy +${eur(s.inc)}`);
+    if (s.own) x.push(`vlastné prevody ${eur(s.own)} (nerátajú sa)`);
+    const ok = OFX.month(F.imp, vy, vm).st === 'full';
+    return `<div class="card fbig"><div class="k">Minuté</div><div class="v">${eur(s.net)}</div>
+      <div class="s">${cnt(n, 'pohyb', 'pohyby', 'pohybov')}${ok ? ' · <span class="fok">celý mesiac</span>' : ''}</div>${x.length ? `<div class="s2">${esc(x.join(' · '))}</div>` : ''}</div>`;
   }
 
-  function fltOpts() {
-    const s = CAT.month(P, mkey());
-    const o = (v, l) => `<option value="${v}"${flt.c === v ? ' selected' : ''}>${esc(l)}</option>`;
-    return o('', 'Všetky pohyby') + o('t:exp', 'Len výdavky') + o('t:pend', TY.pend)
-      + `<optgroup label="Kategórie">${F.cats.map(c => o('c:' + c.id, c.name + (s.byCat[c.id] ? ` (${eur(s.byCat[c.id])})` : ''))).join('')}</optgroup>`
-      + `<optgroup label="Typy">${['sav', 'wd', 'own', 'ref', 'inc', 'ign'].map(k => o('t:' + k, TY[k])).join('')}</optgroup>`;
+  // jeden riadok „Treba sa pozrieť“: pokrytie výpisu, nové účty, čakajúce platby, nezaradené výdavky
+  let todoOpen = false;
+  function todoCard() {
+    const c = OFX.month(F.imp, vy, vm), own = CAT.askOwn(P).length, s = CAT.month(P, mkey());
+    const pend = all().filter(([id, t]) => !t.off && CAT.cls(P, id).ty === 'pend').length, nez = s.nez, n = own + pend + nez;
+    const covBad = c.st !== 'full' && c.st !== 'none';
+    if (!n && !covBad) return '';
+    const parts = [];
+    if (pend) parts.push(cnt(pend, 'platba od ľudí', 'platby od ľudí', 'platieb od ľudí'));
+    if (nez) parts.push(cnt(nez, 'nezaradený výdavok', 'nezaradené výdavky', 'nezaradených výdavkov'));
+    if (own) parts.push(cnt(own, 'neznámy účet', 'neznáme účty', 'neznámych účtov'));
+    if (covBad) parts.push(c.st === 'gap' ? 'chýbajú dni vo výpise' : c.st === 'part' ? `výpis len do ${c.to}. ${vm + 1}.` : 'mesiac ešte nie je úplný');
+    const t = n ? `Treba sa pozrieť na ${cnt(n, 'vec', 'veci', 'vecí')}` : 'Výpis za mesiac nie je úplný';
+    return `<details class="card ftodo${c.st === 'gap' ? ' bad' : ''}"${todoOpen ? ' open' : ''}><summary><i></i><span class="t">${t}<span>${esc(parts.join(', '))}</span></span>${ICO.r}</summary>
+      <div class="ftb">${covBad ? covCard() : ''}${ownCard()}${pendCard()}${nez ? `<button class="lnk" data-fflt="c:${NEZ}">Ukázať ${cnt(nez, 'nezaradený výdavok', 'nezaradené výdavky', 'nezaradených výdavkov')}</button>` : ''}</div></details>`;
+  }
+
+  // filter ako posuvné čipy: kategórie a typy, ktoré sa v mesiaci vyskytujú
+  function chips() {
+    const mk = mkey(), s = CAT.month(P, mk), ty = {};
+    for (const [id, t] of all()) { const c = CAT.cls(P, id); if (c.mk === mk || txDay(t).slice(0, 7) === mk) ty[c.ty] = 1; }
+    const L = [['', 'Všetko', null]];
+    if (ty.pend) L.push(['t:pend', TY.pend, null]);
+    for (const c of F.cats.filter(c => s.byCat[c.id] > 0).sort((a, b) => s.byCat[b.id] - s.byCat[a.id])) L.push(['c:' + c.id, c.name, c.id]);
+    for (const k of ['sav', 'wd', 'inc', 'ref', 'own', 'ign']) if (ty[k]) L.push(['t:' + k, TY[k], null]);
+    if (flt.c && !L.some(x => x[0] === flt.c)) L.push([flt.c, flt.c[0] === 'c' ? catOf(flt.c.slice(2)).name : TY[flt.c.slice(2)] || flt.c, flt.c[0] === 'c' ? flt.c.slice(2) : null]);
+    return `<div class="fchips" id="fchips">${L.map(([v, l, cid]) => `<button class="chip gray${flt.c === v ? ' fon' : ''}" data-fflt="${esc(v)}">${cid ? sq(cid) : ''}${esc(l)}</button>`).join('')}</div>`;
   }
 
   function drawList() {
@@ -184,11 +203,18 @@ const FIN = (() => {
     if (flt.c) list = list.filter(([id]) => { const c = CAT.cls(P, id); return flt.c[0] === 't' ? c.ty === flt.c.slice(2) : (c.ty === 'exp' || c.ty === 'ref') && c.cat === flt.c.slice(2); });
     if (q) list = list.filter(([, t]) => CAT.nrm([t.shop, CAT.label(F, t), t.memo, t.note].join(' ')).includes(q));
     list.sort((a, b) => (txDay(b[1]) + (b[1].tm || '')).localeCompare(txDay(a[1]) + (a[1].tm || '')));
+    // súčet výdavkov dňa (len výdavky − vrátenia zo zobrazených pohybov)
+    const dsum = {};
+    for (const [id, t] of list) { const c = CAT.cls(P, id); if (t.off) continue; if (c.ty === 'exp') dsum[txDay(t)] = (dsum[txDay(t)] || 0) + t.a; else if (c.ty === 'ref') dsum[txDay(t)] = (dsum[txDay(t)] || 0) - t.a; }
     let h = '', day = '', rows = '';
+    if (flt.c && flt.c[0] === 'c') { const v = CAT.month(P, mk).byCat[flt.c.slice(2)]; if (v) h += `<div class="note">${esc(catOf(flt.c.slice(2)).name)}: spolu ${eur(v)} v tomto mesiaci</div>`; }
     const flush = () => { if (rows) h += `<div class="list">${rows}</div>`; rows = ''; };
     for (const [id, t] of list) {
       const d = txDay(t), c = CAT.cls(P, id);
-      if (d !== day) { flush(); day = d; const w = new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)).getDay(); h += `<div class="sec">${DW[w]} ${dmy(d)}${d.slice(0, 7) !== mk ? ' ' + d.slice(0, 4) : ''}</div>`; }
+      if (d !== day) {
+        flush(); day = d; const w = new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)).getDay(), ds = Math.round((dsum[d] || 0) * 100) / 100;
+        h += `<div class="sec fday"><span>${DW[w]} ${dmy(d)}${d.slice(0, 7) !== mk ? ' ' + d.slice(0, 4) : ''}</span>${ds > 0 ? `<span>−${eur(ds)}</span>` : ''}</div>`;
+      }
       const isC = c.ty === 'exp' || c.ty === 'ref';
       const lab = isC ? (c.ty === 'ref' ? `<span class="ty">Vrátenie</span> · ` : '') + esc(catOf(c.cat).name) : `<span class="ty${c.ty === 'pend' ? ' pend' : ''}">${TY[c.ty]}</span>`;
       const s = [t.note, OFX.nocard(t.memo), t.tm, t.fcur ? money(t.fa, t.fcur) : '', t.pd && t.pd !== t.d ? 'zaúčt. ' + dmy(t.d) : ''].filter(Boolean).map(esc);
@@ -201,32 +227,33 @@ const FIN = (() => {
     $('flist').innerHTML = h;
   }
 
+  const monthHd = () => abar + `<div class="hd"><div><div class="sub">${vy}</div><h1>${MN[vm]}</h1></div><div style="display:flex;gap:8px">
+      <button class="gb" data-fmv="-1" aria-label="Predchádzajúci mesiac">${ICO.l}</button><button class="gb" data-fmv="1" aria-label="Ďalší mesiac">${ICO.r}</button></div></div>`;
   function drawExp() {
     const mk = mkey();
     const list = all().filter(([, t]) => txDay(t).slice(0, 7) === mk);
-    const any = all().length > 0;
-    let h = abar + `<div class="hd"><div><div class="sub">${vy}</div><h1>${MN[vm]}</h1></div><div style="display:flex;gap:8px">
-      <button class="gb" data-fmv="-1" aria-label="Predchádzajúci mesiac">${ICO.l}</button><button class="gb" data-fmv="1" aria-label="Ďalší mesiac">${ICO.r}</button></div></div>`;
-    const tools = `<div class="ftools"><button class="lnk fimpl" data-fimp>${ICO_IN}Import</button><button class="lnk fimpl" data-fset aria-label="Nastavenia Financií">${ICO.set}Nastavenia</button></div>`;
-    if (!any) {
+    let h = monthHd();
+    const tools = `<div class="ftools"><button class="lnk fimpl" data-fimp>${ICO_IN}Import výpisu</button><button class="lnk fimpl" data-fset aria-label="Nastavenia Financií">${ICO.set}Nastavenia</button></div>`;
+    if (!all().length) {
       $('fexp').innerHTML = h + resCard() + empty(ICO_RC, 'Zatiaľ tu nie sú žiadne pohyby',
         'Stiahni z Tatra banky export pohybov vo formáte XML (OFX) a načítaj ho sem. Súbor sa spracuje len v tomto zariadení.',
         `<button class="btn blue fimp" data-fimp>${ICO_IN}Importovať výpis</button>`)
         + `<button class="lnk" data-fset style="align-self:center">Nastavenia Financií</button>`;
       return;
     }
-    h += `<div class="row2">${tools}<span class="mut fcnt">${cnt(list.length, 'pohyb', 'pohyby', 'pohybov')}</span></div>`;
-    h += resCard() + covCard() + ownCard() + pendCard();
-    if (list.length) h += sumCard();
-    h += `<div class="fflt"><input class="inp" id="fq" type="search" placeholder="Hľadať v popise" value="${esc(flt.q)}" autocomplete="off"><select class="inp" id="fc" aria-label="Filter">${fltOpts()}</select></div>`;
+    h += tools + resCard();
+    h += list.length ? spentCard(list.length) : `<div class="card fcov bad"><i></i><div><b>V tomto mesiaci nie sú žiadne pohyby</b>${OFX.month(F.imp, vy, vm).st === 'none' ? '<span>Za tento mesiac nie je importovaný výpis.</span>' : ''}</div></div>`;
+    h += todoCard();
+    h += `<input class="inp" id="fq" type="search" placeholder="Hľadať obchod alebo popis" value="${esc(flt.q)}" autocomplete="off">` + chips();
     h += `<div class="stack" id="flist"></div>`;
     h += `<button class="lnk fdel" id="fdel">Vymazať všetky importované pohyby</button>`;
     $('fexp').innerHTML = h;
+    const fc = $('fchips').querySelector('.fon'); if (fc && fc.offsetLeft > $('fchips').clientWidth - 40) $('fchips').scrollLeft = fc.offsetLeft - 16;
     drawList();
   }
   function redraw() { re(); const y = $('vFExp').scrollTop, ys = $('vFSum').scrollTop; drawExp(); drawSum(); $('vFExp').scrollTop = y; $('vFSum').scrollTop = ys; if (txId && openSh === 'sFTx') drawTx(); if (pushOpen === 'pFSet') drawSet(); }
 
-  /* ---------- Prehľad (fáza 6) ---------- */
+  /* ---------- Prehľad: záložky Mesiac | Kategórie | Trendy ---------- */
   // príjem zo smien za mesiac: to isté číslo ako v Prehľade smien (čistý odhad, bez daní hrubý),
   // dáta smien sa len čítajú cez stats() z index.html, nič sa v nich nemení
   function smInc(y, m) {
@@ -234,89 +261,13 @@ const FIN = (() => {
     const R = stats(y, m); if (!S.cats.some(c => R.P[c.id] && R.P[c.id].d)) return null;
     return { v:Math.round((S.tax.on ? R.net : R.earn) * 100) / 100, net:!!S.tax.on, tips:R.tips };
   }
-  const pct = n => (Math.round(n * 10) / 10).toLocaleString('sk-SK') + ' %';
-  const dl = (d, good) => d == null || !isFinite(d) || Math.abs(d) < 0.05 ? '' : `<span class="fdl ${(d > 0) === good ? 'up' : 'dn'}">${d > 0 ? '▲' : '▼'} ${pct(Math.abs(d))}</span>`;
-  function sumNav() {
-    return abar + `<div class="hd"><div><div class="sub">${vy}</div><h1>${MN[vm]}</h1></div><div style="display:flex;gap:8px">
-      <button class="gb" data-fmv="-1" aria-label="Predchádzajúci mesiac">${ICO.l}</button><button class="gb" data-fmv="1" aria-label="Ďalší mesiac">${ICO.r}</button></div></div>`;
-  }
-  function drawSum() {
-    if (!all().length) {
-      $('fsum').innerHTML = abar + `<div class="hd"><h1>Prehľad</h1></div>` + empty(ICO.stat, 'Zatiaľ nie je čo zobraziť', 'Grafy a štatistiky sa ukážu po importe výpisu vo Výdavkoch.');
-      return;
-    }
-    const mk = mkey(), pk = SUM.prevMk(mk), py = +pk.slice(0, 4), pm = +pk.slice(5, 7) - 1, n = SUM.dim(mk), np = SUM.dim(pk);
-    const cov = OFX.month(F.imp, vy, vm), days = SUM.covDays(cov, n), part = cov.st === 'part';
-    const s = SUM.totals(P, mk), I = smInc(vy, vm), Ip = smInc(py, pm);
-    const cut = part ? Math.min(cov.to, np) : 0;              // pri neúplnom mesiaci porovnávam rovnaké obdobie
-    const sp = SUM.totals(P, pk, cut), covP = OFX.month(F.imp, py, pm), daysP = cut || SUM.covDays(covP, np);
-    const C = SUM.cards(I ? I.v : null, s, days), Cp = SUM.cards(Ip ? Ip.v : null, sp, daysP);
-    const hasP = covP.st !== 'none';
-    const d = (k, good) => hasP || k === 'inc' ? dl(SUM.delta(C[k], Cp[k]), good) : '';
-    const now = new Date(), fut = mk >= `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-
-    let h = sumNav() + covCard();
-    const w = [];
-    if (s.pend) w.push(`${cnt(s.pend, 'pohyb čaká', 'pohyby čakajú', 'pohybov čaká')} na rozhodnutie`);
-    if (s.nez) w.push(`${cnt(s.nez, 'výdavok je nezaradený', 'výdavky sú nezaradené', 'výdavkov je nezaradených')}`);
-    if (w.length) h += `<div class="card fcov wait"><i></i><div><b>Prehľad môže byť nepresný</b><span>${w.join(', ')}.</span><button class="lnk" data-fgo="${s.pend ? 't:pend' : 'c:' + NEZ}" style="margin-top:4px">Zaradiť vo Výdavkoch</button></div></div>`;
-
-    const box = (l, v, sub, cls, x) => `<div class="card box fbox"><div class="l">${l}</div><b${cls ? ` class="${cls}"` : ''}>${v}</b>${sub ? `<small>${sub}</small>` : ''}${x || ''}</div>`;
-    const incSub = I ? (I.net ? 'čistý odhad' : 'hrubý, bez odvodov') + (fut ? ' · podľa plánu' : '') : 'žiadne smeny';
-    h += `<div class="fbox2">
-      ${box('Príjem zo smien', I ? eur(I.v) : '—', incSub, I && I.v < 0 ? 'neg' : '', d('inc', true))}
-      ${box('Výdavky', cov.st === 'none' ? '—' : eur(C.exp), part ? `do ${cov.to}. ${vm + 1}.` : '', '', d('exp', false))}
-      ${box('Sporenie', cov.st === 'none' ? '—' : eur(C.sav), C.savRate != null ? pct(C.savRate) + ' z príjmu' : '', '', d('sav', true))}
-      ${box('Zostatok', C.bal != null && cov.st !== 'none' ? eur(C.bal) : '—', 'príjem − výdavky − sporenie', C.bal < 0 ? 'neg' : '', part ? '' : d('bal', true))}
-      ${box('Miera úspor', C.rate != null && cov.st !== 'none' ? pct(C.rate) : '—', C.savRate != null ? 'z toho sporenie ' + pct(C.savRate) : '', C.rate < 0 ? 'neg' : '', '')}
-      ${box('Denný priemer', C.avg != null ? eur(C.avg) : '—', part ? `odhad do konca: ${eur(Math.round(C.avg * n * 100) / 100)}` : 'výdavky na deň', '', d('avg', false))}
-    </div>`;
-    const ln = [];
-    if (s.inc) ln.push(`<div><span>Ostatné príjmy (nerátajú sa do príjmu)</span><span class="fin">+${eur(s.inc)}</span></div>`);
-    if (I && I.tips) ln.push(`<div><span>Tringelty zo smien (nie sú v príjme)</span><span>+${eur(I.tips)}</span></div>`);
-    if (ln.length) h += `<div class="card lines">${ln.join('')}</div>`;
-    h += `<p class="note">▲▼ oproti ${part ? `rovnakému obdobiu (1.–${cut}.) minulého mesiaca` : 'minulému mesiacu'}${hasP ? '' : ' (za minulý mesiac nie je výpis, porovnávam len príjem)'}. Príjem je ${I && I.net ? 'čistý odhad' : 'zárobok'} zo smien, rovnaký ako v Prehľade smien.${part ? ' Odhad do konca mesiaca = súčasné tempo × počet dní mesiaca.' : ''}</p>`;
-
-    if (cov.st === 'none' && !s.net) { $('fsum').innerHTML = h + more(mk, s, I); return; }
-
-    // výdavky podľa kategórií
-    const cats = Object.entries(s.byCat).filter(([, a]) => a > 0).sort((a, b) => b[1] - a[1]);
-    const pos = cats.reduce((x, [, a]) => x + a, 0);
-    if (cats.length) {
-      h += `<div class="sec">Výdavky podľa kategórií</div><div class="card fch">
-        ${SUM.donut(cats.map(([id, a]) => ({ h:catOf(id).h, a })), esc(eur(s.net)), 'výdavky')}
-        <div class="fct">${cats.map(([id, a]) => `<button class="fcr" data-fgo="c:${esc(id)}">${sq(id)}<span class="f">${esc(catOf(id).name)}</span><span class="r">${eur(a)}</span><span class="p">${pct(a / pos * 100)}</span></button>`).join('')}</div></div>
-        <p class="note">Ťukni na kategóriu a zobrazia sa jej pohyby.${s.ref ? ` Vrátenia (${eur(s.ref)}) sú odpočítané v ich kategóriách.` : ''}</p>`;
-    }
-
-    // kumulatívne výdavky: tento vs. minulý mesiac
-    const a = SUM.cum(P, mk), b = hasP ? SUM.cum(P, pk) : [];
-    const upTo = cov.st === 'part' || cov.st === 'gap' ? cov.to : days ? n : 0;
-    if (upTo || b.length) {
-      const ai = upTo ? a[upTo - 1] : 0, bi = b.length ? b[Math.min(upTo || n, b.length) - 1] : null;
-      const cmp = bi == null || !upTo ? '' : ai > bi ? `o ${eur(ai - bi)} viac ako minule k ${Math.min(upTo, b.length)}. dňu` : ai < bi ? `o ${eur(bi - ai)} menej ako minule k ${Math.min(upTo, b.length)}. dňu` : 'rovnako ako minule';
-      h += `<div class="sec">Kumulatívne výdavky</div><div class="card fch fchl">${SUM.line(a, upTo, b, v => Math.round(v).toLocaleString('sk-SK') + ' €')}
-        <div class="flg"><span><i class="c"></i>${MN[vm]}</span>${b.length ? `<span><i class="b"></i>${MN[pm]}</span>` : ''}</div>
-        ${cmp ? `<div class="fcmp">${cmp}</div>` : ''}</div>`;
-    }
-
-    // top obchody a najväčšie výdavky
-    const T = SUM.shops(P, mk, 5);
-    const shopRow = (o, r) => `<div class="li fsh">${sq(o.cat)}<span class="f">${esc(o.name)}</span><span class="r">${r}</span></div>`;
-    if (T.bySum.length) h += `<div class="sec">Top obchody podľa sumy</div><div class="list">${T.bySum.map(o => shopRow(o, `${eur(o.a)} <small>${o.n}×</small>`)).join('')}</div>`;
-    if (T.byCnt.length) h += `<div class="sec">Top obchody podľa počtu nákupov</div><div class="list">${T.byCnt.map(o => shopRow(o, `${o.n}× <small>${eur(o.a)}</small>`)).join('')}</div>`;
-    const big = SUM.biggest(P, mk, 5);
-    if (big.length) h += `<div class="sec">Najväčšie výdavky</div><div class="list">${big.map(id => { const t = F.tx[id], c = CAT.cls(P, id);
-      return `<button class="li ftx" data-open="${id}">${sq(c.cat)}<div class="f"><div class="nm">${esc(CAT.label(F, t))}</div><div class="s">${dmy(txDay(t))} · ${esc(catOf(c.cat).name)}</div></div><div class="r am">−${money(t.a, t.cur)}</div></button>`; }).join('')}</div>`;
-    $('fsum').innerHTML = h + more(mk, s, I);
-  }
-  /* ---------- Prehľad, rozšírenie (fáza 7) ---------- */
-  let selDay = null, trCat = '';
+  let ptab = 0, selDay = null;
+  const PTABS = ['Mesiac', 'Kategórie', 'Trendy'];
   const MS = ['jan', 'feb', 'mar', 'apr', 'máj', 'jún', 'júl', 'aug', 'sep', 'okt', 'nov', 'dec'];
-  const DWL = ['pondelok', 'utorok', 'stredu', 'štvrtok', 'piatok', 'sobotu', 'nedeľu'], DWS = ['Po', 'Ut', 'St', 'Št', 'Pi', 'So', 'Ne'];
-  const num = (n, d) => n.toLocaleString('sk-SK', { maximumFractionDigits:d == null ? 1 : d });
+  const DWS = ['Po', 'Ut', 'St', 'Št', 'Pi', 'So', 'Ne'];
   const eur0 = v => Math.round(v).toLocaleString('sk-SK') + ' €';
   const r2 = n => Math.round(n * 100) / 100;
+  const ins = (k, ic, t, s, go) => `<button class="fin1"${go ? ` data-fins="${go}"` : ''}><span class="fic ${k}">${ic}</span><span class="t"><b>${esc(t)}</b><span>${esc(s)}</span></span>${go ? `<span class="ch">${ICO.r}</span>` : ''}</button>`;
   // hlavná práca mesiaca (najviac odpracovaných dní) a jej sadzba zo smien – len čítanie
   function mainJob(y, m) {
     if (typeof stats !== 'function' || typeof S === 'undefined' || typeof cv !== 'function') return null;
@@ -324,74 +275,157 @@ const FIN = (() => {
     for (const c of S.cats) { const p = R.P[c.id], v = cv(c, mk); if (c.work && p && p.d && v.rate > 0 && (!best || p.d > best.d)) best = { d:p.d, name:c.name, h:c.h, pay:c.pay, rate:v.rate }; }
     return best;
   }
-  function more(mk, s, I) {
-    let h = '';
-    const cov = OFX.month(F.imp, vy, vm);
-    // kalendár výdavkov (heatmapa)
-    if (cov.st !== 'none') {
-      const dd = SUM.daily(P, mk), n = dd.length, mx = Math.max(1, ...dd), off = (new Date(vy, vm, 1).getDay() + 6) % 7;
-      const miss = new Set(); for (const [a, b] of cov.miss) for (let i = a; i <= b; i++) miss.add(i);
-      let g = DWS.map(x => `<div class="hw">${x}</div>`).join('') + '<i></i>'.repeat(off);
-      for (let d = 1; d <= n; d++) {
-        const v = dd[d - 1], ds = `${mk}-${String(d).padStart(2, '0')}`, al = v > 0 ? (0.15 + 0.85 * Math.sqrt(v / mx)).toFixed(2) : 0;
-        g += `<button class="hx${miss.has(d) ? ' miss' : ''}${selDay === ds ? ' sel' : ''}" data-fday="${ds}" style="--a:${al}" aria-label="${d}. ${vm + 1}.: ${eur(v)}"><b>${d}</b>${v > 0 ? `<small>${eur0(v)}</small>` : ''}</button>`;
-      }
-      h += `<div class="sec">Kalendár výdavkov</div><div class="card fch"><div class="fheat">${g}</div>`;
-      if (selDay && selDay.slice(0, 7) === mk) {
-        const L = SUM.dayTx(P, selDay);
-        h += `<div class="fdsel"><b>${dmy(selDay)}</b>${L.length ? '' : '<span class="mut"> · žiadne výdavky</span>'}</div>` + (L.length ? `<div class="fdl2">${L.map(id => { const t = F.tx[id], c = CAT.cls(P, id);
-          return `<button class="li ftx" data-open="${id}">${sq(c.cat)}<div class="f"><div class="nm">${esc(CAT.label(F, t))}</div><div class="s">${c.ty === 'ref' ? 'Vrátenie · ' : ''}${esc(catOf(c.cat).name)}${t.tm ? ' · ' + t.tm : ''}</div></div><div class="r am${t.t === 'C' ? ' in' : ''}">${t.t === 'C' ? '+' : '−'}${money(t.a, t.cur)}</div></button>`; }).join('')}</div>` : '');
-      } else h += `<div class="note" style="margin:0">Ťukni na deň a zobrazia sa jeho výdavky. Čím tmavší deň, tým viac.</div>`;
-      h += `</div>`;
+  // mesiace, ktoré idú do priemeru kategórií: 3 predošlé s úplným výpisom
+  function histMks(mk) { return SUM.lastMks(SUM.prevMk(mk), 3).filter(x => ['full', 'wait'].includes(OFX.month(F.imp, +x.slice(0, 4), +x.slice(5) - 1).st)); }
+  // spoločné údaje pre všetky záložky
+  function ctx() {
+    const mk = mkey(), pk = SUM.prevMk(mk), py = +pk.slice(0, 4), pm = +pk.slice(5, 7) - 1, n = SUM.dim(mk);
+    const cov = OFX.month(F.imp, vy, vm), s = SUM.totals(P, mk), I = smInc(vy, vm);
+    const covP = OFX.month(F.imp, py, pm), hasP = covP.st !== 'none';
+    const upTo = cov.st === 'part' || cov.st === 'gap' ? cov.to : cov.st !== 'none' ? n : 0;
+    const cats = Object.entries(s.byCat).filter(([, a]) => a > 0).sort((a, b) => b[1] - a[1]);
+    const H = histMks(mk), A = H.length ? SUM.catAvg(P, H) : null;
+    return { mk, pk, pm, n, cov, s, I, hasP, upTo, cats, A, full:cov.st === 'full' || cov.st === 'wait' };
+  }
+  function drawSum() {
+    if (!all().length) {
+      $('fsum').innerHTML = abar + `<div class="hd"><h1>Prehľad</h1></div>` + empty(ICO.stat, 'Zatiaľ nie je čo zobraziť', 'Grafy a štatistiky sa ukážu po importe výpisu vo Výdavkoch.');
+      return;
     }
-    // prepojenie so smenami
-    const J = mainJob(vy, vm), cats = Object.entries(s.byCat).filter(([, a]) => a > 0).sort((a, b) => b[1] - a[1]);
-    if (J && cats.length) {
-      const w = a => { const x = SUM.workCost(a, J); return x.unit === 'h' ? `${num(x.v)} h` : `${num(x.v)} ${(r => r === 1 ? 'deň' : r >= 2 && r <= 4 && Number.isInteger(r) ? 'dni' : r % 1 ? 'dňa' : 'dní')(Math.round(x.v * 10) / 10)}`; };
-      h += `<div class="sec">Koľko práce to stojí</div><div class="list">${cats.slice(0, 6).map(([id, a]) => `<div class="li fsh">${sq(id)}<span class="f">${esc(catOf(id).name)}</span><span class="r">${w(a)} <small>${eur(a)}</small></span></div>`).join('')}
-        <div class="li fsh"><span class="sq gray"></span><span class="f"><b>Všetky výdavky</b></span><span class="r">${w(s.net)}</span></div></div>
-        <p class="note">Prepočet na prácu ${esc(J.name)} podľa ${J.pay === 'hour' ? 'hodinovej' : 'dennej'} sadzby ${eur(J.rate)} zo smien (hrubá suma, bez odvodov).</p>`;
-    }
+    const X = ctx();
+    let h = monthHd() + `<div class="seg fseg">${PTABS.map((l, i) => `<button data-ptab="${i}"${i === ptab ? ' class="on"' : ''}>${l}</button>`).join('')}</div>`;
+    h += [tabMonth, tabCats, tabTrend][ptab](X);
+    $('fsum').innerHTML = h;
+  }
+  // upozornenie, že čísla ešte nie sú presné (neúplný výpis, nezaradené, čakajúce)
+  function statLine(X) {
+    const w = [], c = X.cov;
+    if (c.st === 'part') w.push(`výpis je zatiaľ do ${c.to}. ${vm + 1}.`); else if (c.st === 'gap') w.push('vo výpisoch chýbajú dni'); else if (c.st === 'wait') w.push('platby z konca mesiaca sa ešte môžu doplniť');
+    if (X.s.pend) w.push(cnt(X.s.pend, 'platba čaká', 'platby čakajú', 'platieb čaká') + ' na rozhodnutie');
+    if (X.s.nez) w.push(cnt(X.s.nez, 'výdavok je nezaradený', 'výdavky sú nezaradené', 'výdavkov je nezaradených'));
+    if (!w.length) return '';
+    const go = X.s.pend ? 't:pend' : X.s.nez ? 'c:' + NEZ : '';
+    return `<div class="fstat${c.st === 'gap' ? ' bad' : ''}"><i></i><span>${w.join(', ').replace(/^./, m => m.toUpperCase())}.${go ? ` <button class="lnk" data-fgo="${go}">Zaradiť</button>` : ''}</span></div>`;
+  }
 
-    // dlhodobé trendy: posledných 12 mesiacov od prvého mesiaca s pohybmi
+  /* --- Mesiac --- */
+  function tabMonth(X) {
+    const { s, I, cov, mk } = X, has = cov.st !== 'none';
+    let h = '';
+    if (has && I) {
+      const bal = r2(I.v - s.net - s.netSav), neg = bal < 0, sofar = !X.full ? 'zatiaľ ' : '';
+      h += `<div class="card fhero"><div class="k">${neg ? 'Minul si viac, ako si zarobil' : sofar ? 'Zatiaľ ti zostalo' : 'Zostalo ti'}</div>
+        <div class="v ${neg ? 'neg' : 'pos'}">${eur(bal)}</div>
+        <div class="s">Zo smien si ${sofar}zarobil <b>${eur0(I.v)}</b>${I.net ? ' (čistý odhad)' : ' (hrubý, bez odvodov)'}, minul <b>${eur0(s.net)}</b> a odložil <b>${eur0(s.netSav)}</b>.</div>`;
+      if (I.v > 0 && s.net >= 0 && s.netSav >= 0 && !neg) {
+        const p = v => (v / I.v * 100);
+        h += `<div class="fsplit"><i class="e" style="width:${p(s.net).toFixed(1)}%"></i><i class="v" style="width:${p(s.netSav).toFixed(1)}%"></i><i class="z" style="width:${p(bal).toFixed(1)}%"></i></div>
+          <div class="fsplitl"><span><i class="e"></i>Minuté ${Math.round(p(s.net))} %</span><span><i class="v"></i>Odložené ${Math.round(p(s.netSav))} %</span><span><i class="z"></i>Zostalo ${Math.round(p(bal))} %</span></div>`;
+      }
+      h += `</div>`;
+    } else if (has) {
+      h += `<div class="card fhero"><div class="k">Minuté</div><div class="v">${eur(s.net)}</div><div class="s">${s.netSav ? `Odložené <b>${eur0(s.netSav)}</b>. ` : ''}Za tento mesiac nie sú v Smenách žiadne smeny, preto zostatok nepočítam.</div></div>`;
+    } else {
+      h += `<div class="card fhero"><div class="k">Za tento mesiac nie je výpis</div><div class="v">${I ? eur(I.v) : '—'}</div><div class="s">${I ? `Toľko si ${I.net ? 'podľa odhadu čisto ' : ''}zarobil zo smien. Výdavky uvidíš po importe výpisu.` : 'Importuj výpis vo Výdavkoch.'}</div></div>`;
+      return h + statLine(X);
+    }
+    const ex = [];
+    if (s.inc) ex.push(`ostatné príjmy +${eur(s.inc)} (nie sú v príjme)`);
+    if (I && I.tips) ex.push(`tringelty +${eur(I.tips)} (nie sú v príjme)`);
+    if (ex.length) h += `<p class="note">${ex.join(' · ').replace(/^./, m => m.toUpperCase())}</p>`;
+    h += statLine(X);
+
+    // vety „Čo z toho vyplýva“
+    const a = SUM.cum(P, mk), b = X.hasP ? SUM.cum(P, X.pk) : [];
+    const J = mainJob(vy, vm), dd = SUM.daily(P, mk);
+    let top = null; dd.forEach((v, i) => { if (v > 0 && (!top || v > top.a)) top = { d:i + 1, a:v }; });
+    if (top) { const L = SUM.dayTx(P, `${mk}-${String(top.d).padStart(2, '0')}`), t0 = L[0] && F.tx[L[0]]; if (t0 && t0.a >= top.a * 0.5 && L.length > 1) { top.name = CAT.label(F, t0); top.ta = t0.a; } else if (t0 && L.length === 1) { top.name = CAT.label(F, t0); top.ta = t0.a; } }
+    const shopsAll = SUM.shops(P, mk, 100).bySum;
+    const I2 = SUM.insights({ a, b, upTo:X.upTo, n:X.n, full:X.full, byCat:s.byCat, avg:X.A ? X.A.avg : null, mon:vm + 1,
+      name:id => catOf(id).name, shop:id => shopsAll.find(o => o.cat === id) || null, rec:SUM.recurring(P, mk),
+      work:J && s.net > 0 ? SUM.workCost(s.net, J) : null, job:J, day:top });
+    if (I2.length) h += `<div class="fh2">Čo z toho vyplýva</div><div class="card fins">${I2.map(o => ins(o.k, o.ic, o.t, o.s, o.go)).join('')}</div>`;
+
+    // priebeh mesiaca
+    if (X.upTo || b.length) {
+      h += `<div class="fh2" id="fpcum">Priebeh mesiaca</div><p class="fsub">Koľko si mal minuté ku každému dňu${b.length ? ', v porovnaní s minulým mesiacom' : ''}.</p>
+        <div class="card fch fchl">${SUM.line(a, X.upTo, b, v => Math.round(v).toLocaleString('sk-SK') + ' €')}
+        <div class="flg"><span><i class="c"></i>${MN[vm]}</span>${b.length ? `<span><i class="b"></i>${MN[X.pm]}</span>` : ''}</div></div>`;
+    }
+    // výdavky po dňoch (kalendár)
+    const n = dd.length, mx = Math.max(1, ...dd), off = (new Date(vy, vm, 1).getDay() + 6) % 7;
+    const miss = new Set(); for (const [p, q] of cov.miss) for (let i = p; i <= q; i++) miss.add(i);
+    let g = DWS.map(x => `<div class="hw">${x}</div>`).join('') + '<i></i>'.repeat(off);
+    for (let d = 1; d <= n; d++) {
+      const v = dd[d - 1], ds = `${mk}-${String(d).padStart(2, '0')}`, al = v > 0 ? (0.15 + 0.85 * Math.sqrt(v / mx)).toFixed(2) : 0;
+      g += `<button class="hx${miss.has(d) ? ' miss' : ''}${selDay === ds ? ' sel' : ''}" data-fday="${ds}" style="--a:${al}" aria-label="${d}. ${vm + 1}.: ${eur(v)}"><b>${d}</b>${v > 0 ? `<small>${eur0(v)}</small>` : ''}</button>`;
+    }
+    h += `<div class="fh2" id="fpcal">Výdavky po dňoch</div><p class="fsub">Čím červenší deň, tým viac. Ťukni na deň a uvidíš, za čo.</p><div class="card fch"><div class="fheat">${g}</div>`;
+    if (selDay && selDay.slice(0, 7) === mk) {
+      const L = SUM.dayTx(P, selDay);
+      h += `<div class="fdsel"><b>${dmy(selDay)}</b>${L.length ? '' : '<span class="mut"> · žiadne výdavky</span>'}</div>` + (L.length ? `<div class="fdl2">${L.map(id => { const t = F.tx[id], c = CAT.cls(P, id);
+        return `<button class="li ftx" data-open="${id}">${sq(c.cat)}<div class="f"><div class="nm">${esc(CAT.label(F, t))}</div><div class="s">${c.ty === 'ref' ? 'Vrátenie · ' : ''}${esc(catOf(c.cat).name)}${t.tm ? ' · ' + t.tm : ''}</div></div><div class="r am${t.t === 'C' ? ' in' : ''}">${t.t === 'C' ? '+' : '−'}${money(t.a, t.cur)}</div></button>`; }).join('')}</div>` : '');
+    }
+    return h + `</div>`;
+  }
+
+  /* --- Kategórie --- */
+  function tabCats(X) {
+    const { s, cats, A } = X;
+    if (!cats.length) return statLine(X) + `<div class="card fempty" style="padding:18px"><span>V tomto mesiaci nie sú žiadne výdavky.</span></div>`;
+    const tot = cats.reduce((a, [, v]) => a + v, 0), mx = cats[0][1], named = cats.filter(([id]) => id !== NEZ), [tid, tv] = named[0] || cats[0], second = named[1];
+    let h = `<div class="card fhero"><div class="k">Najviac ide na</div><div class="v vt">${esc(catOf(tid).name)}</div>
+      <div class="s"><b>${eur(tv)}</b> z ${eur(s.net)}, teda ${Math.round(tv / tot * 100)} % výdavkov${second ? `. Na druhom mieste: ${esc(catOf(second[0]).name)} (${Math.round(second[1] / tot * 100)} %)` : ''}.</div></div>` + statLine(X);
+    h += `<div class="fh2">Kategórie</div><p class="fsub">${A ? (A.n === 1 ? 'Porovnanie s predošlým mesiacom. ' : `Porovnanie s priemerom posledných ${A.n} mesiacov. `) : ''}Ťukni a uvidíš pohyby.</p><div class="card list">`;
+    for (const [id, v] of cats) {
+      const c = catOf(id); let d = '', cls = '';
+      if (id === NEZ) d = 'Zaraď ich vo Výdavkoch, aby boli čísla presné.';
+      else if (A) {
+        const av = A.avg[id] || 0, df = v - av;
+        if (!av) d = 'predtým tu nebolo nič';
+        else if (Math.abs(df) < Math.max(5, av * 0.05)) d = 'ako zvyčajne';
+        else { d = `o ${eur0(Math.abs(df))} ${df > 0 ? 'viac' : 'menej'} ako zvyčajne (${eur0(av)})`; cls = df > 0 ? 'up' : 'dn'; }
+      } else d = `${Math.round(v / tot * 100)} % výdavkov`;
+      h += `<button class="fcb" data-fgo="c:${esc(id)}"><div class="top">${sq(id)}<span class="f">${esc(c.name)}</span><span class="a">${eur(v)}</span></div>
+        <div class="tr"><i class="${c.h >= 0 ? '' : 'gray'}" style="width:${(v / mx * 100).toFixed(1)}%;--h:${c.h}"></i></div><div class="d ${cls}">${esc(d)}</div></button>`;
+    }
+    h += `</div>`;
+    if (s.ref) h += `<p class="note">Vrátenia (${eur(s.ref)}) sú odpočítané v ich kategóriách.</p>`;
+    const T = SUM.shops(P, X.mk, 5).bySum;
+    if (T.length) h += `<div class="fh2">Kde míňaš najviac</div><div class="list">${T.map(o => `<div class="li fsh">${sq(o.cat)}<span class="f">${esc(o.name)}<small>${cnt(o.n, 'nákup', 'nákupy', 'nákupov')}</small></span><span class="r">${eur(o.a)}</span></div>`).join('')}</div>`;
+    return h;
+  }
+
+  /* --- Trendy --- */
+  function tabTrend(X) {
+    const mk = X.mk;
     let first = mk; for (const [, t] of all()) if (txDay(t).slice(0, 7) < first) first = txDay(t).slice(0, 7);
-    const mks = SUM.lastMks(mk, 12).filter(x => x >= first);
-    if (mks.length < 2) return h + `<div class="sec">Trendy</div><div class="card fempty" style="padding:18px"><span>Trendy, deň v týždni a pravidelné platby sa ukážu, keď budú výpisy aspoň za 2 mesiace.</span></div>`;
-    const lbl = x => MS[+x.slice(5) - 1] + (mks.length > 6 && x.slice(5) === '01' ? ` ${x.slice(2, 4)}` : '');
-    const T = mks.map(x => { const ss = SUM.totals(P, x), cv0 = OFX.month(F.imp, +x.slice(0, 4), +x.slice(5) - 1), ii = smInc(+x.slice(0, 4), +x.slice(5) - 1);
-      const has = cv0.st !== 'none'; return { x, inc:ii ? ii.v : null, exp:has ? ss.net : null, sav:has ? ss.netSav : null, bal:has && ii ? r2(ii.v - ss.net - ss.netSav) : null, byCat:ss.byCat, has }; });
-    h += `<div class="sec">Príjem vs. výdavky</div><div class="card fch">${SUM.bars(T.map(o => ({ l:lbl(o.x), v:[o.inc, o.exp, o.sav] })), ['bi', 'be', 'bs'], T.map(o => o.bal), eur0)}
-      <div class="flg"><span><i class="lsw bi"></i>Príjem</span><span><i class="lsw be"></i>Výdavky</span><span><i class="lsw bs"></i>Sporenie</span><span><i class="ln"></i>Zostatok</span></div></div>`;
-    const ok = T.filter(o => o.has && o.inc != null);
-    if (ok.length) {
-      const avg = k => r2(ok.reduce((a, o) => a + o[k], 0) / ok.length);
-      h += `<p class="note">Priemer za ${cnt(ok.length, 'mesiac', 'mesiace', 'mesiacov')} s výpisom aj smenami: príjem ${eur(avg('inc'))}, výdavky ${eur(avg('exp'))}, sporenie ${eur(avg('sav'))}, zostatok ${eur(avg('bal'))}. Mesiace bez výpisu majú len príjem.</p>`;
-    }
-    // vývoj kategórie
-    const used = F.cats.filter(c => T.some(o => o.byCat[c.id] > 0));
-    if (used.length) {
-      if (!used.some(c => c.id === trCat)) trCat = (cats[0] && cats[0][0]) || used[0].id;
-      const cc = catOf(trCat), vals = T.map(o => o.has ? Math.max(0, o.byCat[trCat] || 0) : null), have = vals.filter(v => v != null);
-      h += `<div class="sec">Vývoj kategórie</div><div class="card fch"><select class="inp" id="ftrc" aria-label="Kategória">${used.map(c => `<option value="${c.id}"${c.id === trCat ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
-        <div class="fbarc" style="--h:${cc.h < 0 ? 0 : cc.h}"${cc.h < 0 ? ' data-gray' : ''}>${SUM.bars(T.map((o, i) => ({ l:lbl(o.x), v:[vals[i]] })), ['bc'], null, eur0)}</div>
-        <div class="fcmp">Priemer ${eur(r2(have.reduce((a, v) => a + v, 0) / Math.max(1, have.length)))} mesačne · spolu ${eur(r2(have.reduce((a, v) => a + v, 0)))}</div></div>`;
-    }
-    // deň v týždni
-    const R = OFX.ranges(F.imp), covd = ds => { const x = OFX_dn(ds); return R.some(r => x >= r[0] && x <= r[1]); };
-    const D = SUM.dow(P, mks, covd);
-    if (D.top >= 0) {
-      const mx = Math.max(...D.avg);
-      h += `<div class="sec">Deň v týždni</div><div class="card fch"><div class="fcmp" style="color:var(--tx)">Najviac míňaš v ${DWL[D.top]}, v priemere ${eur(D.avg[D.top])}.</div>
-        <div class="fdow">${D.avg.map((v, i) => `<div${i === D.top ? ' class="top"' : ''}><span style="height:calc((100% - 34px) * ${mx ? Math.max(0.02, v / mx).toFixed(3) : 0.02})"></span><b>${DWS[i]}</b><small>${eur0(v)}</small></div>`).join('')}</div>
-        <div class="note" style="margin:0">Priemer platieb kartou na jeden deň za ${cnt(mks.length, 'mesiac', 'mesiace', 'mesiacov')} (nájom a prevody sa nerátajú).</div></div>`;
-    }
-    // pravidelné platby
+    const mks = SUM.lastMks(mk, 6).filter(x => x >= first);
     const Q = SUM.recurring(P, mk);
+    let h = '';
+    if (mks.length < 2) h += `<div class="card fempty" style="padding:18px"><span>Trendy sa ukážu, keď budú výpisy aspoň za 2 mesiace.</span></div>`;
+    else {
+      const T = mks.map(x => { const ss = SUM.totals(P, x), cv0 = OFX.month(F.imp, +x.slice(0, 4), +x.slice(5) - 1), ii = smInc(+x.slice(0, 4), +x.slice(5) - 1), has = cv0.st !== 'none';
+        return { x, inc:ii ? ii.v : null, exp:has ? ss.net : null, sav:has ? ss.netSav : null, bal:has && ii ? r2(ii.v - ss.net - ss.netSav) : null, part:cv0.st === 'part' || cv0.st === 'gap' }; });
+      const ok = T.filter(o => o.bal != null && !o.part), cur = T[T.length - 1];
+      if (ok.length) {
+        const avg = r2(ok.reduce((a, o) => a + o.bal, 0) / ok.length), savT = r2(T.reduce((a, o) => a + (o.sav || 0), 0));
+        h += `<div class="card fhero"><div class="k">${ok.length === 1 ? 'Za 1 mesiac' : ok.length < 5 ? `Za posledné ${ok.length} mesiace` : `Za posledných ${ok.length} mesiacov`} ti mesačne zostáva v priemere</div><div class="v ${avg < 0 ? 'neg' : 'pos'}">${eur0(avg)}</div>
+          <div class="s">${cur.bal != null ? `${MN[vm]} je ${cur.bal >= avg ? 'nad' : 'pod'} priemerom o <b>${eur0(Math.abs(cur.bal - avg))}</b>${cur.part ? ' (zatiaľ)' : ''}. ` : ''}${savT ? `Za ten čas si odložil spolu <b>${eur0(savT)}</b>.` : ''}</div></div>`;
+        const vals = T.map(o => o.bal), m2 = Math.max(1, ...vals.filter(v => v != null).map(Math.abs));
+        h += `<div class="fh2">Čo ti zostalo každý mesiac</div><p class="fsub">Príjem zo smien − výdavky − sporenie. Čiarkovaná čiara je priemer.</p>
+          <div class="card fch"><div class="fbars">${T.map((o, i) => `<div class="${i === T.length - 1 ? 'cur' : ''}"><em>${o.bal == null ? '—' : eur0(o.bal)}</em><i class="${o.bal < 0 ? 'neg' : ''}" style="height:calc((100% - 44px) * ${o.bal == null ? 0 : (Math.abs(o.bal) / m2).toFixed(3)})"></i><small>${MS[+o.x.slice(5) - 1]}</small></div>`).join('')}
+          ${avg > 0 ? `<span class="avg" style="bottom:calc(22px + (100% - 44px) * ${(avg / m2).toFixed(3)})"></span>` : ''}</div></div>`;
+      } else h += `<div class="card fhero"><div class="k">Mesačne minieš v priemere</div><div class="v">${eur0(r2(T.filter(o => o.exp != null).reduce((a, o) => a + o.exp, 0) / Math.max(1, T.filter(o => o.exp != null).length)))}</div><div class="s">Zostatok nepočítam, lebo v Smenách nie sú smeny za tieto mesiace.</div></div>`;
+      const c = v => v == null ? '—' : eur0(v);
+      h += `<div class="fh2">Mesiac po mesiaci</div><div class="card list"><table class="ftab2"><tr><th></th><th>Príjem</th><th>Výdavky</th><th>Zostalo</th></tr>
+        ${T.slice().reverse().map(o => `<tr><td>${MS[+o.x.slice(5) - 1]} ${o.x.slice(2, 4)}${o.part ? '*' : ''}</td><td>${c(o.inc)}</td><td>${c(o.exp)}</td><td class="${o.bal == null ? '' : o.bal < 0 ? 'neg' : 'pos'}">${c(o.bal)}</td></tr>`).join('')}</table></div>
+        ${T.some(o => o.part) ? '<p class="note">* mesiac nemá úplný výpis</p>' : ''}`;
+    }
     if (Q.length) {
       const sm = r2(Q.reduce((a, o) => a + o.mon, 0));
-      h += `<div class="sec">Pravidelné platby (${Q.length})</div><div class="list">${Q.map(o => `<button class="li ftx" data-open="${o.id}">${sq(o.cat)}<div class="f"><div class="nm">${esc(o.name)}</div><div class="s">${o.n}× · naposledy ${dmy(o.last)}</div></div><div class="r am">${eur(o.mon)}<small class="mut" style="display:block;font-size:12px;font-weight:500;text-align:right">${eur(o.yr)}/rok</small></div></button>`).join('')}
-        <div class="li fsh"><span class="sq gray"></span><span class="f"><b>Spolu</b></span><span class="r">${eur(sm)} <small>${eur(r2(sm * 12))}/rok</small></span></div></div>
-        <p class="note">Rozpoznané automaticky: ten istý obchod alebo účet s podobnou sumou aspoň v 2 z posledných 6 mesiacov. Skontroluj, či ešte všetky potrebuješ.</p>`;
+      h += `<div class="fh2" id="fprec">Pravidelné platby</div><p class="fsub">Rozpoznané samé. Skontroluj, či ešte všetky potrebuješ.</p><div class="list">${Q.map(o => `<button class="li ftx" data-open="${o.id}">${sq(o.cat)}<div class="f"><div class="nm">${esc(o.name)}</div><div class="s">${o.n}× · naposledy ${dmy(o.last)}</div></div><div class="r am">${eur(o.mon)}<small class="mut" style="display:block;font-size:12px;font-weight:500;text-align:right">${eur0(o.yr)} za rok</small></div></button>`).join('')}
+        <div class="li fsh"><span class="sq gray"></span><span class="f"><b>Spolu</b></span><span class="r">${eur(sm)} <small>${eur0(sm * 12)} za rok</small></span></div></div>`;
     }
     return h;
   }
@@ -399,13 +433,22 @@ const FIN = (() => {
     const t = e.target;
     const mv = t.closest('[data-fmv]');
     if (mv) { const d = new Date(vy, vm + +mv.dataset.fmv, 1); vy = d.getFullYear(); vm = d.getMonth(); last = null; drawSum(); drawExp(); return; }
+    const pt = t.closest('[data-ptab]');
+    if (pt) { ptab = +pt.dataset.ptab; drawSum(); return; }
+    const fi2 = t.closest('[data-fins]');
+    if (fi2) {
+      const g = fi2.dataset.fins;
+      if (g === 'k') { ptab = 1; drawSum(); $('vFSum').scrollTo({ top:0 }); }
+      else if (g === 't') { ptab = 2; drawSum(); const el = $('fprec'); if (el) el.scrollIntoView({ behavior:'smooth', block:'start' }); }
+      else { const el = $(g === 'cum' ? 'fpcum' : 'fpcal'); if (el) el.scrollIntoView({ behavior:'smooth', block:'start' }); }
+      return;
+    }
     const go = t.closest('[data-fgo]');
     if (go) { flt = { q:'', c:go.dataset.fgo }; drawExp(); setSub(0); $('vFExp').scrollTo({ top:0 }); return; }
     const dy = t.closest('[data-fday]');
     if (dy) { selDay = selDay === dy.dataset.fday ? null : dy.dataset.fday; const y = $('vFSum').scrollTop; drawSum(); $('vFSum').scrollTop = y; return; }
     const op = t.closest('[data-open]'); if (op) openTx(op.dataset.open);
   });
-  $('fsum').addEventListener('change', e => { if (e.target.id === 'ftrc') { trCat = e.target.value; const y = $('vFSum').scrollTop; drawSum(); $('vFSum').scrollTop = y; } });
 
   /* ---------- Detail pohybu (vysúvací panel) ---------- */
   document.body.insertAdjacentHTML('beforeend', `<div class="sheet" id="sFTx" role="dialog" aria-label="Detail pohybu">
@@ -563,6 +606,8 @@ const FIN = (() => {
     const mv = t.closest('[data-fmv]');
     if (mv) { const d = new Date(vy, vm + +mv.dataset.fmv, 1); vy = d.getFullYear(); vm = d.getMonth(); last = null; drawExp(); drawSum(); return; }
     if (t.closest('#fresx')) { last = null; drawExp(); return; }
+    const ff = t.closest('[data-fflt]');
+    if (ff) { flt.c = ff.dataset.fflt; const y = $('vFExp').scrollTop; drawExp(); $('vFExp').scrollTop = y; if (ff.closest('.ftodo')) $('flist').scrollIntoView({ behavior:'smooth', block:'start' }); return; }
     const own = t.closest('[data-own]');
     if (own) {
       const ib = own.dataset.own, k = own.dataset.k;
@@ -586,7 +631,7 @@ const FIN = (() => {
     }
   });
   $('fexp').addEventListener('input', e => { if (e.target.id === 'fq') { flt.q = e.target.value; drawList(); } });
-  $('fexp').addEventListener('change', e => { if (e.target.id === 'fc') { flt.c = e.target.value; drawList(); } });
+  $('fexp').addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('ftodo')) todoOpen = e.target.open; }, true);
 
   /* ---------- Záloha Financií do súboru ---------- */
   async function exportBk() {
