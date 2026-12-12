@@ -122,6 +122,87 @@ const SUM = (() => {
   // „pekná“ horná hranica osi (1, 2, 2.5, 5 × 10^n)
   function nice(v) { const p = Math.pow(10, Math.floor(Math.log10(v))); for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= v) return m * p; return 10 * p; }
 
-  return { totals, cards, covDays, delta, cum, shops, biggest, shopName, donut, line, nice, dim, prevMk };
+  /* =====================================================================
+     Fáza 7: trendy, heatmapa, deň v týždni, pravidelné platby, smeny
+     ===================================================================== */
+  const addMk = (mk, n) => { const d = new Date(+mk.slice(0, 4), +mk.slice(5, 7) - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+  // n mesiacov končiacich mesiacom mk (najstarší prvý)
+  const lastMks = (mk, n) => Array.from({ length:n }, (_, i) => addMk(mk, i - n + 1));
+
+  // výdavky (výdavky − vrátenia) po dňoch mesiaca, nie kumulatívne
+  function daily(P, mk) { const c = cum(P, mk); return c.map((v, i) => r2(v - (i ? c[i - 1] : 0))); }
+  // pohyby (výdavky a vrátenia) z daného dňa, najväčšie prvé
+  function dayTx(P, ds) {
+    const L = [];
+    for (const id in P.F.tx) { const t = P.F.tx[id], c = CAT.cls(P, id); if (!t.off && (c.ty === 'exp' || c.ty === 'ref') && day(t) === ds) L.push(id); }
+    return L.sort((a, b) => P.F.tx[b].a - P.F.tx[a].a);
+  }
+
+  // výdavky podľa dňa v týždni: len platby kartou (nájom a prevody by to skreslili),
+  // priemer na jeden pokrytý deň daného dňa v týždni; cov(ds) = je deň pokrytý výpisom
+  function dow(P, mks, cov) {
+    const sum = new Array(7).fill(0), days = new Array(7).fill(0), set = new Set(mks);
+    for (const mk of mks) for (let d = 1; d <= dim(mk); d++) {
+      const ds = `${mk}-${String(d).padStart(2, '0')}`; if (cov(ds)) days[(new Date(+mk.slice(0, 4), +mk.slice(5, 7) - 1, d).getDay() + 6) % 7]++;
+    }
+    for (const id in P.F.tx) {
+      const t = P.F.tx[id], c = CAT.cls(P, id), ds = day(t);
+      if (t.off || !t.card || !set.has(ds.slice(0, 7)) || !cov(ds) || (c.ty !== 'exp' && c.ty !== 'ref')) continue;
+      sum[(new Date(+ds.slice(0, 4), +ds.slice(5, 7) - 1, +ds.slice(8, 10)).getDay() + 6) % 7] += c.ty === 'exp' ? t.a : -t.a;
+    }
+    const avg = sum.map((v, i) => days[i] ? r2(v / days[i]) : 0);
+    let top = -1; avg.forEach((v, i) => { if (v > 0 && (top < 0 || v > avg[top])) top = i; });
+    return { sum:sum.map(r2), days, avg, top };
+  }
+
+  // pravidelné platby: ten istý obchod / účet s podobnou sumou aspoň v 2 mesiacoch
+  // z posledných 6 (do mesiaca mk), posledná platba najviac mesiac pred mk
+  function recurring(P, mk) {
+    const win = new Set(lastMks(mk, 6)), g = {};
+    for (const id in P.F.tx) {
+      const t = P.F.tx[id], c = CAT.cls(P, id), m = day(t).slice(0, 7);
+      if (t.off || c.ty !== 'exp' || !win.has(m)) continue;
+      const k = shopName(P.F, t), key = CAT.nrm(k);
+      (g[key] = g[key] || { name:k, cat:c.cat, p:[] }).p.push({ a:t.a, m, d:day(t), id });
+    }
+    const out = [];
+    for (const o of Object.values(g)) {
+      const ms = new Set(o.p.map(x => x.m)); if (ms.size < 2) continue;
+      const am = o.p.map(x => x.a).sort((a, b) => a - b), med = am[Math.floor(am.length / 2)];
+      if (!o.p.every(x => Math.abs(x.a - med) <= Math.max(1, med * 0.15))) continue;   // podobná suma
+      const per = o.p.length / ms.size; if (per > 2) continue;                          // nie bežné nákupy
+      const last = o.p.reduce((a, x) => x.d > a ? x.d : a, '');
+      if (last.slice(0, 7) < addMk(mk, -1)) continue;                                    // už sa neplatí
+      const mon = r2(med * per);
+      out.push({ name:o.name, cat:o.cat, a:med, n:ms.size, mon, yr:r2(mon * 12), last, id:o.p.find(x => x.d === last).id });
+    }
+    return out.sort((a, b) => b.mon - a.mon);
+  }
+
+  // koľko práce „stojí“ suma: pri dennej sadzbe v dňoch, pri hodinovej v hodinách (hrubé sadzby zo smien)
+  function workCost(amt, job) { if (!job || !(job.rate > 0)) return null; return { v:amt / job.rate, unit:job.pay === 'hour' ? 'h' : 'd' }; }
+
+  // stĺpcový graf po mesiacoch: G = [{l, v:[…]}], cls = triedy sérií, ln = čiara (napr. zostatok) alebo null
+  function bars(G, cls, ln, fmtY) {
+    const W = 320, H = 170, L = 6, Rt = 6, T = 14, B = 20, n = G.length, k = cls.length;
+    const vals = G.flatMap(g => g.v).concat(ln || []).filter(v => v != null);
+    const mx = Math.max(1, ...vals), mn = Math.min(0, ...vals), span = nice(mx - mn), top = mn < 0 ? nice(mx) : span, bot = mn < 0 ? -nice(-mn) : 0;
+    const y = v => T + (H - T - B) * (top - v) / (top - bot || 1), gw = (W - L - Rt) / Math.max(1, n), bw = Math.min(14, (gw - 4) / k);
+    let h = '';
+    for (const f of [bot, 0, top].filter((v, i, a) => a.indexOf(v) === i)) h += `<line class="lg${f === 0 ? ' z' : ''}" x1="${L}" x2="${W - Rt}" y1="${y(f).toFixed(1)}" y2="${y(f).toFixed(1)}"/>` + (f ? `<text class="lt" x="${L}" y="${(y(f) - 3).toFixed(1)}">${fmtY(f)}</text>` : '');
+    G.forEach((g, i) => {
+      const x0 = L + gw * i + (gw - bw * k) / 2;
+      g.v.forEach((v, j) => { if (v == null || !v) return; const a = y(Math.max(0, v)), b = y(Math.min(0, v)); h += `<rect class="${cls[j]}" x="${(x0 + j * bw).toFixed(1)}" y="${a.toFixed(1)}" width="${(bw - 1).toFixed(1)}" height="${Math.max(1, b - a).toFixed(1)}" rx="2"/>`; });
+      if (n <= 7 || i % 2 === (n - 1) % 2) h += `<text class="lt" x="${(L + gw * i + gw / 2).toFixed(1)}" y="${H - 5}" text-anchor="middle">${g.l}</text>`;
+    });
+    if (ln) {
+      const pts = ln.map((v, i) => v == null ? null : [L + gw * i + gw / 2, y(v)]);
+      let d = '', pen = false; for (const p of pts) { if (!p) { pen = false; continue; } d += `${pen ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`; pen = true; }
+      h += `<path class="bl" d="${d}"/>` + pts.filter(Boolean).map(p => `<circle class="bld" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="2.5"/>`).join('');
+    }
+    return `<svg class="fbar" viewBox="0 0 ${W} ${H}" role="img">${h}</svg>`;
+  }
+
+  return { addMk, lastMks, daily, dayTx, dow, recurring, workCost, bars, totals, cards, covDays, delta, cum, shops, biggest, shopName, donut, line, nice, dim, prevMk };
 })();
 if (typeof module !== 'undefined') module.exports = SUM;

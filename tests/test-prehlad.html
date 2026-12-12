@@ -11,7 +11,7 @@ li.ok::marker{content:"✓ ";color:#30D158}li.ko{color:#FF6961}li.ko::marker{con
 </style>
 </head>
 <body>
-<!-- Kontroly Prehľadu (fáza 6) na vymyslených dátach z tests/vzor-pohyby-ofx.xml.
+<!-- Kontroly Prehľadu (fázy 6 a 7) na vymyslených dátach z tests/vzor-pohyby-ofx.xml.
      Otvor na GitHub Pages: …/smeny/tests/test-prehlad.html (nič sa neukladá, nič sa neodosiela). -->
 <h1>Test Prehľadu Financií</h1>
 <p id="sum">Beží…</p>
@@ -91,6 +91,37 @@ const NOV = '2026-11';
     ok('Prázdny mesiac nespadne', !/NaN|undefined/.test(SUM.line(new Array(31).fill(0), 0, [], v => v) + SUM.donut([], '0 €', '')));
     eq('Pekná os', [SUM.nice(1344), SUM.nice(180), SUM.nice(2.3)], [2000, 200, 2.5]);
     eq('Predchádzajúci mesiac', [SUM.prevMk('2026-11'), SUM.prevMk('2026-01')], ['2026-10', '2025-12']);
+
+
+    // ---------- Fáza 7 ----------
+    const dd = SUM.daily(P, NOV);
+    eq('Výdavky po dňoch: súčet = výdavky mesiaca', r2(dd.reduce((a, b) => a + b, 0)), SUM.totals(P, NOV).net);
+    const bday = F.tx[big[0]].pd || F.tx[big[0]].d, dt = SUM.dayTx(P, bday);
+    ok('Pohyby dňa: len z toho dňa, najväčší prvý', dt[0] === big[0] && dt.every(id => (F.tx[id].pd || F.tx[id].d) === bday), dt);
+    eq('Výdavky dňa v kalendári = súčet jeho pohybov', dd[+bday.slice(8) - 1], r2(dt.reduce((a, id) => a + (F.tx[id].t === 'D' ? F.tx[id].a : -F.tx[id].a), 0)));
+    const D = SUM.dow(P, [NOV], ds => ds.slice(0, 7) === NOV);
+    let card = 0; for (const id in F.tx) { const t = F.tx[id], c = CAT.cls(P, id); if (t.card && (c.ty === 'exp' || c.ty === 'ref')) card += c.ty === 'exp' ? t.a : -t.a; }
+    eq('Deň v týždni: len platby kartou, 30 pokrytých dní', [r2(D.sum.reduce((a, b) => a + b, 0)), D.days.reduce((a, b) => a + b, 0)], [r2(card), 30]);
+    ok('Deň v týždni: najviac je deň s najvyšším priemerom', D.top >= 0 && D.avg.every(v => v <= D.avg[D.top]), JSON.stringify(D));
+    eq('Nepokryté dni sa nerátajú', SUM.dow(P, [NOV], () => false).top, -1);
+
+    const G = JSON.parse(JSON.stringify(F));
+    const nf = (id, d, a) => { G.tx[id] = { d, t:'D', a, cur:'EUR', shop:'NETFLIX.COM', memo:'', card:1, at:1 }; };
+    nf('n9', '2026-09-05', 9.99); nf('n10', '2026-10-05', 9.99); nf('n11', '2026-11-05', 10.49);
+    let PG = CAT.prep(G), Q = SUM.recurring(PG, NOV);
+    const net = Q.find(o => o.name === 'NETFLIX.COM');
+    eq('Pravidelná platba: NETFLIX 3 mesiace, mesačne a ročne', net && [net.n, net.mon, net.yr, net.last], [3, 9.99, 119.88, '2026-11-05']);
+    ok('Bežné nákupy (TESCO 6× za mesiac) nie sú pravidelné platby', !Q.some(o => /TESCO/.test(o.name)), Q.map(o => o.name));
+    eq('Už neplatená služba sa neukáže (o 3 mesiace neskôr)', SUM.recurring(PG, '2027-02').some(o => o.name === 'NETFLIX.COM'), false);
+    nf('n8', '2026-08-05', 29.99); PG = CAT.prep(G);
+    ok('Platba s inou sumou to pokazí (nie je podobná)', !SUM.recurring(PG, NOV).some(o => o.name === 'NETFLIX.COM'));
+
+    eq('Prepočet na prácu: denná sadzba v dňoch, hodinová v hodinách, bez sadzby nič',
+      [SUM.workCost(180, { pay:'day', rate:120 }), SUM.workCost(25, { pay:'hour', rate:10 }), SUM.workCost(5, { pay:'day', rate:0 })],
+      [{ v:1.5, unit:'d' }, { v:2.5, unit:'h' }, null]);
+    const bs = SUM.bars([{ l:'okt', v:[1500, 1200, 200] }, { l:'nov', v:[null, 1344.44, 250] }], ['bi', 'be', 'bs'], [100, -94.44], v => v + ' €');
+    ok('Stĺpcový graf: 5 stĺpcov, záporný zostatok, bez NaN', (bs.match(/<rect/g) || []).length === 5 && bs.includes('class="bl"') && !/NaN|undefined|Infinity/.test(bs), bs);
+    eq('Posledných n mesiacov', [SUM.lastMks('2026-02', 3), SUM.addMk('2026-12', 1)], [['2025-12', '2026-01', '2026-02'], '2027-01']);
 
     // Prehľad nič neukladá
     delete F.tx[kov].ty; F.tx[kov].cat = null;              // vrátenie ručnej voľby z testu
