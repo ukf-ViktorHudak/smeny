@@ -200,7 +200,7 @@ body.light .seg button.on{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.15)}
 #tabs.hide{transform:translate(-50%,140%);opacity:0;pointer-events:none}
 #cap,#fcap{position:absolute;top:6px;left:6px;height:50px;border-radius:25px;background:rgba(255,255,255,.14);transition:transform .35s cubic-bezier(.2,.9,.25,1.15)}
 body.light #cap,body.light #fcap{background:rgba(0,0,0,.07)}
-#cap.drag{transition:none}
+#cap.drag,#fcap.drag{transition:none}
 .tab,.ftab{position:relative;border:0;background:none;color:var(--mut);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:600;cursor:pointer;transition:color .2s}
 .tab svg,.ftab svg{width:22px;height:22px}
 .tab.on,.ftab.on{color:var(--acc)}
@@ -219,10 +219,12 @@ body[data-part=home] #home,body[data-part=fin] #fin{opacity:1;visibility:visible
 .appc .f{flex:1;min-width:0}
 .appc b{display:block;font-size:22px;font-weight:700;letter-spacing:-.01em}
 .appc span.s{display:block;font-size:14px;color:var(--mut);margin-top:2px}
-.fview{position:absolute;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+.fview{position:absolute;inset:0;overflow-y:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
   padding:calc(env(safe-area-inset-top) + 14px) calc(env(safe-area-inset-right) + 14px) calc(env(safe-area-inset-bottom) + 120px) calc(env(safe-area-inset-left) + 14px);
-  opacity:0;pointer-events:none;transition:opacity .2s}
-.fview.on{opacity:1;pointer-events:auto}
+  opacity:0;visibility:hidden;pointer-events:none;will-change:transform,opacity;transform-origin:50% 40%}
+.fview.on{opacity:1;visibility:visible;pointer-events:auto}
+#fin{overflow:hidden}
+#fpb{will-change:transform,opacity}
 .fempty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:28px 20px}
 .fempty svg{width:40px;height:40px;color:var(--mut2);margin-bottom:6px}
 .fempty b{font-size:17px}
