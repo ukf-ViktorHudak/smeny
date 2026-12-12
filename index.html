@@ -207,10 +207,6 @@ body.light #cap,body.light #fcap{background:rgba(0,0,0,.07)}
 #ftabs{grid-template-columns:repeat(2,1fr);width:min(240px,calc(100% - 48px))}
 
 /* ============ Hlavné menu a prepínanie častí (Smeny / Financie) ============ */
-.abar{display:flex;justify-content:space-between;align-items:center;min-height:30px;margin:-6px 0 -8px}
-.abar .back,.abar .lnk{height:30px;min-height:30px;font-size:15px;font-weight:600;display:flex;align-items:center;gap:2px}
-.abar .back svg{width:18px;height:18px}
-.abar .lnk svg{width:16px;height:16px}
 body:not([data-part=smeny]) #views,body:not([data-part=smeny]) #tabs{opacity:0!important;pointer-events:none}
 #views{transition:opacity .25s}
 #home,#fin{position:fixed;inset:0;z-index:12;opacity:0;visibility:hidden;transition:opacity .25s,visibility 0s linear .25s}
@@ -395,6 +391,42 @@ textarea.inp{height:auto;min-height:52px;padding:12px 14px;resize:none;line-heig
 #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 92px);transform:translateX(-50%) translateY(10px);background:rgba(20,20,24,.92);color:#fff;padding:10px 16px;border-radius:14px;font-size:14px;opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;z-index:40;max-width:88vw;text-align:center}
 #toast.on{opacity:1;transform:translateX(-50%)}
 body.multi #toast{bottom:calc(env(safe-area-inset-bottom) + 150px)}
+/* ============ Dve appky: Úvod s widgetmi, vlastná farba Smien a Financií ============ */
+body[data-part=smeny]{--acc:#7B83FF}body.light[data-part=smeny]{--acc:#4F58D6}
+body[data-part=fin]{--acc:#22C3A6}body.light[data-part=fin]{--acc:#0B8A74}
+body:not([data-part=smeny]) .glow{opacity:0;transition:opacity .25s}
+#home{background:radial-gradient(520px 520px at 0% 15%,hsla(235,80%,60%,calc(.24 * var(--glow))),transparent 70%),radial-gradient(520px 520px at 100% 80%,hsla(165,80%,45%,calc(.22 * var(--glow))),transparent 70%),var(--bg)}
+#fin{background:radial-gradient(560px 560px at -10% 10%,hsla(165,80%,45%,calc(.22 * var(--glow))),transparent 70%),radial-gradient(520px 520px at 110% 55%,hsla(190,80%,50%,calc(.14 * var(--glow))),transparent 70%),var(--bg)}
+.appn{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;color:var(--acc);padding:0 4px;min-height:30px;margin-bottom:-6px}
+.appn i{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:#fff;background:var(--acc);flex:none}.appn i svg{width:15px;height:15px}
+.hd.c{align-items:center;min-height:48px}
+.hd.c h1{font-size:28px}.hd.c h1 small{font-size:16px;font-weight:500;color:var(--mut);letter-spacing:0}
+.hd.c .ttl h1::after{content:" ▾";font-size:13px}
+.mp{display:flex;gap:2px;border-radius:22px;border:1px solid var(--glassB);background:var(--glass);box-shadow:inset 0 1px 0 var(--glassHi);padding:2px;flex:none}
+.mp .gb{width:40px;height:38px;border:0;background:none;box-shadow:none;color:var(--mut)}.mp .gb svg{width:16px;height:16px}
+#today.hid{visibility:hidden}
+/* tlačidlo Úvod vedľa spodnej lišty */
+#tabs{--bw:min(300px,calc(100% - 122px));width:var(--bw);left:calc(50% + 37px)}
+#ftabs{--bw:min(240px,calc(100% - 122px));width:var(--bw);left:calc(50% + 37px)}
+#homeb{position:fixed;bottom:calc(env(safe-area-inset-bottom) + 14px);width:64px;height:64px;border-radius:32px;border:1px solid var(--glassHi);background:var(--bar);
+  backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);box-shadow:inset 0 1px 0 var(--glassHi),0 10px 30px var(--shadow);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:600;color:var(--mut);z-index:13;cursor:pointer;padding:0;transition:transform .3s,opacity .3s}
+#homeb svg{width:22px;height:22px;color:var(--tx)}
+body[data-part=smeny] #homeb{left:calc(50% + 37px - min(300px,calc(100% - 122px)) / 2 - 74px)}
+body[data-part=fin] #homeb{left:calc(50% + 37px - min(240px,calc(100% - 122px)) / 2 - 74px)}
+body[data-part=home] #homeb,body.multi #homeb{opacity:0;pointer-events:none;transform:translateY(140%)}
+/* Úvod */
+.hm{display:flex;flex-direction:column;gap:14px;padding-top:12px}
+.hm .lt{font-size:15px;color:var(--mut);padding:0 4px}.hm h1{margin:-10px 0 4px;padding:0 4px;font-size:34px;font-weight:700;letter-spacing:-.02em}
+.wg{display:flex;flex-direction:column;gap:14px;width:100%;text-align:left;padding:18px;border-radius:26px;border:0;color:#fff;font:inherit;cursor:pointer;box-shadow:0 10px 30px var(--shadow);transition:transform .15s}
+.wg:active{transform:scale(.97)}
+.wg.s{background:linear-gradient(150deg,#5b63e8,#3a2fa8)}.wg.f{background:linear-gradient(150deg,#1fb894,#0d6f73)}
+.wg .h{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:700}
+.wg .h span{width:40px;height:40px;border-radius:12px;background:rgba(255,255,255,.22);display:grid;place-items:center}.wg .h svg{width:22px;height:22px}
+.wg .h .chev{margin-left:auto;color:rgba(255,255,255,.7)}
+.wg .row{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.wg .k{font-size:14px;opacity:.85;line-height:1.4}.wg .v{font-size:32px;font-weight:700;line-height:1.1;white-space:nowrap}
+.wg .row>.k{text-align:right}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -408,16 +440,16 @@ body.multi #toast{bottom:calc(env(safe-area-inset-bottom) + 150px)}
 <main id="views">
   <!-- KALENDÁR -->
   <section class="view on" id="vCal" aria-label="Kalendár"><div class="wrap stack">
-    <div class="abar"><button class="back" data-go="home"><span class="ico-l"></span>Menu</button><button class="lnk" data-go="fin">Financie<span class="ico-r"></span></button></div>
+    <div class="appn"><i class="ico-cal"></i>Smeny</div>
     <div id="loginc"></div>
-    <div class="hd">
-      <button class="ttl" id="mt" aria-label="Vybrať mesiac"><div class="sub" id="yt"></div><h1 id="mtt"></h1></button>
-      <div style="display:flex;gap:8px">
+    <div class="hd c">
+      <button class="ttl" id="mt" aria-label="Vybrať mesiac"><h1><span id="mtt"></span> <small id="yt"></small></h1></button>
+      <div class="mp">
         <button class="gb" data-mv="-1" aria-label="Predchádzajúci mesiac"></button>
         <button class="gb" data-mv="1" aria-label="Ďalší mesiac"></button>
       </div>
     </div>
-    <div class="row2"><button class="lnk" id="today">Dnes</button><div class="seg" id="cvt" role="group" aria-label="V kalendári zobraziť"><button data-cv="h">h</button><button data-cv="e">€</button></div><button class="lnk" id="ms">Vybrať viac dní</button></div>
+    <div class="row2"><button class="lnk" id="today">Dnes</button><div class="seg" id="cvt" role="group" aria-label="V kalendári zobraziť"><button data-cv="h">h</button><button data-cv="e">€</button></div><button class="lnk" id="ms">Vybrať dni</button></div>
     <div class="grid" id="dowr"></div>
     <div class="calwrap" id="cw"><div class="track" id="trk"><div class="grid mon" id="gP"></div><div class="grid mon" id="g"></div><div class="grid mon" id="gN"></div></div></div>
     <button class="card sumc" id="sumc" aria-label="Otvoriť prehľad mesiaca"></button>
@@ -425,10 +457,10 @@ body.multi #toast{bottom:calc(env(safe-area-inset-bottom) + 150px)}
   </div></section>
 
   <!-- PREHĽAD -->
-  <section class="view" id="vSum" aria-label="Prehľad"><div class="wrap stack"><div class="abar"><button class="back" data-go="home"><span class="ico-l"></span>Menu</button><button class="lnk" data-go="fin">Financie<span class="ico-r"></span></button></div><div class="stack" id="sum"></div></div></section>
+  <section class="view" id="vSum" aria-label="Prehľad"><div class="wrap stack"><div class="appn"><i class="ico-cal"></i>Smeny</div><div class="stack" id="sum"></div></div></section>
 
   <!-- NASTAVENIA -->
-  <section class="view" id="vSet" aria-label="Nastavenia"><div class="wrap stack"><div class="abar"><button class="back" data-go="home"><span class="ico-l"></span>Menu</button><button class="lnk" data-go="fin">Financie<span class="ico-r"></span></button></div><div class="stack" id="set"></div></div></section>
+  <section class="view" id="vSet" aria-label="Nastavenia"><div class="wrap stack"><div class="appn"><i class="ico-cal"></i>Smeny</div><div id="loginc2"></div><div class="stack" id="set"></div></div></section>
 </main>
 
 <nav id="tabs" aria-label="Hlavná navigácia">
@@ -439,11 +471,8 @@ body.multi #toast{bottom:calc(env(safe-area-inset-bottom) + 150px)}
 </nav>
 
 <!-- HLAVNÉ MENU -->
-<div id="home" aria-label="Menu" inert><div class="wrap stack">
-  <div class="hd"><div><div class="sub">Plánovač</div><h1>Menu</h1></div></div>
-  <button class="card appc" data-go="smeny"><span class="sq" style="--h:230" id="icS"></span><span class="f"><b>Smeny</b><span class="s">Kalendár smien a zárobok</span></span><span class="ico-c"></span></button>
-  <button class="card appc" data-go="fin"><span class="sq" style="--h:150" id="icF"></span><span class="f"><b>Financie</b><span class="s">Výdavky a prehľad</span></span><span class="ico-c"></span></button>
-</div></div>
+<div id="home" aria-label="Úvod" inert><div class="wrap hm" id="hm"></div></div>
+<button id="homeb" data-go="home" aria-label="Späť na úvod"></button>
 
 <!-- FINANCIE (obsah kreslí fin.js) -->
 <div id="fin" aria-label="Financie" inert>
@@ -880,18 +909,20 @@ async function rekey(pass) {   // heslo zmenené na inom zariadení
   await sync();
 }
 function updLoginCard() {
-  const el = $('loginc'); if (!el) return;
-  let h = '';
-  if (SY && TEMP()) h = `<div class="card lgbar"><span><b>Dočasne prihlásený</b><br>po odhlásení dáta z tohto zariadenia zmiznú</span><button data-lg="out">Odhlásiť</button></div>`;
+  const el = $('loginc'), el2 = $('loginc2'); if (!el || !el2) return;
+  let h = '', h2 = '';   // dočasné prihlásenie je v Nastaveniach, výzva na prihlásenie v kalendári
+  if (SY && TEMP()) h2 = `<div class="card lgbar"><span><b>Dočasne prihlásený</b><br>po odhlásení dáta z tohto zariadenia zmiznú</span><button data-lg="out">Odhlásiť</button></div>`;
   else if (!SY && loginAvail && !Object.keys(S.days).length) h = `<button class="card lgcard" data-lg="in"><b>Prihlásiť sa k svojim dátam</b><span>Zadaj heslo a uvidíš svoj kalendár →</span></button>`;
   if (el.innerHTML !== h) el.innerHTML = h;
+  if (el2.innerHTML !== h2) el2.innerHTML = h2;
 }
 $('upc').addEventListener('click', e => { const b = e.target.closest('[data-uk]'); if (b) openDay(b.dataset.uk); });
-$('loginc').addEventListener('click', e => {
+const onLg = e => {
   const b = e.target.closest('[data-lg]'); if (!b) return;
   if (b.dataset.lg === 'out') { if (confirm('Odhlásiť sa a vymazať dáta z tohto zariadenia? Na GitHube aj v tvojich zariadeniach ostanú.')) logout(); }
   else { setTab(2); drawSync(); openPush('pSync'); }
-});
+};
+$('loginc').addEventListener('click', onLg); $('loginc2').addEventListener('click', onLg);
 function syLabel() { return !SY ? 'vypnutá' : syErr || fiErr ? '⚠ chyba' : syBusy && !syLast ? 'pripájam…' : 'zapnutá ✓'; }
 function updSync() {
   const a = $('syst'); if (a) a.textContent = syLabel();
@@ -1097,6 +1128,7 @@ function renderCal() {
   if (typeof updLoginCard === 'function' && typeof SY !== 'undefined') updLoginCard();
   const y = V.getFullYear(), m = V.getMonth();
   $('mtt').textContent = MN[m]; $('yt').textContent = y;
+  { const n = new Date(); $('today').classList.toggle('hid', n.getFullYear() === y && n.getMonth() === m); }
   if (!$('dowr').firstChild) $('dowr').innerHTML = DOW.map((d, i) => `<div class="dow${i > 4 ? ' we' : ''}">${d}</div>`).join('');
   const P = new Date(y, m - 1, 1), N = new Date(y, m + 1, 1);
   $('g').innerHTML = gridHTML(y, m, true);
@@ -1125,7 +1157,7 @@ let calT; const renderCalSoon = () => { clearTimeout(calT); calT = setTimeout(re
 
 let dirtySum = false, dirtySet = false;
 function refreshSum() { if (tab === 1) renderSum(); else dirtySum = true; }
-function renderAll() { renderCal(); if (tab === 1) renderSum(); else dirtySum = true; if (tab === 2) renderSet(); else dirtySet = true; }
+function renderAll() { if (document.body.dataset.part === 'home') renderHome(); renderCal(); if (tab === 1) renderSum(); else dirtySum = true; if (tab === 2) renderSet(); else dirtySet = true; }
 
 // plynulá zmena mesiaca: odchádzajúci mesiac sa posúva, zmenšuje a stráca do pozadia,
 // nový prichádza z druhej strany presne zrkadlovo (p = -1 … ďalší mesiac, +1 … predošlý)
@@ -1225,7 +1257,7 @@ function setMulti(on) {
   multi = on; if (!on) clearSel();
   document.body.classList.toggle('multi', on); CW.classList.toggle('multi', on);
   $('tabs').classList.toggle('hide', on);
-  $('ms').textContent = on ? 'Hotovo' : 'Vybrať viac dní';
+  $('ms').textContent = on ? 'Hotovo' : 'Vybrať dni';
   if (on) renderSelChips();
 }
 $('ms').onclick = () => setMulti(!multi);
@@ -1472,7 +1504,7 @@ $('mg').onclick = e => { const b = e.target.closest('.mo'); if (!b) return; V = 
 function renderSum() {
   const y = V.getFullYear(), m = V.getMonth(), mk = mkOf(y, m), R = stats(y, m), now = new Date(), tk = todayKey();
   const cur = now.getFullYear() === y && now.getMonth() === m, past = mk < mkOf(now.getFullYear(), now.getMonth());
-  let h = `<div class="hd"><div><div class="sub">${MN[m]} ${y}</div><h1>Prehľad</h1></div><div style="display:flex;gap:8px"><button class="gb" data-smv="-1" aria-label="Predchádzajúci mesiac">${ICO.l}</button><button class="gb" data-smv="1" aria-label="Ďalší mesiac">${ICO.r}</button></div></div>`;
+  let h = `<div class="hd c"><h1>${MN[m]} <small>${y}</small></h1><div class="mp"><button class="gb" data-smv="-1" aria-label="Predchádzajúci mesiac">${ICO.l}</button><button class="gb" data-smv="1" aria-label="Ďalší mesiac">${ICO.r}</button></div></div>`;
   // zarobené k dnešku
   if (R.earn > 0 || cur) {
     const T = cur ? stats(y, m, tk) : R, val = cur ? T.earn : R.earn, plan = Math.max(R.earn, 0.0001);
@@ -1769,7 +1801,7 @@ $('fi').onchange = async e => {
 /* =====================================================================
    SPODNÁ LIŠTA – ťuknutie alebo posun prsta, kapsula ide za prstom
    ===================================================================== */
-const TABS = [['vCal', 'Kalendár', ICO.cal], ['vSum', 'Prehľad', ICO.stat], ['vSet', 'Nastavenia', ICO.set]];
+const TABS = [['vCal', 'Kalendár', ICO.cal], ['vSum', 'Zárobok', ICO.stat], ['vSet', 'Nastavenia', ICO.set]];
 let tab = 0;
 document.querySelectorAll('.tab').forEach((b, i) => { b.innerHTML = TABS[i][2] + TABS[i][1]; });
 function capW() { const nav = $('tabs'); return (nav.clientWidth - 12) / 3; }
@@ -1888,7 +1920,32 @@ ICO.wal = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-wid
 document.querySelectorAll('.ico-l').forEach(e => { e.outerHTML = ICO.l; });
 document.querySelectorAll('.ico-r').forEach(e => { e.outerHTML = ICO.r; });
 document.querySelectorAll('.ico-c').forEach(e => { e.outerHTML = ICO.chev; });
-$('icS').innerHTML = ICO.cal; $('icF').innerHTML = ICO.wal;
+document.querySelectorAll('.ico-cal').forEach(e => { e.innerHTML = ICO.cal; });
+$('homeb').innerHTML = ICO.home + 'Úvod';
+/* Úvod: dva „widgety“ – Smeny a Financie (len čítanie dát) */
+function nextShift() {
+  const n = new Date();
+  for (let i = 0; i < 45; i++) {
+    const d = new Date(n.getFullYear(), n.getMonth(), n.getDate() + i), c = cat(S.days[kd(d)]);
+    if (c && c.work) return (i === 0 ? 'Dnes ' : i === 1 ? 'Zajtra ' : d.toLocaleDateString('sk-SK', { weekday:'long', day:'numeric', month:'numeric' }) + ': ') + c.name;
+  }
+  return '';
+}
+const MNL = ['januári', 'februári', 'marci', 'apríli', 'máji', 'júni', 'júli', 'auguste', 'septembri', 'októbri', 'novembri', 'decembri'];
+function renderHome() {
+  const n = new Date(), y = n.getFullYear(), m = n.getMonth(), R = stats(y, m), hr = n.getHours();
+  const date = n.toLocaleDateString('sk-SK', { weekday:'long', day:'numeric', month:'long' }).replace(/^./, x => x.toUpperCase());
+  const hi = hr < 10 ? 'Dobré ráno' : hr < 18 ? 'Dobrý deň' : 'Dobrý večer';
+  const ns = nextShift(), val = S.tax.on ? R.net : R.earn;
+  let h = `<div class="lt">${esc(date)}</div><h1>${hi}</h1>
+  <button class="wg s" data-go="smeny"><div class="h"><span>${ICO.cal}</span>Smeny${ICO.chev}</div><div class="row"><div><div class="k">${MN[m]} · ${S.tax.on ? 'čistý' : 'hrubý'} zárobok</div><div class="v">${fmt(val)}</div></div>
+    <div class="k">${R.w} ${dniW(R.w)} · ${fmtH(R.hrs)} h${ns ? '<br>' + esc(ns) : ''}</div></div></button>`;
+  const W = typeof FIN !== 'undefined' && FIN.widget ? FIN.widget() : null;
+  h += `<button class="wg f" data-go="fin"><div class="h"><span>${ICO.wal}</span>Financie${ICO.chev}</div>` + (W && !W.none
+    ? `<div class="row"><div><div class="k">Minul si v ${MNL[m]}</div><div class="v">${fmt(W.spent)}</div></div><div class="k">${W.left != null ? (W.left >= 0 ? 'Ostáva ' + fmt(W.left) : 'Nad zárobok o ' + fmt(-W.left)) : ''}${W.top ? '<br>Najviac: ' + esc(W.top) : ''}</div></div>`
+    : `<div class="k">${W ? `Výpis za ${MN[m].toLowerCase()} ešte nie je načítaný.` : 'Zatiaľ tu nie sú žiadne pohyby. Otvor Financie a načítaj výpis z banky.'}</div>`) + `</button>`;
+  $('hm').innerHTML = h;
+}
 function showPart(p) {
   if (!PARTS.includes(p)) p = 'home';
   if (p !== 'smeny') { if (openSh) closeSheet(); if (pushOpen) closePush(); if (multi) setMulti(false); }
@@ -1897,6 +1954,7 @@ function showPart(p) {
   $('home').inert = p !== 'home'; $('fin').inert = p !== 'fin';
   if (p === 'smeny') placeCap(tab);
   if (p === 'fin' && typeof FIN !== 'undefined') FIN.show();
+  if (p === 'home') renderHome();
   if (UI.part !== p) { UI.part = p; saveUI(); }
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) showPart(b.dataset.go); });
