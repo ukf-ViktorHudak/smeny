@@ -87,6 +87,8 @@ const wrap = (from, to, body) => `<?xml version="1.0" encoding="UTF-8"?><OFX><ST
     eq('Maskovaná karta v MEMO sa neuloží', mm.memo, 'Platba kartou');
     const rt = OFX.toTx({ TRNTYPE:'DEBIT', DTPOSTED:'20261212', TRNAMT:'18.63', NAME:'400000******0000 BRATISLAVA PE 20261210 19:49:39 BILLA 113', MEMO:'Platba kartou 4000**0000', IBAN:'', ACCTID:'0', CURRENCY:'EUR' }, 'EUR');
     eq('Reálny formát Tatra banky (bez sumy a mena): obchod, dátum a čas platby', [rt.card, rt.shop, rt.pd, rt.tm, rt.fcur, rt.memo], [1, 'BILLA 113', '2026-12-10', '19:49', undefined, 'Platba kartou']);
+    const c75 = OFX.card('400000******0000 BRATISLAVA 20261120 08:10:12 .75EUR WWW.TEST-OBCHOD.SK');
+    eq('Suma bez nuly („.75EUR“) nepatrí do názvu obchodu', c75 && [c75.shop, c75.fa, c75.fcur], ['WWW.TEST-OBCHOD.SK', 0.75, 'EUR']);
     ok('Reálny formát: karta ani mesto sa neuložia', !/\*|BRATISLAVA/.test(JSON.stringify(rt)));
     ok('Iný súbor: zrozumiteľná chyba', /OFX/.test(err), err);
     const w1250 = new Uint8Array([...new TextEncoder().encode('<?xml version="1.0" encoding="windows-1250"?><OFX><NAME>'), 0x9A, 0xE8, ...new TextEncoder().encode('</NAME></OFX>')]);

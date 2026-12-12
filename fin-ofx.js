@@ -80,11 +80,12 @@ const OFX = (() => {
   /* ---------- Platba kartou: obchod, dátum a čas platby z NAME ---------- */
   // <karta> <mesto> [<meno>] <YYYYMMDD> <HH:MM:SS> [<suma><MENA>] <obchod>
   // Reálny výpis Tatra banky (12/2026) sumu s menou ani meno držiteľa nemá: „<karta> BRATISLAVA PE 20261210 19:49:39 BILLA 113“.
-  const CARD = /(\d{8}) (\d{2}):(\d{2}):(\d{2}) (?:(\d+(?:[.,]\d{1,2})?) ?([A-Z]{3}) )?(.+)$/;
+  // Suma môže byť aj bez nuly pred desatinnou bodkou („.75EUR“ = 0,75 €), inak by sa dostala do názvu obchodu.
+  const CARD = /(\d{8}) (\d{2}):(\d{2}):(\d{2}) (?:(\d+(?:[.,]\d{1,2})?|[.,]\d{1,2}) ?([A-Z]{3}) )?(.+)$/;
   function card(name) {
     const m = clean(name).match(CARD); if (!m) return null;
     const pd = d8(m[1]);
-    return { pd, tm:`${m[2]}:${m[3]}`, fa:m[5] ? +m[5].replace(',', '.') : NaN, fcur:m[6] || '', shop:m[7].trim() };
+    return { pd, tm:`${m[2]}:${m[3]}`, fa:m[5] ? +('0' + m[5].replace(',', '.')) : NaN, fcur:m[6] || '', shop:m[7].trim() };
   }
 
   /* ---------- Suma ---------- */
