@@ -22,7 +22,7 @@ const FIN = (() => {
   // { schema:2, tx:{ id:{d,pd,tm,t:'D'|'C',a,cur,fa,fcur,shop,memo,iban,acct,card,at,
   //                       ručne: cat, ty, rtx (nákup, ku ktorému patrí vrátenie), note, off (nezapočítavať)} },
   //   imp:[{from,to,at,n,dup,est}], cats:[{id,name,h}], rules:[{id,q,cat}], accts:[{iban,name,k:'sav'|'inv'|'cur'}],
-  //   trules:{ IBAN:{ty,cat} }, notMine:[IBAN], me:'meno' }
+  //   trules:{ IBAN:{ty,cat} }, notMine:[IBAN], me:'meno', nick:{ IBAN:'prezývka' } }
   // Schéma 1 → 2: len pribudnú cats, rules, accts, trules, notMine, me (pohyby sa nemenia).
   let F, broken = false;
   function norm(o) {
@@ -134,8 +134,8 @@ const FIN = (() => {
     const L = all().filter(([id, t]) => !t.off && CAT.cls(P, id).ty === 'pend').sort((a, b) => txDay(b[1]).localeCompare(txDay(a[1])));
     if (!L.length) return '';
     return `<div class="sec">Čaká na rozhodnutie (${L.length})</div><div class="list">${L.map(([id, t]) => `<div class="fpd">
-      <div class="fpt"><span>${esc(t.shop)}</span><span>+${money(t.a, t.cur)}</span></div>
-      <div class="s">${esc([dmy(txDay(t), true), t.memo].filter(Boolean).join(' · '))}</div>
+      <div class="fpt" data-open="${id}" style="cursor:pointer"><span>${esc(CAT.label(F, t))}${t.iban && !F.nick[t.iban] ? ' <small class="mut">· ťukni a pomenuj</small>' : ''}</span><span>+${money(t.a, t.cur)}</span></div>
+      <div class="s">${esc([dmy(txDay(t), true), OFX.nocard(t.memo)].filter(Boolean).join(' · '))}</div>
       <div class="dchips"><button class="chip gray" data-pd="${id}" data-ty="ref">Vrátenie za nákup</button><button class="chip gray" data-pd="${id}" data-ty="inc">Iný príjem</button><button class="chip gray" data-pd="${id}" data-ty="ign">Ignorovať</button></div>
     </div>`).join('')}</div>`;
   }
@@ -170,7 +170,7 @@ const FIN = (() => {
     const mk = mkey(), q = CAT.nrm(flt.q);
     let list = all().filter(([id, t]) => CAT.cls(P, id).mk === mk || txDay(t).slice(0, 7) === mk);
     if (flt.c) list = list.filter(([id]) => { const c = CAT.cls(P, id); return flt.c[0] === 't' ? c.ty === flt.c.slice(2) : (c.ty === 'exp' || c.ty === 'ref') && c.cat === flt.c.slice(2); });
-    if (q) list = list.filter(([, t]) => CAT.nrm([t.shop, t.memo, t.note].join(' ')).includes(q));
+    if (q) list = list.filter(([, t]) => CAT.nrm([t.shop, CAT.label(F, t), t.memo, t.note].join(' ')).includes(q));
     list.sort((a, b) => (txDay(b[1]) + (b[1].tm || '')).localeCompare(txDay(a[1]) + (a[1].tm || '')));
     let h = '', day = '', rows = '';
     const flush = () => { if (rows) h += `<div class="list">${rows}</div>`; rows = ''; };
@@ -179,9 +179,9 @@ const FIN = (() => {
       if (d !== day) { flush(); day = d; const w = new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)).getDay(); h += `<div class="sec">${DW[w]} ${dmy(d)}${d.slice(0, 7) !== mk ? ' ' + d.slice(0, 4) : ''}</div>`; }
       const isC = c.ty === 'exp' || c.ty === 'ref';
       const lab = isC ? (c.ty === 'ref' ? `<span class="ty">Vrátenie</span> · ` : '') + esc(catOf(c.cat).name) : `<span class="ty${c.ty === 'pend' ? ' pend' : ''}">${TY[c.ty]}</span>`;
-      const s = [t.note, t.memo, t.tm, t.fcur ? money(t.fa, t.fcur) : '', t.pd && t.pd !== t.d ? 'zaúčt. ' + dmy(t.d) : ''].filter(Boolean).map(esc);
+      const s = [t.note, OFX.nocard(t.memo), t.tm, t.fcur ? money(t.fa, t.fcur) : '', t.pd && t.pd !== t.d ? 'zaúčt. ' + dmy(t.d) : ''].filter(Boolean).map(esc);
       const nc = !(c.ty === 'exp' || c.ty === 'ref' || c.ty === 'pend');
-      rows += `<button class="li ftx${nc ? ' nc' : ''}${t.off ? ' off' : ''}" data-id="${id}">${isC ? sq(c.cat) : '<span class="sq gray"></span>'}<div class="f"><div class="nm">${esc(t.shop)}</div><div class="s">${[lab, ...s].join(' · ')}</div></div>
+      rows += `<button class="li ftx${nc ? ' nc' : ''}${t.off ? ' off' : ''}" data-id="${id}">${isC ? sq(c.cat) : '<span class="sq gray"></span>'}<div class="f"><div class="nm">${esc(CAT.label(F, t))}</div><div class="s">${[lab, ...s].join(' · ')}</div></div>
         <div class="r am${t.t === 'C' ? ' in' : ''}">${t.t === 'C' ? '+' : '−'}${money(t.a, t.cur)}</div></button>`;
     }
     flush();
@@ -231,12 +231,13 @@ const FIN = (() => {
   function drawTx() {
     const t = F.tx[txId]; if (!t) { txId = null; return; }
     const c = CAT.cls(P, txId), isC = c.ty === 'exp' || c.ty === 'ref';
-    $('ftxh').textContent = t.shop;
+    $('ftxh').textContent = CAT.label(F, t);
     const det = (l, v) => v ? `<div class="li"><span class="f">${l}</span><span class="r">${esc(v)}</span></div>` : '';
     const tys = (t.t === 'D' ? CAT.TY_D : CAT.TY_C);
     const src = { acct:'podľa Moje účty', rule:'podľa pravidla pre účet', auto:'automaticky', man:'ručne' }[c.src];
     let h = `<div class="fam"><b class="${t.t === 'C' ? 'in' : ''}">${t.t === 'C' ? '+' : '−'}${money(t.a, t.cur)}</b><span>${dmy(txDay(t), true)}${t.tm ? ' · ' + t.tm : ''}</span></div>
-      <div class="list fdet">${det('Popis', t.memo)}${det('Zaúčtované', t.pd && t.pd !== t.d ? dmy(t.d, true) : '')}${det('Pôvodná suma', t.fcur ? money(t.fa, t.fcur) : '')}${det('Protiúčet', t.iban || t.acct)}</div>
+      <div class="list fdet">${det('Popis', OFX.nocard(t.memo))}${det('Zaúčtované', t.pd && t.pd !== t.d ? dmy(t.d, true) : '')}${det('Pôvodná suma', t.fcur ? money(t.fa, t.fcur) : '')}${det('Protiúčet', t.iban || t.acct)}</div>
+      ${t.iban && !P.acc[t.iban] ? `<div><div class="fl">Kto je to? (prezývka účtu)</div><input class="inp" id="fnick" placeholder="napr. Peter – ukáže sa pri všetkých platbách z tohto účtu" value="${esc(F.nick[t.iban] || '')}" autocomplete="off"></div>` : ''}
       <div><div class="fl">Typ · ${src}</div><div class="dchips">${c.ty === 'pend' ? `<button class="chip on" disabled style="--h:35">${TY.pend}</button>` : ''}
         ${tys.map(k => `<button class="chip${c.ty === k ? ' on' : ' gray'}" data-sty="${k}"${c.ty === k ? ' style="--h:210"' : ''}>${TY[k]}</button>`).join('')}</div></div>`;
     if (t.iban && !P.acc[t.iban]) {
@@ -287,6 +288,7 @@ const FIN = (() => {
       save(); redraw(); return;
     }
     if (el.id === 'frtx') { if (el.value) { t.rtx = el.value; delete t.cat; } else delete t.rtx; save(); redraw(); return; }
+    if (el.id === 'fnick') { const v = el.value.trim().slice(0, 40); if (v) F.nick[t.iban] = v; else delete F.nick[t.iban]; save(); redraw(); return; }
     if (el.id === 'fnote') { const v = el.value.trim().slice(0, 300); if (v) t.note = v; else delete t.note; save(); redraw(); return; }
     if (el.id === 'foff') { if (el.checked) t.off = 1; else delete t.off; save(); redraw(); return; }
     if (el.id === 'ftrule') { if (el.checked) setTRule(t); else delete F.trules[t.iban]; save(); redraw(); }
@@ -308,11 +310,12 @@ const FIN = (() => {
       <p class="note">Podľa mena appka spozná prevody z tvojich iných účtov a opýta sa, či je účet tvoj. Uloží sa len v dátach appky v tomto zariadení.</p>
       <div class="sec">Moje účty</div>
       <div class="list">${F.accts.map((a, i) => `<div class="frow" style="grid-template-columns:minmax(0,1fr) minmax(0,.9fr) 36px">
-          <div><input class="inp" data-an="${i}" value="${esc(a.name || '')}" placeholder="Názov"><div class="note" style="margin-top:4px">${esc(a.iban)}</div></div>${kSel(a.k, `data-ak="${i}"`)}${del(`data-ax="${i}"`, 'Odstrániť účet')}</div>`).join('')}
+          <div class="fiban">${esc(a.iban)}</div><input class="inp" data-an="${i}" value="${esc(a.name || '')}" placeholder="Názov">${kSel(a.k, `data-ak="${i}"`)}${del(`data-ax="${i}"`, 'Odstrániť účet')}</div>`).join('')}
         <div class="frow" style="grid-template-columns:minmax(0,1fr) minmax(0,.9fr) 44px"><input class="inp" id="fnib" placeholder="IBAN, napr. SK12 …" autocomplete="off" autocapitalize="characters" style="grid-column:1/-1">
           <input class="inp" id="fnan" placeholder="Názov (voliteľný)">${kSel('sav', 'id="fnak"')}<button class="add" id="fnadd" aria-label="Pridať účet">+</button></div></div>
       <p class="note">Pohyby na sporiaci a investičný účet sú sporenie (nie výdavky), pohyby z nich sú výbery zo sporenia. Prevody s tvojím bežným účtom sa ignorujú. IBAN-y sú len v dátach appky.</p>
       ${tr.length ? `<div class="sec">Pravidlá podľa účtu</div><div class="list">${tr.map(([ib, r]) => `<div class="frow" style="grid-template-columns:minmax(0,1fr) 36px"><div style="font-size:15px">${esc(ib)}<div class="note">${TY[r.ty] || r.ty}${r.cat && P.cats[r.cat] ? ' · ' + esc(P.cats[r.cat].name) : ''}</div></div>${del(`data-tx="${esc(ib)}"`, 'Zmazať pravidlo')}</div>`).join('')}</div>` : ''}
+      ${Object.keys(F.nick).length ? `<div class="sec">Prezývky účtov</div><div class="list">${Object.entries(F.nick).map(([ib, n]) => `<div class="frow" style="grid-template-columns:minmax(0,1fr) 36px"><div style="font-size:15px">${esc(n)}<div class="note">${esc(ib)}</div></div>${del(`data-nk="${esc(ib)}"`, 'Zmazať prezývku')}</div>`).join('')}</div><p class="note">Prezývku zadáš alebo zmeníš v detaile pohybu.</p>` : ''}
       ${F.notMine.length ? `<div class="sec">Účty, ktoré nie sú moje</div><div class="list">${F.notMine.map(ib => `<div class="frow" style="grid-template-columns:minmax(0,1fr) auto"><span style="font-size:15px">${esc(ib)}</span><button class="lnk" data-nm="${esc(ib)}">Znova sa pýtať</button></div>`).join('')}</div>` : ''}
       <div class="sec">Kategórie</div>
       <div class="list">${F.cats.map(c => `<div class="frow" style="grid-template-columns:14px minmax(0,1fr) auto 36px">${c.h >= 0 ? `<span class="sq" style="--h:${c.h}"></span>` : '<span class="sq gray"></span>'}
@@ -329,6 +332,7 @@ const FIN = (() => {
     let b;
     if ((b = t.closest('[data-ax]'))) { const a = F.accts[+b.dataset.ax]; if (a && confirm(`Odstrániť účet ${a.iban} z Moje účty?`)) { F.accts.splice(+b.dataset.ax, 1); save(); redraw(); } return; }
     if ((b = t.closest('[data-tx]'))) { delete F.trules[b.dataset.tx]; save(); redraw(); return; }
+    if ((b = t.closest('[data-nk]'))) { delete F.nick[b.dataset.nk]; save(); redraw(); return; }
     if ((b = t.closest('[data-nm]'))) { F.notMine = F.notMine.filter(x => x !== b.dataset.nm); save(); redraw(); return; }
     if ((b = t.closest('[data-cx]'))) {
       const c = P.cats[b.dataset.cx]; if (!c) return;
@@ -377,6 +381,7 @@ const FIN = (() => {
       if (x.ty === 'ref') openTx(pd.dataset.pd); else toast(x.ty === 'inc' ? 'Zaradené ako iný príjem' : 'Pohyb sa nezapočíta');
       return;
     }
+    const op = t.closest('[data-open]'); if (op) { openTx(op.dataset.open); return; }
     const row = t.closest('.ftx'); if (row) { openTx(row.dataset.id); return; }
     if (t.closest('#fdel')) {
       const n = all().length;

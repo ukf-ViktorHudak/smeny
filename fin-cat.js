@@ -40,6 +40,7 @@ const CAT = (() => {
     if (!F.trules || typeof F.trules !== 'object' || Array.isArray(F.trules)) F.trules = {};
     if (!Array.isArray(F.notMine)) F.notMine = [];
     if (typeof F.me !== 'string') F.me = '';
+    if (!F.nick || typeof F.nick !== 'object' || Array.isArray(F.nick)) F.nick = {};   // prezývky účtov { IBAN:'Peter' } (výpis meno pri prevode neobsahuje)
     F.schema = Math.max(SCHEMA, +F.schema || 0);
     return F;
   }
@@ -52,8 +53,10 @@ const CAT = (() => {
     const me = nrm(F.me).split(' ').filter(w => w.length > 1);
     return { F, acc, cats, rules, me, memo:{} };
   }
-  const desc = t => nrm(t.shop + ' ' + (t.memo || ''));
-  function ruleCat(P, t) { const s = desc(t); for (const r of P.rules) if (s.includes(r.q)) return r.cat; return null; }
+  const desc = t => nrm(t.shop + ' ' + (t.memo || '') + ' ' + (t._nick || ''));
+  // zobrazovaný názov: prezývka účtu, inak obchod / protistrana
+  const label = (F, t) => (t.iban && F.nick && F.nick[t.iban]) || t.shop;
+  function ruleCat(P, t) { const s = desc(t.iban && P.F.nick[t.iban] ? Object.assign({}, t, { _nick:P.F.nick[t.iban] }) : t); for (const r of P.rules) if (s.includes(r.q)) return r.cat; return null; }
   // protistrana nesie moje meno (poradie slov nerozhoduje)
   function isMe(P, t) { if (!P.me.length || t.card) return false; const w = new Set(nrm(t.shop).split(' ')); return P.me.every(x => w.has(x)); }
 
@@ -151,6 +154,6 @@ const CAT = (() => {
     return true;
   }
 
-  return { SCHEMA, TYPES, TY_D, TY_C, KINDS, NEZ, nrm, ibanN, upgrade, prep, typeOf, cls, month, askOwn, isMe, suggest, addRule, addCat, delCat, setAcct, ruleCat };
+  return { label, SCHEMA, TYPES, TY_D, TY_C, KINDS, NEZ, nrm, ibanN, upgrade, prep, typeOf, cls, month, askOwn, isMe, suggest, addRule, addCat, delCat, setAcct, ruleCat };
 })();
 if (typeof module !== 'undefined') module.exports = CAT;
