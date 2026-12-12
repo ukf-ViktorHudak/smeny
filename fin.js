@@ -604,7 +604,7 @@ const FIN = (() => {
       h += `<label class="list li" style="padding:0 16px;font-size:15px"><span class="f">Vždy takto pre účet ${esc(t.iban)}${r ? `<span class="s" style="display:block">Pravidlo: ${TY[r.ty]}${r.cat && P.cats[r.cat] ? ' · ' + esc(P.cats[r.cat].name) : ''}</span>` : ''}</span><input type="checkbox" class="sw" id="ftrule"${r ? ' checked' : ''}></label>`;
     }
     if (isC) {
-      h += `<div><div class="fl">Kategória${c.catBy === 'rule' ? ' · podľa pravidla' : c.catBy === 'dict' ? ' · podľa slovníka obchodov' : c.catBy === 'link' ? ' · podľa nákupu' : ''}</div><select class="inp" id="fcat">${F.cats.map(k => `<option value="${k.id}"${k.id === c.cat ? ' selected' : ''}>${esc(k.name)}</option>`).join('')}</select>${c.cat === NEZ && c.catBy !== 'man' ? sugBox(CAT.similar(P, t), 'data-tsug') : ''}</div>`;
+      h += `<div><div class="fl">Kategória${c.catBy === 'rule' ? (c.rq ? ` · podľa pravidla „${esc(c.rq)}“` : ' · podľa pravidla') : c.catBy === 'dict' ? ' · podľa slovníka obchodov' : c.catBy === 'link' ? ' · podľa nákupu' : ''}</div><select class="inp" id="fcat">${F.cats.map(k => `<option value="${k.id}"${k.id === c.cat ? ' selected' : ''}>${esc(k.name)}</option>`).join('')}</select>${c.cat === NEZ && c.catBy !== 'man' ? sugBox(CAT.similar(P, t), 'data-tsug') : ''}</div>`;
     }
     if (c.ty === 'ref' && t.t === 'C') {
       const d0 = OFX_dn(txDay(t));
@@ -645,7 +645,7 @@ const FIN = (() => {
       t.cat = v;
       if (v !== NEZ && rc !== v && !t.rtx && (t.t === 'D' || t.card)) {   // pri vrátení od človeka slúži pravidlo pre účet
         const q = CAT.suggest(t);
-        if (q && confirm(`Uložiť ako pravidlo pre všetky pohyby s „${q}“ → ${P.cats[v].name}?\nPlatí aj pre už importované pohyby (okrem ručne zmenených). Pravidlá upravíš v Nastaveniach Financií.`)) {
+        if (q && !CAT.generic(q) && confirm(`Uložiť ako pravidlo pre všetky pohyby s „${q}“ → ${P.cats[v].name}?\nPlatí aj pre už importované pohyby (okrem ručne zmenených). Pravidlá upravíš v Nastaveniach Financií.`)) {
           CAT.addRule(F, q, v); delete t.cat;
         }
       }
@@ -666,7 +666,7 @@ const FIN = (() => {
     const kSel = (v, attr) => `<select class="inp" ${attr}>${Object.entries(CAT.KINDS).map(([k, n]) => `<option value="${k}"${k === v ? ' selected' : ''}>${n}</option>`).join('')}</select>`;
     const cSel = (v, attr) => `<select class="inp" ${attr}>${F.cats.map(c => `<option value="${c.id}"${c.id === v ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`;
     const del = (attr, l) => `<button class="del" ${attr} aria-label="${l}">✕</button>`;
-    const used = {}; for (const id in F.tx) { const c = CAT.cls(P, id); if (c.cat) used[c.cat] = (used[c.cat] || 0) + 1; }
+    const used = {}, rhit = {}; for (const id in F.tx) { const c = CAT.cls(P, id); if (c.cat) used[c.cat] = (used[c.cat] || 0) + 1; if (c.ri != null) rhit[c.ri] = (rhit[c.ri] || 0) + 1; }
     const tr = Object.entries(F.trules);
     $('fset').innerHTML = `<div class="ptop"><button class="back" data-back>${ICO.l}Výdavky</button></div>
       <div class="ph"><h1>Nastavenia Financií</h1></div>
@@ -687,9 +687,10 @@ const FIN = (() => {
           <input class="inp" data-cn="${c.id}" value="${esc(c.name)}"><span class="mut" style="font-size:13px">${used[c.id] || ''}</span>${c.id === NEZ ? '<span></span>' : del(`data-cx="${c.id}"`, 'Zmazať kategóriu')}</div>`).join('')}
         <div class="frow" style="grid-template-columns:minmax(0,1fr) 44px"><input class="inp" id="fncat" placeholder="Nová kategória"><button class="add" id="fncadd" aria-label="Pridať kategóriu">+</button></div></div>
       <div class="sec">Pravidlá</div>
-      <div class="list">${F.rules.map((r, i) => `<div class="frow" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr) 36px"><input class="inp" data-rq="${i}" value="${esc(r.q)}">${cSel(r.cat, `data-rc="${i}"`)}${del(`data-rx="${i}"`, 'Zmazať pravidlo')}</div>`).join('')}
+      <div class="list">${F.rules.map((r, i) => `<div class="frow" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr) 36px"><input class="inp" data-rq="${i}" value="${esc(r.q)}">${cSel(r.cat, `data-rc="${i}"`)}${del(`data-rx="${i}"`, 'Zmazať pravidlo')}
+        <div class="note" style="grid-column:1/-1;margin:-4px 0 0">${rhit[i] ? cnt(rhit[i], 'pohyb', 'pohyby', 'pohybov') : 'zatiaľ žiadny pohyb'}${CAT.generic(r.q) ? ' · <b style="color:var(--red)">príliš všeobecné, appka ho nepoužíva, môžeš ho zmazať</b>' : ''}</div></div>`).join('')}
         <div class="frow" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px"><input class="inp" id="fnrq" placeholder="Popis obsahuje…">${cSel('jedlo', 'id="fnrc"')}<button class="add" id="fnradd" aria-label="Pridať pravidlo">+</button></div></div>
-      <p class="note">Ak popis pohybu obsahuje text (bez ohľadu na veľké písmená a diakritiku), dostane kategóriu. Platí prvé zhodné pravidlo zhora, nové pravidlá sa pridávajú navrch. Ručne zmenené pohyby pravidlá neprepíšu. Keď žiadne pravidlo nesedí, appka skúsi vstavaný slovník bežných obchodov (Lidl, YEME, Bolt, DM…); tvoje pravidlá majú vždy prednosť.</p>
+      <p class="note">Ak názov obchodu (pri prevode aj popis platby) obsahuje text, pohyb dostane kategóriu. Veľké písmená a diakritika nerozhodujú, krátky text do 3 znakov musí byť celé slovo. Platí prvé zhodné pravidlo zhora, nové pravidlá sa pridávajú navrch. Ručne zmenené pohyby pravidlá neprepíšu. Keď žiadne pravidlo nesedí, appka skúsi vstavaný slovník bežných obchodov (Lidl, YEME, Bolt, DM…); tvoje pravidlá majú vždy prednosť.</p>
       <div class="sec">Záloha Financií</div>
       <div class="list">
         <button class="li blue" id="fbexp"><span class="f">Exportovať zálohu</span><span class="r" style="font-size:13px">${F.lastExport ? 'naposledy ' + new Date(F.lastExport).toLocaleDateString('sk-SK') : 'ešte nikdy'}</span></button>
