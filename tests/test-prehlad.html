@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Test Prehľadu Financií</title>
+<style>
+body{font:15px -apple-system,system-ui,sans-serif;background:#05060a;color:#f5f5f7;margin:16px}
+li.ok::marker{content:"✓ ";color:#30D158}li.ko{color:#FF6961}li.ko::marker{content:"✗ "}
+#sum{font-weight:700;font-size:17px}
+</style>
+</head>
+<body>
+<!-- Kontroly Prehľadu (fáza 6) na vymyslených dátach z tests/vzor-pohyby-ofx.xml.
+     Otvor na GitHub Pages: …/smeny/tests/test-prehlad.html (nič sa neukladá, nič sa neodosiela). -->
+<h1>Test Prehľadu Financií</h1>
+<p id="sum">Beží…</p>
+<ol id="out"></ol>
+<script src="../fin-ofx.js"></script>
+<script src="../fin-cat.js"></script>
+<script src="../fin-sum.js"></script>
+<script>
+"use strict";
+const R = [];
+const ok = (name, cond, info) => R.push([name, !!cond, info]);
+const eq = (name, got, exp) => ok(name, JSON.stringify(got) === JSON.stringify(exp), `dostal ${JSON.stringify(got)}, čakal ${JSON.stringify(exp)}`);
+const r2 = n => Math.round(n * 100) / 100;
+const NOV = '2026-11';
+
+(async () => {
+  try {
+    const buf = await (await fetch('vzor-pohyby-ofx.xml', { cache:'no-store' })).arrayBuffer();
+    const F = CAT.upgrade({ schema:2, tx:{}, imp:[] });
+    OFX.merge(F, OFX.parse(OFX.decode(buf)), 1);
+    CAT.setAcct(F, 'SK0000000000000000000009', 'Sporiaci', 'sav');
+    CAT.setAcct(F, 'SK0000000000000000000008', 'Investičný', 'inv');
+    CAT.setAcct(F, 'SK0000000000000000000003', 'Bežný', 'cur');
+    const before = JSON.stringify(F);
+    let P = CAT.prep(F);
+
+    let s = SUM.totals(P, NOV), m = CAT.month(P, NOV);
+    eq('Súčty Prehľadu = súčty Výdavkov (výdavky, sporenie, iný príjem, čaká)', [s.net, s.netSav, s.inc, s.pend, s.nez], [m.net, m.netSav, m.inc, m.pend, m.nez]);
+    eq('Výdavky 1 359,44 €, čisté sporenie 250,00 €', [s.net, s.netSav], [1359.44, 250]);
+    eq('Vlastné prevody (2× CRDT) nie sú príjem', s.inc, 0);
+    eq('Kategórie spolu = výdavky', r2(Object.values(s.byCat).reduce((a, b) => a + b, 0)), s.net);
+
+    const kov = Object.keys(F.tx).find(k => F.tx[k].iban === 'SK0000000000000000000007');
+    ok('KOVAC PETER nemá ručnú voľbu (test ju potom vráti)', F.tx[kov].cat == null && !F.tx[kov].ty);
+    F.tx[kov].ty = 'ref'; F.tx[kov].cat = 'rest'; P = CAT.prep(F); s = SUM.totals(P, NOV);
+    eq('Po rozhodnutí o 15 € od KOVAC PETER: výdavky 1 344,44 €, nič nečaká', [s.net, s.pend], [1344.44, 0]);
+
+    // kartičky (príjem zo smien prichádza ako hotové číslo)
+    const C = SUM.cards(1500, s, 30);
+    eq('Zostatok = príjem − výdavky − sporenie', C.bal, r2(1500 - 1344.44 - 250));
+    eq('Miera úspor = (sporenie + zostatok) / príjem', r2(C.rate), r2((250 + C.bal) / 1500 * 100));
+    eq('Sporenie ako % z príjmu', r2(C.savRate), r2(250 / 1500 * 100));
+    eq('Denný priemer = výdavky / pokryté dni', C.avg, r2(1344.44 / 30));
+    eq('Bez smien: zostatok a miera sa nepočítajú', (c => [c.inc, c.bal, c.rate])(SUM.cards(null, s, 30)), [null, null, null]);
+
+    // pokrytie a porovnanie rovnakého obdobia
+    eq('Pokryté dni (úplný, neúplný, medzera, nič)', [SUM.covDays(OFX.month(F.imp, 2026, 10), 30), SUM.covDays({ st:'part', to:15 }, 30), SUM.covDays({ st:'gap', miss:[[3, 4]] }, 30), SUM.covDays({ st:'none', miss:[[1, 30]] }, 30)], [30, 15, 28, 0]);
+    const s15 = SUM.totals(P, NOV, 15);
+    let e15 = 0; for (const id in F.tx) { const t = F.tx[id], c = CAT.cls(P, id); if (c.mk === NOV && !t.off && +(t.pd || t.d).slice(8) <= 15) e15 += c.ty === 'exp' ? t.a : c.ty === 'ref' ? -t.a : 0; }
+    eq('Výdavky do 15. dňa (rovnaké obdobie)', s15.net, r2(e15));
+    ok('Výdavky do 15. sú menšie ako za celý mesiac', s15.net > 0 && s15.net < s.net, s15.net);
+    eq('Zmena oproti minulému mesiacu v %', [r2(SUM.delta(110, 100)), r2(SUM.delta(90, 100)), SUM.delta(5, 0), SUM.delta(null, 5)], [10, -10, null, null]);
+
+    // kumulatívne výdavky
+    const cu = SUM.cum(P, NOV);
+    eq('Kumulatívne: 30 dní, posledný deň = výdavky mesiaca, 15. deň = výdavky do 15.', [cu.length, cu[29], cu[14]], [30, s.net, s15.net]);
+    ok('Kumulatívne nikdy neklesne o viac ako vrátenia', cu.every((v, i) => !i || v >= cu[i - 1] - 100), cu.join(','));
+
+    // obchody
+    const T = SUM.shops(P, NOV, 100);
+    eq('Obchody spolu = všetky výdavky (pred vráteniami)', r2(T.bySum.reduce((a, o) => a + o.a, 0)), s.exp);
+    eq('Najčastejší obchod: TESCO EXPRES 6×', [T.byCnt[0].name, T.byCnt[0].n], ['TESCO EXPRES', 6]);
+    ok('Pobočky sa zlúčia (SPOTIFY P2F3A1 → SPOTIFY 3×)', T.bySum.some(o => o.name === 'SPOTIFY' && o.n === 3), JSON.stringify(T.bySum.map(o => o.name)));
+    ok('Top podľa sumy je zoradené zostupne', T.bySum.every((o, i) => !i || o.a <= T.bySum[i - 1].a));
+    eq('Top 5', SUM.shops(P, NOV, 5).bySum.length, 5);
+    const big = SUM.biggest(P, NOV, 3);
+    ok('Najväčšie výdavky: 3, zoradené, len výdavky', big.length === 3 && big.every((id, i) => CAT.cls(P, id).ty === 'exp' && (!i || F.tx[id].a <= F.tx[big[i - 1]].a)));
+    F.tx[big[0]].off = 1; P = CAT.prep(F);
+    ok('Nezapočítavaný pohyb nie je v najväčších ani v súčte', !SUM.biggest(P, NOV, 3).includes(big[0]) && SUM.totals(P, NOV).net === r2(s.net - F.tx[big[0]].a));
+    delete F.tx[big[0]].off; P = CAT.prep(F);
+
+    // grafy
+    const svg = SUM.donut([{ h:100, a:30 }, { h:-1, a:10 }], '40 €', 'výdavky');
+    ok('Prstencový graf: 2 výseky, sivý pre Nezaradené', (svg.match(/class="dseg/g) || []).length === 2 && svg.includes('dseg gray'), svg);
+    const ln = SUM.line(cu, 15, cu, v => v + ' €');
+    ok('Čiarový graf: tento aj minulý mesiac', ln.includes('class="lc"') && ln.includes('class="lb"') && !/NaN|undefined/.test(ln), ln);
+    ok('Prázdny mesiac nespadne', !/NaN|undefined/.test(SUM.line(new Array(31).fill(0), 0, [], v => v) + SUM.donut([], '0 €', '')));
+    eq('Pekná os', [SUM.nice(1344), SUM.nice(180), SUM.nice(2.3)], [2000, 200, 2.5]);
+    eq('Predchádzajúci mesiac', [SUM.prevMk('2026-11'), SUM.prevMk('2026-01')], ['2026-10', '2025-12']);
+
+    // Prehľad nič neukladá
+    delete F.tx[kov].ty; F.tx[kov].cat = null;              // vrátenie ručnej voľby z testu
+    eq('Výpočty Prehľadu dáta nezmenia', JSON.stringify(F), before);
+  } catch (e) { ok('Test spadol', false, e.stack || e.message); }
+
+  const bad = R.filter(r => !r[1]).length;
+  document.getElementById('sum').textContent = bad ? `${bad} z ${R.length} kontrol zlyhalo` : `Všetkých ${R.length} kontrol prešlo`;
+  document.getElementById('out').innerHTML = R.map(([n, g, i]) => `<li class="${g ? 'ok' : 'ko'}">${n.replace(/</g, '&lt;')}${g ? '' : ' — ' + String(i).replace(/</g, '&lt;')}</li>`).join('');
+  window.RESULT = { total:R.length, failed:bad, fails:R.filter(r => !r[1]) };
+})();
+</script>
+</body>
+</html>
