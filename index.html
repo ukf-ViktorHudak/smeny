@@ -277,6 +277,24 @@ body[data-part=home] #home,body[data-part=fin] #fin{opacity:1;visibility:visible
 .flg i{width:16px;height:0;border-top:2.5px solid var(--acc)}.flg i.b{border-top:2px dashed var(--mut2)}
 .fcmp{font-size:14px;color:var(--mut)}
 .fsh{cursor:default;font-size:16px}.fsh .r{color:var(--tx)}.fsh .f{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fsh .r{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}.fsh small,.fsh .r small{color:var(--mut);font-weight:500;font-size:13px;margin-left:4px}
+/* Financie – Prehľad, rozšírenie (fáza 7) */
+.fheat{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.fheat .hw{text-align:center;font-size:11px;font-weight:600;color:var(--mut2)}
+.fheat .hx{aspect-ratio:1/1.05;border-radius:10px;border:1px solid var(--line);background:rgba(255,105,97,calc(var(--a) * .85));color:var(--tx);font:inherit;padding:3px 0 0;display:flex;flex-direction:column;align-items:center;gap:1px;cursor:pointer;min-width:0;overflow:hidden}
+body.light .fheat .hx{background:rgba(215,0,21,calc(var(--a) * .7))}
+.fheat .hx b{font-size:13px;font-weight:600}.fheat .hx small{font-size:9.5px;font-weight:600;white-space:nowrap;opacity:.9}
+.fheat .hx.miss{opacity:.35;border-style:dashed}.fheat .hx.sel{outline:2.5px solid var(--acc);outline-offset:-1px}
+.fdsel{font-size:15px}.fdl2{display:flex;flex-direction:column}.fdl2 .li{min-height:46px}.fdl2 .li:last-child{border-bottom:0}
+.fbar{width:100%;height:auto;display:block}
+.fbar .lg{stroke:var(--line);stroke-width:1}.fbar .lg.z{stroke:var(--mut2)}.fbar .lt{fill:var(--mut2);font-size:10px}
+.fbar .bi{fill:var(--green)}.fbar .be{fill:var(--red)}.fbar .bs{fill:var(--acc)}
+.fbar .bl{fill:none;stroke:var(--tx);stroke-width:1.8;stroke-linejoin:round;opacity:.85}.fbar .bld{fill:var(--tx)}
+.fbarc .bc{fill:hsl(var(--h),75%,60%)}body.light .fbarc .bc{fill:hsl(var(--h),70%,52%)}.fbarc[data-gray] .bc{fill:var(--mut2)}
+.flg{flex-wrap:wrap;row-gap:4px}.flg i.lsw{width:10px;height:10px;border:0;border-radius:3px}.flg i.lsw.bi{background:var(--green)}.flg i.lsw.be{background:var(--red)}.flg i.lsw.bs{background:var(--acc)}.flg i.ln{border-top:2px solid var(--tx)}
+.fdow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;height:130px;align-items:end}
+.fdow div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:3px;min-width:0}
+.fdow span{width:70%;border-radius:5px 5px 2px 2px;background:var(--mut2)}.fdow .top span{background:var(--acc)}
+.fdow b{font-size:12px;font-weight:600}.fdow small{font-size:10px;color:var(--mut);white-space:nowrap}
 .fam{text-align:center;padding:4px 0 0}.fam b{display:block;font-size:30px;font-weight:700;font-variant-numeric:tabular-nums}.fam b.in{color:var(--green)}.fam span{font-size:13px;color:var(--mut)}
 .fdet .li{cursor:default;font-size:15px;min-height:44px}.fdet .li .r{font-size:14px;white-space:normal;text-align:right;overflow-wrap:anywhere;max-width:62%}
 .frow{display:grid;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.frow:last-child{border-bottom:0}
