@@ -195,6 +195,49 @@ const CAT = (() => {
     return !!addRule(F, g.q, cat);
   }
 
+  /* ---------- Návrh kategórie podľa podobných obchodov ----------
+     Pri nezaradenej platbe hľadá spoločné slová s obchodmi, ktoré už majú kategóriu
+     (ručne, pravidlom alebo slovníkom), napr. „PIZZERIA NAPOLI“ ~ „NAPOLI BISTRO“ (Reštaurácie).
+     Je to len návrh: nič sa neukladá, kým ho používateľ nepotvrdí (potom setGroup = pravidlo).
+     Všetko sa počíta lokálne z dát v zariadení. Prevody na účet (mená ľudí) sa neporovnávajú. */
+  const STOP = new Set(('SRO SPOL GMBH LTD INC CORP COM WWW HTTP HTTPS THE AND FOR PRE POS NAKUP PLATBA KARTA KARTOU ONLINE SHOP STORE ' +
+    'PAYPAL SUMUP GOPAY STRIPE CENTRUM CENTER CITY SLOVAKIA SLOVENSKO SLOVENSKA BRATISLAVA KOSICE NITRA ZILINA PRESOV TRNAVA ' +
+    'BANSKA BYSTRICA TRENCIN MARTIN POPRAD PRAHA PRAGUE BRNO WIEN VIENNA EUR').split(' '));
+  const toks = s => [...new Set(flat(s).trim().split(' ').filter(w => w.length >= 3 && !/\d/.test(w) && !STOP.has(w)))];
+  const shopLike = t => t.t === 'D' && (t.card || !t.iban);
+  // slovo zodpovedá, ak je rovnaké alebo majú spoločný začiatok aspoň 6 znakov (RESTAURANT ~ RESTAURACIA)
+  const tokEq = (a, b) => { if (a === b) return true; if (a.length < 6 || b.length < 6) return false; let i = 0; while (i < a.length && a[i] === b[i]) i++; return i >= 6; };
+  function simIndex(P) {
+    if (P.sim) return P.sim;
+    const W = {};                                            // slovo → { kategória → Set(obchody) }
+    for (const id in P.F.tx) {
+      const t = P.F.tx[id]; if (t.off || !shopLike(t)) continue;
+      const c = cls(P, id); if (c.ty !== 'exp' || !c.cat || c.cat === NEZ || !['man', 'rule', 'dict'].includes(c.catBy)) continue;
+      const nm = suggest(t);
+      for (const w of toks(nm)) ((W[w] = W[w] || {})[c.cat] = W[w][c.cat] || new Set()).add(nm);
+    }
+    return (P.sim = W);
+  }
+  // vráti { cat, ex:[podobné obchody], w:[spoločné slová] } alebo null. Návrh len pri jasnej prevahe jednej kategórie.
+  function similar(P, t) {
+    if (!t || !shopLike(t)) return null;
+    const W = simIndex(P), mine = toks(suggest(t)), sc = {}, ex = {}, ws = {};
+    for (const w of mine) {
+      const hit = {};                                        // kategória → obchody pre toto slovo
+      for (const k in W) if (tokEq(w, k)) for (const c in W[k]) for (const nm of W[k][c]) (hit[c] = hit[c] || new Set()).add(nm);
+      const cs = Object.keys(hit).filter(c => P.cats[c] && c !== NEZ); if (!cs.length) continue;
+      for (const c of cs) {                                  // slovo vo viacerých kategóriách váži menej
+        sc[c] = (sc[c] || 0) + Math.min(hit[c].size, 3) / cs.length;
+        for (const nm of hit[c]) (ex[c] = ex[c] || new Set()).add(nm);
+        (ws[c] = ws[c] || new Set()).add(w);
+      }
+    }
+    const L = Object.entries(sc).sort((a, b) => b[1] - a[1]); if (!L.length) return null;
+    const tot = L.reduce((a, x) => a + x[1], 0), [cat, best] = L[0];
+    if (best < 0.75 * tot || best < 0.5) return null;
+    return { cat, ex:[...ex[cat]].slice(0, 2), w:[...ws[cat]] };
+  }
+
   /* ---------- Úpravy (vracajú nové id, ak vzniklo) ---------- */
   function addRule(F, q, cat) { q = String(q || '').trim(); if (!q) return null; const r = { id:uid('u'), q, cat }; F.rules.unshift(r); return r.id; }
   function addCat(F, name) { name = String(name || '').trim().slice(0, 40); if (!name) return null; const used = new Set(F.cats.map(c => c.h)); let h = 0; while (used.has(h) && h < 360) h += 37; const c = { id:uid('c'), name, h:h % 360 }; F.cats.splice(F.cats.length - (F.cats[F.cats.length - 1].id === NEZ ? 1 : 0), 0, c); return c.id; }
@@ -216,6 +259,6 @@ const CAT = (() => {
     return true;
   }
 
-  return { label, SCHEMA, TYPES, TY_D, TY_C, KINDS, NEZ, nrm, ibanN, upgrade, prep, typeOf, cls, month, askOwn, isMe, suggest, addRule, addCat, delCat, setAcct, ruleCat, dictCat, groups, setGroup };
+  return { label, SCHEMA, TYPES, TY_D, TY_C, KINDS, NEZ, nrm, ibanN, upgrade, prep, typeOf, cls, month, askOwn, isMe, suggest, addRule, addCat, delCat, setAcct, ruleCat, dictCat, groups, setGroup, similar };
 })();
 if (typeof module !== 'undefined') module.exports = CAT;
