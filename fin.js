@@ -362,7 +362,7 @@ const FIN = (() => {
     }
     const X = ctx();
     let h = monthHd() + `<div class="seg fseg">${PTABS.map((l, i) => `<button data-ptab="${i}"${i === ptab ? ' class="on"' : ''}>${l}</button>`).join('')}</div>`;
-    h += [tabMonth, tabCats, tabTrend][ptab](X);
+    h += `<div class="stack" id="fpb">${[tabMonth, tabCats, tabTrend][ptab](X)}</div>`;
     $('fsum').innerHTML = h;
   }
   // upozornenie, že čísla ešte nie sú presné (neúplný výpis, nezaradené, čakajúce)
@@ -813,19 +813,136 @@ const FIN = (() => {
     drawn = true;
   }
   function capW() { return ($('ftabs').clientWidth - 12) / 2; }
-  function placeCap() { const c = $('fcap'); c.style.width = capW() + 'px'; c.style.transform = `translateX(${sub * capW()}px)`; }
-  function setSub(i) {
-    if (i === sub && $(SUBS[i][0]).classList.contains('on')) { $(SUBS[i][0]).scrollTo({ top:0, behavior:'smooth' }); return; }
+  function placeCap(px) { const c = $('fcap'); c.style.width = capW() + 'px'; c.style.transform = `translateX(${px != null ? px : sub * capW()}px)`; }
+  // karty sa prelínajú rovnako ako v Smenách: posun + zmenšenie + stmievanie do pozadia
+  let FP = sub, fRaf = 0, fAnim = false;
+  function setFP(P) {
+    FP = P; const W = innerWidth;
+    SUBS.forEach(([id], i) => {
+      const q = i - P, a = Math.min(1, Math.abs(q)), v = $(id);
+      v.style.transform = a < .0005 ? '' : `translate3d(${(q * W).toFixed(1)}px,0,0) scale(${(1 - .14 * a).toFixed(4)})`;
+      v.style.opacity = Math.pow(1 - a, 1.25).toFixed(3);
+      v.style.visibility = a >= 1 ? 'hidden' : 'visible';
+    });
+  }
+  function animFP(to, ms, ease) {
+    cancelAnimationFrame(fRaf); fAnim = true;
+    const from = FP, t0 = performance.now();
+    const step = now => {
+      const t = Math.min(1, (now - t0) / ms); setFP(from + (to - from) * ease(t));
+      if (t < 1) fRaf = requestAnimationFrame(step); else fAnim = false;
+    };
+    fRaf = requestAnimationFrame(step);
+  }
+  function setSub(i, how) {   // how: nič = s animáciou, 'drag' = po potiahnutí, 'now' = bez animácie
+    if (i === sub && Math.abs(FP - i) < .001 && $(SUBS[i][0]).classList.contains('on')) {
+      placeCap(); if (!how) $(SUBS[i][0]).scrollTo({ top:0, behavior:'smooth' }); return;
+    }
     sub = i;
     SUBS.forEach(([id], j) => $(id).classList.toggle('on', j === i));
     document.querySelectorAll('.ftab').forEach((b, j) => b.classList.toggle('on', j === i));
     placeCap();
     if (UI.fin !== i) { UI.fin = i; saveUI(); }
+    const rem = Math.abs(i - FP);
+    if (how === 'now' || PART !== 'fin') { cancelAnimationFrame(fRaf); fAnim = false; setFP(i); }
+    else animFP(i, how === 'drag' ? 240 + 320 * Math.min(1, rem) : 380 + 90 * rem, how === 'drag' ? easeO : easeIO);
   }
-  function show() { if (!drawn) draw(); else drawSum(); setSub(sub); placeCap(); }   // príjem zo smien sa mohol zmeniť
+  function show() { if (!drawn) draw(); else drawSum(); setSub(sub, 'now'); placeCap(); }   // príjem zo smien sa mohol zmeniť
 
-  $('ftabs').addEventListener('click', e => { const b = e.target.closest('.ftab'); if (b) setSub(+b.dataset.ftab); });
-  addEventListener('resize', () => { if (PART === 'fin') placeCap(); });
+  // záložky Prehľadu (Mesiac / Kategórie / Trendy): obsah ide za prstom, potom sa vymení
+  let pAnim = false;
+  function setPB(d) {
+    const b = $('fpb'); if (!b) return; const a = Math.min(1, Math.abs(d) / innerWidth);
+    b.style.transform = d ? `translate3d(${d.toFixed(1)}px,0,0) scale(${(1 - .08 * a).toFixed(4)})` : '';
+    b.style.opacity = d ? Math.pow(1 - a, 1.25).toFixed(3) : '';
+  }
+  function animPB(from, to, ms, ease, done) {
+    pAnim = true; const t0 = performance.now();
+    const step = now => {
+      const t = Math.min(1, (now - t0) / ms); setPB(from + (to - from) * ease(t));
+      if (t < 1) requestAnimationFrame(step); else { pAnim = false; if (done) done(); }
+    };
+    requestAnimationFrame(step);
+  }
+  function swipePtab(dir, dx) {   // dir +1 = ďalšia záložka, −1 = predošlá
+    const W = innerWidth;
+    animPB(dx, -dir * W, 200, t => t, () => {
+      const y = $('vFSum').scrollTop;
+      ptab += dir; drawSum(); $('vFSum').scrollTop = y;
+      setPB(dir * W * .5); animPB(dir * W * .5, 0, 300, easeO);
+    });
+  }
+
+  /* potiahnutie prstom: Výdavky ↔ Prehľad a v Prehľade medzi jeho záložkami (Mesiac → Kategórie → Trendy) */
+  (() => {
+    const FV = $('fin'); let g = null, swiped = 0;
+    FV.addEventListener('pointerdown', e => {
+      g = null;
+      if (PART !== 'fin' || openSh || pushOpen || fAnim || pAnim || (e.pointerType === 'mouse' && e.button)) return;
+      if (e.target.closest('#ftabs,input,select,textarea,.sw,.fchips')) return;   // vodorovne posúvateľné časti nechať tak
+      g = { x:e.clientX, y:e.clientY, t:performance.now(), on:false, dx:0, mode:null };
+    });
+    FV.addEventListener('pointermove', e => {
+      if (!g) return; const dx = e.clientX - g.x, dy = e.clientY - g.y;
+      if (!g.on) {
+        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { g = null; return; }
+        if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+          g.on = true; FV.setPointerCapture && FV.setPointerCapture(e.pointerId);
+          // v Prehľade sa najprv listuje medzi jeho záložkami, z Mesiaca doprava sa ide späť na Výdavky
+          const hasPB = sub === 1 && $('fpb');
+          g.mode = hasPB && (dx < 0 || ptab > 0) ? 'p' : 'm';
+        } else return;
+      }
+      g.dx = dx; const W = innerWidth;
+      if (g.mode === 'p') {
+        let d = dx;
+        if ((d > 0 && ptab === 0) || (d < 0 && ptab === PTABS.length - 1)) d *= .25;   // pri okraji len jemne pruží
+        setPB(Math.max(-W, Math.min(W, d)));
+        return;
+      }
+      let P = sub - dx / W;
+      if (P < 0) P *= .25; else if (P > 1) P = 1 + (P - 1) * .25;
+      P = Math.max(sub - 1, Math.min(sub + 1, P));
+      setFP(P); $('fcap').classList.add('drag'); placeCap(Math.max(0, Math.min(1, P)) * capW());
+    });
+    const end = () => {
+      if (!g) return; const st = g; g = null; if (!st.on) return;
+      swiped = Date.now(); $('fcap').classList.remove('drag');
+      const W = innerWidth, v = st.dx / Math.max(1, performance.now() - st.t), dir = st.dx < 0 ? 1 : -1;
+      const far = Math.abs(st.dx) > W * .25 || Math.abs(v) > .4;
+      if (st.mode === 'p') {
+        const nb = ptab + dir;
+        if (far && nb >= 0 && nb < PTABS.length) swipePtab(dir, st.dx);
+        else { const b = $('fpb'), m = b && b.style.transform.match(/translate3d\((-?[\d.]+)px/); animPB(m ? +m[1] : 0, 0, 280, easeO); }
+        return;
+      }
+      const nb = sub + dir;
+      setSub(far && nb >= 0 && nb <= 1 ? nb : sub, 'drag');
+    };
+    FV.addEventListener('pointerup', end);
+    FV.addEventListener('pointercancel', () => { if (g && g.on) end(); g = null; });
+    // po potiahnutí nespúšťať ťuknutie na tlačidlo
+    FV.addEventListener('click', e => { if (Date.now() - swiped < 350) { e.stopPropagation(); e.preventDefault(); } }, true);
+  })();
+
+  /* spodná lišta: ťuknutie alebo posun prsta, bublina ide za prstom (ako v Smenách) */
+  (() => {
+    const nav = $('ftabs'); let sx = null, moved = false, base = 0, ptrAt = 0;
+    nav.addEventListener('pointerdown', e => { sx = e.clientX; moved = false; base = sub * capW(); nav.setPointerCapture && nav.setPointerCapture(e.pointerId); });
+    nav.addEventListener('pointermove', e => {
+      if (sx == null) return; const dx = e.clientX - sx; if (Math.abs(dx) > 6) moved = true; if (!moved) return;
+      const x = Math.max(0, Math.min(capW(), base + dx)); $('fcap').classList.add('drag'); placeCap(x);
+      cancelAnimationFrame(fRaf); fAnim = false; setFP(x / capW());          // obsah ide s bublinou
+    });
+    nav.addEventListener('pointerup', e => {
+      if (sx == null) return; const r = nav.getBoundingClientRect(); sx = null; ptrAt = Date.now(); $('fcap').classList.remove('drag');
+      setSub(Math.max(0, Math.min(1, Math.floor((e.clientX - r.left - 6) / capW()))), moved ? 'drag' : undefined);
+    });
+    nav.addEventListener('pointercancel', () => { sx = null; $('fcap').classList.remove('drag'); setSub(sub, 'drag'); });
+    // klávesnica (Enter/medzerník na tlačidle) – ťuknutie už vybavil pointerup
+    nav.addEventListener('click', e => { if (Date.now() - ptrAt < 500) return; const b = e.target.closest('.ftab'); if (b) setSub(+b.dataset.ftab); });
+  })();
+  addEventListener('resize', () => { if (PART === 'fin') { placeCap(); if (!fAnim) setFP(FP); } });
   return { show, widget, KEY:FKEY, SCHEMA, syncOk:() => !broken, syncDoc:() => FSYNC.build(F), syncMerge, syncDone };
 })();
 if (PART === 'fin') FIN.show(); else if (PART === 'home') renderHome();   // widget Financií potrebuje FIN
