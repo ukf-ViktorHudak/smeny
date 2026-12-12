@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Test kategórií a typov pohybov</title>
+<style>
+body{font:15px -apple-system,system-ui,sans-serif;background:#05060a;color:#f5f5f7;margin:16px}
+li.ok::marker{content:"✓ ";color:#30D158}li.ko{color:#FF6961}li.ko::marker{content:"✗ "}
+#sum{font-weight:700;font-size:17px}
+</style>
+</head>
+<body>
+<!-- Kontroly z docs/plan-vydavky.md (fáza 4) na vymyslených dátach z tests/vzor-pohyby-ofx.xml.
+     Otvor na GitHub Pages: …/smeny/tests/test-kat.html (nič sa neukladá, nič sa neodosiela). -->
+<h1>Test kategórií a typov pohybov</h1>
+<p id="sum">Beží…</p>
+<ol id="out"></ol>
+<script src="../fin-ofx.js"></script>
+<script src="../fin-cat.js"></script>
+<script>
+"use strict";
+const R = [];
+const ok = (name, cond, info) => R.push([name, !!cond, info]);
+const eq = (name, got, exp) => ok(name, JSON.stringify(got) === JSON.stringify(exp), `dostal ${JSON.stringify(got)}, čakal ${JSON.stringify(exp)}`);
+const NOV = '2026-11';
+
+(async () => {
+  try {
+    const buf = await (await fetch('vzor-pohyby-ofx.xml', { cache:'no-store' })).arrayBuffer();
+
+    // migrácia: dáta schémy 1 z fázy 3 zostanú, pribudnú len nové polia
+    const old = { schema:1, tx:{}, imp:[], buduce:'x' };
+    OFX.merge(old, OFX.parse(OFX.decode(buf)), 1);
+    const before = JSON.stringify(old.tx), oimp = JSON.stringify(old.imp);
+    const F = CAT.upgrade(old);
+    eq('Migrácia 1 → 2: schéma 2, pohyby a pokrytie bez zmeny, neznáme pole zostane', [F.schema, JSON.stringify(F.tx) === before, JSON.stringify(F.imp) === oimp, F.buduce], [2, true, true, 'x']);
+    eq('Predvolené kategórie (14, posledná Nezaradené)', [F.cats.length, F.cats[F.cats.length - 1].name], [14, 'Nezaradené']);
+    const F2 = CAT.upgrade(JSON.parse(JSON.stringify(F))); F2.cats[0].name = 'Potraviny';
+    eq('Opakovaná migrácia nič neprepíše', CAT.upgrade(F2).cats[0].name, 'Potraviny');
+
+    const r2 = OFX.merge(F, OFX.parse(OFX.decode(buf)), 2);
+    eq('Import 47 pohybov, opakovaný import pridá 0', [Object.keys(F.tx).length, r2.n], [47, 0]);
+
+    const id = f => Object.keys(F.tx).find(k => f(F.tx[k]));
+    let P = CAT.prep(F);
+    const kov = id(t => t.iban === 'SK0000000000000000000007');
+    eq('KOVAC PETER po importe: Čaká na rozhodnutie', CAT.cls(P, kov).ty, 'pend');
+    const alza = id(t => t.t === 'C' && t.card);
+    eq('ALZA.SK (CREDIT kartou): automaticky vrátenie v kategórii Elektronika', [CAT.cls(P, alza).ty, CAT.cls(P, alza).cat], ['ref', 'elek']);
+
+    // meno + otázka „je to môj účet?“ (meno sa zadá len v dátach, v kóde nie je)
+    F.me = 'Novák Ján'; P = CAT.prep(F);
+    eq('Neznáme účty s mojím menom sa ponúknu na otázku', CAT.askOwn(P).map(o => o.iban.slice(-4)).sort(), ['0001', '0003', '0009']);
+
+    // Moje účty: …0009 sporiaci, …0008 investičný, …0003 môj bežný
+    CAT.setAcct(F, 'SK00 0000 0000 0000 0000 0009', 'Sporiaci', 'sav');
+    CAT.setAcct(F, 'SK0000000000000000000008', 'Investičný', 'inv');
+    CAT.setAcct(F, 'sk0000000000000000000003', 'Bežný', 'cur');
+    eq('Neplatný IBAN sa neuloží', CAT.setAcct(F, 'abc', 'x', 'sav'), false);
+    F.notMine.push('SK0000000000000000000001'); P = CAT.prep(F);
+    eq('Po odpovedi sa už nepýta', CAT.askOwn(P).length, 0);
+
+    let s = CAT.month(P, NOV);
+    eq('Výdavky bez sporenia a investície: 1 379,43 €', s.exp, 1379.43);
+    eq('Po odpočítaní vrátenia od ALZA: 1 359,44 €', s.net, 1359.44);
+    eq('Čisté sporenie 250,00 € (200 + 100 − 50)', [s.sav, s.wd, s.netSav], [300, 50, 250]);
+    eq('2× vlastný prevod (CRDT) nie je príjem', [s.own, s.inc], [1300, 0]);
+    const own = Object.keys(F.tx).filter(k => F.tx[k].iban === 'SK0000000000000000000003');
+    eq('Prevody z …0003 majú typ Vlastný prevod', own.map(k => CAT.cls(P, k).ty), ['own', 'own']);
+    eq('Na rozhodnutie čaká 1 pohyb', s.pend, 1);
+    const rest0 = s.byCat.rest;
+
+    // rozhodnutie: Vrátenie za nákup v kategórii Reštaurácie
+    F.tx[kov].ty = 'ref'; F.tx[kov].cat = 'rest'; P = CAT.prep(F); s = CAT.month(P, NOV);
+    eq('Po „Vrátenie za nákup“ (Reštaurácie): výdavky 1 344,44 €', s.net, 1344.44);
+    eq('Reštaurácie sa znížili o 15 €', Math.round((rest0 - s.byCat.rest) * 100) / 100, 15);
+    eq('Nič nečaká na rozhodnutie', s.pend, 0);
+
+    // vrátenie ku konkrétnemu nákupu v inom mesiaci sa odpočíta v mesiaci nákupu
+    const G = JSON.parse(JSON.stringify(F));
+    const buy = Object.keys(G.tx).find(k => G.tx[k].shop === 'BISTRO STARE MESTO');
+    G.tx.x1 = { d:'2026-12-02', t:'C', a:5, cur:'EUR', shop:'TEST OSOBA', memo:'', iban:'SK0000000000000000000006', ty:'ref', rtx:buy };
+    const PG = CAT.prep(G);
+    eq('Vrátenie k nákupu z novembra sa odpočíta v novembri', [CAT.cls(PG, 'x1').mk, CAT.month(PG, NOV).net], [NOV, 1339.44]);
+    eq('… a v decembri nie', CAT.month(PG, '2026-12').ref, 0);
+
+    // Iný príjem a Ignorovať
+    G.tx.x1.ty = 'inc'; delete G.tx.x1.rtx;
+    eq('Iný príjem ide zvlášť do „Ostatné príjmy“', (m => [m.inc, m.net])(CAT.month(CAT.prep(G), '2026-12')), [5, 0]);
+    G.tx.x1.ty = 'ign';
+    eq('Ignorovať: nezapočíta sa nikam', (m => [m.inc, m.ref, m.pend])(CAT.month(CAT.prep(G), '2026-12')), [0, 0, 0]);
+
+    // pravidlo pre IBAN (od tohto človeka vždy vrátenie)
+    delete G.tx.x1.ty; G.trules.SK0000000000000000000006 = { ty:'ref', cat:'rest' };
+    eq('Pravidlo pre IBAN: typ aj kategória', (c => [c.ty, c.cat, c.src])(CAT.cls(CAT.prep(G), 'x1')), ['ref', 'rest', 'rule']);
+
+    // kategórie a pravidlá
+    const bill = id(t => t.shop === 'BILLA 113'), mcd = id(t => t.shop === "McDonald's - Triblavin");
+    eq('Obchod z NAME: BILLA 113 → Jedlo, McDonald\'s → Reštaurácie', [CAT.cls(P, bill).cat, CAT.cls(P, mcd).cat], ['jedlo', 'rest']);
+    const rent = id(t => t.memo === 'Najomne november');
+    eq('Nájom je zatiaľ Nezaradené', CAT.cls(P, rent).cat, 'nez');
+    CAT.addRule(F, 'nájomné', 'byv'); P = CAT.prep(F);
+    eq('Nové pravidlo (bez diakritiky a veľkých písmen) zaradí aj starší pohyb', CAT.cls(P, rent).cat, 'byv');
+    F.tx[bill].cat = 'ost'; CAT.addRule(F, 'BILLA', 'zab'); P = CAT.prep(F);
+    eq('Ručne zmenený pohyb pravidlo neprepíše', CAT.cls(P, bill).cat, 'ost');
+    eq('Návrh textu pravidla bez kódu pobočky', [CAT.suggest(F.tx[bill]), CAT.suggest({ shop:'SPOTIFY P2F3A1' })], ['BILLA', 'SPOTIFY']);
+    F.tx[bill].off = 1; P = CAT.prep(F);
+    eq('Nezapočítavať: suma sa odpočíta zo súčtu', CAT.month(P, NOV).net, Math.round((1344.44 - 19.10) * 100) / 100);
+    delete F.tx[bill].off;
+    CAT.delCat(F, 'byv'); P = CAT.prep(F);
+    eq('Zmazaná kategória: pravidlo zmizne, pohyb je Nezaradený', [F.rules.some(r => r.cat === 'byv'), CAT.cls(P, rent).cat], [false, 'nez']);
+    eq('Nezaradené sa zmazať nedá', CAT.delCat(F, 'nez'), false);
+    ok('V dátach nie sú maskované karty', !/\*{3}/.test(JSON.stringify(F)));
+  } catch (e) { ok('Test spadol', false, e.stack || e.message); }
+
+  const bad = R.filter(r => !r[1]).length;
+  document.getElementById('sum').textContent = bad ? `${bad} z ${R.length} kontrol zlyhalo` : `Všetkých ${R.length} kontrol prešlo`;
+  document.getElementById('out').innerHTML = R.map(([n, g, i]) => `<li class="${g ? 'ok' : 'ko'}">${n.replace(/</g, '&lt;')}${g ? '' : ' — ' + String(i).replace(/</g, '&lt;')}</li>`).join('');
+  window.RESULT = { total:R.length, failed:bad, fails:R.filter(r => !r[1]) };
+})();
+</script>
+</body>
+</html>

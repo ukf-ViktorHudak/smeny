@@ -244,6 +244,23 @@ body[data-part=home] #home,body[data-part=fin] #fin{opacity:1;visibility:visible
 .ftx{cursor:default}.ftx .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px}
 .ftx .am{color:var(--tx);font-weight:600;font-variant-numeric:tabular-nums}.ftx .am.in{color:var(--green)}
 .fdel{color:var(--red);align-self:center;font-size:14px;margin-top:10px}
+.ftx{cursor:pointer}.ftx .sq{width:10px;height:10px;border-radius:5px}.sq.gray{background:var(--mut2)}
+.ftx.nc .am{color:var(--mut);font-weight:500}.ftx.off .nm,.ftx.off .am{text-decoration:line-through;opacity:.55}
+.ftx .s .ty{color:var(--acc)}.ftx .s .ty.pend{color:#ffb340}
+.ftools{display:flex;gap:16px;align-items:center}.ftools .lnk{white-space:nowrap;display:flex;align-items:center;gap:6px}.ftools svg{width:18px;height:18px}.row2 .fcnt{white-space:nowrap;font-size:14px}
+#fin .chip.gray,#sFTx .chip.gray{--cb:var(--field);--cbd:var(--fieldB);--ct:var(--tx)}#ftxb>*{flex-shrink:0}
+.fflt{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:8px}
+.fask{padding:12px 16px;display:flex;flex-direction:column;gap:8px}.fask b{font-size:15px}.fask>span{font-size:13px;color:var(--mut);line-height:1.4}
+.fask .dchips .chip,.fpd .dchips .chip{min-height:34px;font-size:13px;padding:0 12px}
+.fpd{padding:10px 0;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}.fpd:last-child{border-bottom:0}
+.fpd .fpt{display:flex;justify-content:space-between;gap:10px;font-size:15px}.fpd .fpt span:last-child{color:var(--green);font-weight:600;white-space:nowrap}
+.fpd .s{font-size:13px;color:var(--mut)}
+.fam{text-align:center;padding:4px 0 0}.fam b{display:block;font-size:30px;font-weight:700;font-variant-numeric:tabular-nums}.fam b.in{color:var(--green)}.fam span{font-size:13px;color:var(--mut)}
+.fdet .li{cursor:default;font-size:15px;min-height:44px}.fdet .li .r{font-size:14px;white-space:normal;text-align:right;overflow-wrap:anywhere;max-width:62%}
+.frow{display:grid;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.frow:last-child{border-bottom:0}
+.frow .del{width:36px;height:40px;border:0;background:none;color:var(--red);cursor:pointer;font-size:18px}
+.frow .add{height:40px;border-radius:12px;border:0;background:var(--acc);color:#fff;font-size:20px;font-weight:600;cursor:pointer;width:44px}
+.frow .sq{width:14px;height:14px;border-radius:5px}
 
 /* ============ Výber viacerých dní ============ */
 #selbar{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 12px);max-width:536px;margin:0 auto;border-radius:28px;border:1px solid var(--glassHi);background:var(--bar);
@@ -1318,13 +1335,14 @@ let openSh = null, shAt = 0;
 function openSheet(id) { shAt = Date.now(); if (openSh && openSh !== id) $(openSh).classList.remove('on'); openSh = id; $(id).classList.add('on'); $('dim').classList.add('on'); }
 function closeSheet() { if (!openSh) return; if (openSh === 'sDay' && evEd !== -1) evClose(); const el = $(openSh); el.classList.remove('on'); el.style.transform = ''; $('dim').classList.remove('on'); if (document.activeElement) document.activeElement.blur(); openSh = null; }
 $('dim').onclick = () => { if (Date.now() - shAt > 500) closeSheet(); };  // ignoruj „duchovné“ ťuknutie hneď po otvorení
-document.querySelectorAll('.sheet').forEach(sh => {
+function sheetDrag(sh) {
   let sy = null, dy = 0;
   sh.addEventListener('pointerdown', e => { if (!e.target.closest('[data-grab]') || e.target.closest('button')) return; sy = e.clientY; dy = 0; sh.classList.add('drag'); sh.setPointerCapture && sh.setPointerCapture(e.pointerId); });
   sh.addEventListener('pointermove', e => { if (sy == null) return; dy = Math.max(0, e.clientY - sy); sh.style.transform = `translateY(${dy}px)`; });
   const end = () => { if (sy == null) return; sy = null; sh.classList.remove('drag'); if (dy > 110) closeSheet(); else sh.style.transform = ''; };
   sh.addEventListener('pointerup', end); sh.addEventListener('pointercancel', end);
-});
+}
+document.querySelectorAll('.sheet').forEach(sheetDrag);   // fin.js ho volá pre svoje panely
 
 /* ---------- Výber mesiaca ---------- */
 let PY = 0;
@@ -1468,7 +1486,7 @@ function closePush() {
   pushOpen = null; setTimeout(renderAll, 60);
 }
 // gesto späť: potiahni prstom zľava doprava kdekoľvek na podstránke (ako v Nastaveniach iPhonu)
-document.querySelectorAll('.push').forEach(el => {
+function pushSwipe(el) {
   let g = null;
   el.addEventListener('pointerdown', e => {
     if (e.pointerType === 'mouse' && e.button > 0) return;
@@ -1495,7 +1513,8 @@ document.querySelectorAll('.push').forEach(el => {
   el.addEventListener('pointercancel', () => { if (g && g.on) { el.classList.remove('drag'); el.style.transform = ''; $('pshade').style.opacity = ''; } g = null; });
   // po potiahnutí nespúšťať ťuknutie
   el.addEventListener('click', e => { if (el.classList.contains('drag')) { e.stopPropagation(); e.preventDefault(); } }, true);
-});
+}
+document.querySelectorAll('.push').forEach(pushSwipe);   // fin.js ho volá pre svoje podstránky
 
 function mOpts(sel) {
   const y0 = new Date().getFullYear(), ys = new Set(); for (let y = y0 - 3; y <= y0 + 6; y++) ys.add(y); if (sel !== '2000-01') ys.add(+sel.slice(0, 4));
@@ -1780,6 +1799,7 @@ requestAnimationFrame(() => placeCap(0));
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 <script src="fin-ofx.js"></script>
+<script src="fin-cat.js"></script>
 <script src="fin.js"></script>
 </body>
 </html>
