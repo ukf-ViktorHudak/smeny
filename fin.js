@@ -135,7 +135,7 @@ const FIN = (() => {
     if (!L.length) return '';
     return `<div class="sec">Čaká na rozhodnutie (${L.length})</div><div class="list">${L.map(([id, t]) => `<div class="fpd">
       <div class="fpt"><span>${esc(t.shop)}</span><span>+${money(t.a, t.cur)}</span></div>
-      <div class="s">${esc([dmy(txDay(t), true), t.memo].filter(Boolean).join(' · '))}</div>
+      <div class="s">${esc([dmy(txDay(t), true), OFX.nocard(t.memo)].filter(Boolean).join(' · '))}</div>
       <div class="dchips"><button class="chip gray" data-pd="${id}" data-ty="ref">Vrátenie za nákup</button><button class="chip gray" data-pd="${id}" data-ty="inc">Iný príjem</button><button class="chip gray" data-pd="${id}" data-ty="ign">Ignorovať</button></div>
     </div>`).join('')}</div>`;
   }
@@ -179,7 +179,7 @@ const FIN = (() => {
       if (d !== day) { flush(); day = d; const w = new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)).getDay(); h += `<div class="sec">${DW[w]} ${dmy(d)}${d.slice(0, 7) !== mk ? ' ' + d.slice(0, 4) : ''}</div>`; }
       const isC = c.ty === 'exp' || c.ty === 'ref';
       const lab = isC ? (c.ty === 'ref' ? `<span class="ty">Vrátenie</span> · ` : '') + esc(catOf(c.cat).name) : `<span class="ty${c.ty === 'pend' ? ' pend' : ''}">${TY[c.ty]}</span>`;
-      const s = [t.note, t.memo, t.tm, t.fcur ? money(t.fa, t.fcur) : '', t.pd && t.pd !== t.d ? 'zaúčt. ' + dmy(t.d) : ''].filter(Boolean).map(esc);
+      const s = [t.note, OFX.nocard(t.memo), t.tm, t.fcur ? money(t.fa, t.fcur) : '', t.pd && t.pd !== t.d ? 'zaúčt. ' + dmy(t.d) : ''].filter(Boolean).map(esc);
       const nc = !(c.ty === 'exp' || c.ty === 'ref' || c.ty === 'pend');
       rows += `<button class="li ftx${nc ? ' nc' : ''}${t.off ? ' off' : ''}" data-id="${id}">${isC ? sq(c.cat) : '<span class="sq gray"></span>'}<div class="f"><div class="nm">${esc(t.shop)}</div><div class="s">${[lab, ...s].join(' · ')}</div></div>
         <div class="r am${t.t === 'C' ? ' in' : ''}">${t.t === 'C' ? '+' : '−'}${money(t.a, t.cur)}</div></button>`;
@@ -236,7 +236,7 @@ const FIN = (() => {
     const tys = (t.t === 'D' ? CAT.TY_D : CAT.TY_C);
     const src = { acct:'podľa Moje účty', rule:'podľa pravidla pre účet', auto:'automaticky', man:'ručne' }[c.src];
     let h = `<div class="fam"><b class="${t.t === 'C' ? 'in' : ''}">${t.t === 'C' ? '+' : '−'}${money(t.a, t.cur)}</b><span>${dmy(txDay(t), true)}${t.tm ? ' · ' + t.tm : ''}</span></div>
-      <div class="list fdet">${det('Popis', t.memo)}${det('Zaúčtované', t.pd && t.pd !== t.d ? dmy(t.d, true) : '')}${det('Pôvodná suma', t.fcur ? money(t.fa, t.fcur) : '')}${det('Protiúčet', t.iban || t.acct)}</div>
+      <div class="list fdet">${det('Popis', OFX.nocard(t.memo))}${det('Zaúčtované', t.pd && t.pd !== t.d ? dmy(t.d, true) : '')}${det('Pôvodná suma', t.fcur ? money(t.fa, t.fcur) : '')}${det('Protiúčet', t.iban || t.acct)}</div>
       <div><div class="fl">Typ · ${src}</div><div class="dchips">${c.ty === 'pend' ? `<button class="chip on" disabled style="--h:35">${TY.pend}</button>` : ''}
         ${tys.map(k => `<button class="chip${c.ty === k ? ' on' : ' gray'}" data-sty="${k}"${c.ty === k ? ' style="--h:210"' : ''}>${TY[k]}</button>`).join('')}</div></div>`;
     if (t.iban && !P.acc[t.iban]) {
@@ -308,7 +308,7 @@ const FIN = (() => {
       <p class="note">Podľa mena appka spozná prevody z tvojich iných účtov a opýta sa, či je účet tvoj. Uloží sa len v dátach appky v tomto zariadení.</p>
       <div class="sec">Moje účty</div>
       <div class="list">${F.accts.map((a, i) => `<div class="frow" style="grid-template-columns:minmax(0,1fr) minmax(0,.9fr) 36px">
-          <div><input class="inp" data-an="${i}" value="${esc(a.name || '')}" placeholder="Názov"><div class="note" style="margin-top:4px">${esc(a.iban)}</div></div>${kSel(a.k, `data-ak="${i}"`)}${del(`data-ax="${i}"`, 'Odstrániť účet')}</div>`).join('')}
+          <div class="fiban">${esc(a.iban)}</div><input class="inp" data-an="${i}" value="${esc(a.name || '')}" placeholder="Názov">${kSel(a.k, `data-ak="${i}"`)}${del(`data-ax="${i}"`, 'Odstrániť účet')}</div>`).join('')}
         <div class="frow" style="grid-template-columns:minmax(0,1fr) minmax(0,.9fr) 44px"><input class="inp" id="fnib" placeholder="IBAN, napr. SK12 …" autocomplete="off" autocapitalize="characters" style="grid-column:1/-1">
           <input class="inp" id="fnan" placeholder="Názov (voliteľný)">${kSel('sav', 'id="fnak"')}<button class="add" id="fnadd" aria-label="Pridať účet">+</button></div></div>
       <p class="note">Pohyby na sporiaci a investičný účet sú sporenie (nie výdavky), pohyby z nich sú výbery zo sporenia. Prevody s tvojím bežným účtom sa ignorujú. IBAN-y sú len v dátach appky.</p>

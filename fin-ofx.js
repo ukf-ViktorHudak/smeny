@@ -11,6 +11,8 @@ const OFX = (() => {
   const unent = s => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) =>
     e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : +e.slice(1)) : (ENT[e.toLowerCase()] ?? m));
   const clean = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+  // maskované číslo karty (napr. 4405**1722, 400000******0000) sa nikdy neukladá ani nezobrazuje
+  const nocard = s => clean(String(s == null ? '' : s).replace(/\b\d{4,6}\*{2,}\d{2,4}\b/g, ''));
 
   /* ---------- Súbor → text (UTF-8, prípadne kódovanie z hlavičky) ---------- */
   function decode(buf) {
@@ -114,7 +116,7 @@ const OFX = (() => {
     let t = ty === 'CREDIT' || ty === 'DEP' || ty === 'INT' || ty === 'DIV' ? 'C' : ty === 'DEBIT' || ty === 'PAYMENT' || ty === 'POS' || ty === 'ATM' || ty === 'FEE' || ty === 'SRVCHG' || ty === 'CHECK' ? 'D' : null;
     if (!t) t = /^\s*-/.test(raw.TRNAMT) ? 'D' : 'C';                     // iné typy podľa znamienka
     const cur = clean(raw.CURRENCY).toUpperCase() || clean(def).toUpperCase() || 'EUR';
-    const c = card(raw.NAME), memo = clean(raw.MEMO);
+    const c = card(raw.NAME), memo = nocard(raw.MEMO);
     const iban = clean(raw.IBAN).replace(/\s/g, '').toUpperCase();
     const acct = clean(raw.ACCTID);
     const o = { d, t, a, cur, shop:'', memo, cat:null };
@@ -124,7 +126,7 @@ const OFX = (() => {
       o.tm = c.tm;
       if (c.fcur !== cur && isFinite(c.fa)) { o.fa = c.fa; o.fcur = c.fcur; }   // platba v cudzej mene
     } else {
-      o.shop = clean(clean(raw.NAME).replace(/\b\d{4,6}\*{2,}\d{2,4}\b/g, '')) || memo || '(bez popisu)';   // prevod: NAME = protistrana (maskovanú kartu nikdy neukladať)
+      o.shop = nocard(raw.NAME) || memo || '(bez popisu)';   // prevod: NAME = protistrana (maskovanú kartu nikdy neukladať)
     }
     if (iban) o.iban = iban; else if (acct && !/^0+$/.test(acct)) o.acct = acct + (clean(raw.BANKID) ? '/' + clean(raw.BANKID) : '');
     return o;
@@ -174,6 +176,6 @@ const OFX = (() => {
     return { st:'gap', miss, to:last };
   }
 
-  return { decode, parse, card, key, id, toTx, merge, ranges, month };
+  return { decode, parse, card, key, id, toTx, merge, ranges, month, nocard };
 })();
 if (typeof module !== 'undefined') module.exports = OFX;
