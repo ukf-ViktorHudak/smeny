@@ -24,6 +24,8 @@ const CAT = (() => {
     ['SPOTIFY', 'pred'], ['NETFLIX', 'pred'], ['APPLE.COM', 'pred'],
     ['DM DROGERIE', 'drog'], ['DR.MAX', 'zdr'], ['DECATHLON', 'sport'], ['ALZA', 'elek'], ['MCDONALD', 'rest'], ['WOLT', 'rest']];
 
+  const isDef = r => { const m = /^d(\d+)$/.exec(r && r.id || ''); const d = m && DEF_RULES[+m[1]]; return !!d && d[0] === r.q && d[1] === r.cat; };
+
   /* ---------- Vstavaný slovník obchodov ----------
      Platí až po ručnej voľbe, pravidle pre účet a vlastných pravidlách. Je len v kóde,
      do dát sa neukladá, takže doplnenie slovníka hneď platí aj pre staršie pohyby.
@@ -32,12 +34,12 @@ const CAT = (() => {
      Poradie rozhoduje: prvá zhoda vyhráva (napr. BOLT FOOD skôr než BOLT). */
   const DICT = [
     ['rest', 'BOLT FOOD, WOLT, FOODORA, DAME JIDLO, MCDONALD*, KFC, BURGER KING, SUBWAY, STARBUCKS, COSTA COFFEE, PIZZ*, RESTAURA*, RESTIK, RESTO, BISTRO, BUFET, KAVIAREN, KAFE, CAFE, CAFFE, CAFFE*, COFFEE, ESPRESSO, KEBAB, SUSHI, RAMEN, PUB, KRCMA, HOSTINEC, GRILL, BURGER*, JEDALEN, KANTINA, CUKRAREN, ZMRZLIN*, GELATO, FOOD TRUCK, PAPAS, VIVA PIZZA'],
-    ['jedlo', 'YEME, LIDL, BILLA, TESCO, KAUFLAND, COOP, JEDNOTA, FRESH, TERNO, KRAJ, CBA, LABAS, ALBERT, PENNY, POTRAVIN*, SAMOSKA, VEC ZA MALO, PEKAREN, PEKARNE, PEKARSTVO, MASIAREN, MASO, ZELENIN*, OVOCIE, DELIKATES*, BIOPOTRAVINY, POTRAVINY, MLIEKAREN, ROHLIK, KOSIK, POTRAVINAC, NONSTOP, VINOTEKA'],
+    ['jedlo', 'YEME, LIDL, BILLA, TESCO, KAUFLAND, COOP, JEDNOTA, FRESH, TERNO, KRAJ, CBA, LABAS, ALBERT, PENNY, POTRAVIN*, SAMOSKA, VEC ZA MALO, PEKAREN, PEKARNE, PEKARSTVO, MASIAREN, MASO, ZELENIN*, OVOCIE, DELIKATES*, BIOPOTRAVINY, POTRAVINY, MLIEKAREN, ROHLIK, KOSIK, POTRAVINAC, VINOTEKA, MERKURY MARKET'],
     ['benz', 'SLOVNAFT, OMV, SHELL, MOL, ORLEN, LUKOIL, JURKI, CERPACI*, BENZIN*, TANKOVANIE, NAFTA'],
-    ['dopr', 'BOLT, UBER, HOPIN, TAXI, DPB, IDS BK, IDSBK, DPMK, DPMZ, ZSSK, REGIOJET, FLIXBUS, SLOVAK LINES, ARRIVA, LEO EXPRESS, CESKE DRAHY, OBB, PARKING, PARKOVANIE, PARKOVISKO, PARKDOTS, EASYPARK, NDS, EZNAMKA, DIALNICN*, MYTO, RYANAIR, WIZZ*, BLINKEE, LIME, TIER, ANTIK'],
+    ['dopr', 'BOLT, UBER, HOPIN, TAXI, DPB, IDS BK, IDSBK, DPMK, DPMZ, ZSSK, REGIOJET, FLIXBUS, SLOVAK LINES, ARRIVA, LEO EXPRESS, CESKE DRAHY, OBB, PARKING, PARKOVANIE, PARKOVISKO, PARKDOTS, EASYPARK, NDS, EZNAMKA, DIALNICN*, MYTO, RYANAIR, WIZZ*, BLINKEE, LIME'],
     ['drog', 'DM, DM DROGERIE, DROGERI*, ROSSMANN, TETA, NOTINO, DOUGLAS, YVES ROCHER, MARIONNAUD, SEPHORA, FANN'],
     ['zdr', 'DR MAX, DRMAX, BENU, LEKAREN, LEKARNE, LEKARNA, PHARM*, ZUBN*, STOMATOLOG*, OPTIK*, OCNA OPTIKA, POLIKLIN*, NEMOCNIC*, AMBULANCI*, MEDIC*, SYNLAB, ALPHA MEDICAL, UNILABS'],
-    ['pred', 'SPOTIFY, NETFLIX, APPLE COM, ITUNES, ICLOUD, GOOGLE ONE, GOOGLE PLAY, YOUTUBE, DISNEY, HBO, VOYO, SKYLINK, MICROSOFT, OPENAI, CHATGPT, ANTHROPIC, CLAUDE AI, ADOBE, PATREON, AMAZON PRIME, AUDIBLE, DUOLINGO, ORANGE, TELEKOM, O2, 4KA, SWAN, TESCO MOBILE'],
+    ['pred', 'SPOTIFY, NETFLIX, APPLE COM, ITUNES, ICLOUD, GOOGLE ONE, GOOGLE PLAY, YOUTUBE, DISNEY, HBO, VOYO, SKYLINK, MICROSOFT, OPENAI, CHATGPT, ANTHROPIC, CLAUDE AI, ADOBE, PATREON, AMAZON PRIME, AUDIBLE, DUOLINGO, ORANGE, TELEKOM, O2, 4KA, SWAN, TESCO MOBILE, ANTIK TELECOM, ANTIK'],
     ['elek', 'ALZA, DATART, NAY, PLANEO, ELECTRO WORLD, ISTYLE, EURONICS, MALL SK, MOBILONLINE, CZC, ASBIS'],
     ['obl', 'H M, ZARA, RESERVED, PRIMARK, PEPCO, KIK, TAKKO, C A, NEW YORKER, BERSHKA, PULL BEAR, STRADIVARIUS, MANGO, CROPP, SINSAY, MOHITO, LINDEX, DEICHMANN, CCC, HUMANIC, ANSWEAR, ABOUT YOU, ZALANDO, SHEIN, TK MAXX, FOOTSHOP, TEXTIL*, OBUV, SECOND HAND, HUMANA'],
     ['sport', 'DECATHLON, SPORTISIMO, INTERSPORT, HERVIS, TOP4SPORT, A3 SPORT, FITNES*, GYM, POSILNOVN*, MULTISPORT, GOPASS, PLAVAREN, AQUAPARK, SPORT'],
@@ -45,8 +47,8 @@ const CAT = (() => {
     ['zab', 'CINEMA CITY, CINEMAX, KINO, STEAM, STEAMPOWERED, PLAYSTATION, PSN, XBOX, NINTENDO, TICKETPORTAL, TICKETMASTER, GOOUT, DIVADLO, MUZEUM, GALERIA UMENIA, BOWLING, BILIARD, MARTINUS, PANTA RHEI, KNIHY, KNIHKUP*, BOOKING, AIRBNB'],
   ];
   // jedno regulárne vyrážanie na kategóriu, slová oddelené medzerou alebo okrajom textu
-  const DRX = DICT.map(([cat, list]) => [cat, new RegExp('(?:^| )(?:' + list.split(',').map(w => w.trim()).filter(Boolean)
-    .map(w => w.endsWith('*') ? w.slice(0, -1) + '[A-Z0-9]*' : w).join('|') + ')(?= |$)')]);
+  const DRX = DICT.map(([cat, list]) => [cat, new RegExp('(?:^| )(' + list.split(',').map(w => w.trim()).filter(Boolean)
+    .map(w => w.endsWith('*') ? w.slice(0, -1) + '[A-Z0-9]*' : w).join('|') + ')(?= |$)', 'g')]);
   const flat = s => ' ' + nrm(s).replace(/[^A-Z0-9]+/g, ' ').trim() + ' ';
 
   /* ---------- Pomôcky ---------- */
@@ -75,21 +77,44 @@ const CAT = (() => {
   function prep(F) {
     const acc = {}; for (const a of F.accts) if (a && a.iban) acc[ibanN(a.iban)] = a;
     const cats = {}; for (const c of F.cats) cats[c.id] = c;
-    const rules = F.rules.map(r => ({ q:nrm(r.q), cat:r.cat })).filter(r => r.q && cats[r.cat]);
+    // Pravidlo platí od začiatku slova („ALZA“ chytí „WWW.ALZA.SK“, „OMV“ nechytí „KOMVIN“), krátky text do 3 znakov
+    // (napr. „DM“) len ako celé slovo. Predvolené pravidlá z fázy 4, ktoré používateľ nezmenil, sa preskočia: všetky sú
+    // v slovníku, ktorý je presnejší (BOLT FOOD sú Reštaurácie, „BOLTIK“ nie je Bolt). V dátach ostávajú bez zmeny.
+    const rules = F.rules.map((r, i) => { const q = nrm(r.q), f = flat(r.q).trim(); return { q, cat:r.cat, i, src:r.q, gen:generic(r.q), def:isDef(r),
+      rx:f ? new RegExp('(?:^| )' + f + (f.length <= 3 ? '(?= |$)' : '')) : null }; }).filter(r => r.rx && cats[r.cat]);
     const me = nrm(F.me).split(' ').filter(w => w.length > 1);
     return { F, acc, cats, rules, me, memo:{} };
   }
-  const desc = t => nrm(t.shop + ' ' + (t.memo || '') + ' ' + (t._nick || ''));
+  // popis pre pravidlá: pri platbe kartou len obchod (MEMO je tam iba „AP nakup POS / E-COMM“ a čas, spoločné pre všetky
+  // platby, takže pravidlo by podľa neho chytilo aj iné obchody), pri prevode aj popis platby
+  const desc = t => nrm(t.shop + ' ' + (t.card ? '' : t.memo || '') + ' ' + (t._nick || ''));
   // zobrazovaný názov: prezývka účtu, inak obchod / protistrana
   const label = (F, t) => (t.iban && F.nick && F.nick[t.iban]) || t.shop;
   // kategória zo slovníka (len ak kategória v appke ešte existuje). Hľadá sa len v názve obchodu / protistrany:
   // popis (MEMO) je pri karte len „AP nakup POS“, pri prevode text od človeka, a prezývky („teta“) sú moje
+  // Vyhráva najdlhšia zhoda zo všetkých kategórií („TESCO MOBILE“ → Predplatné, nie „TESCO“ → Jedlo).
   function dictCat(P, t) {
-    const s = flat(t.shop);
-    for (const [cat, rx] of DRX) if (P.cats[cat] && rx.test(s)) return cat;
+    const s = flat(t.shop); let best = null, bl = 0;
+    for (const [cat, rx] of DRX) {
+      if (!P.cats[cat]) continue;
+      rx.lastIndex = 0; let m;
+      while ((m = rx.exec(s))) { if (m[1].length > bl) { bl = m[1].length; best = cat; } rx.lastIndex = m.index + 1; }
+    }
+    return best;
+  }
+  function ruleHit(P, t) {
+    const x = t.iban && P.F.nick[t.iban] ? Object.assign({}, t, { _nick:P.F.nick[t.iban] }) : t, f = flat(desc(x));
+    for (const r of P.rules) {
+      if (r.gen) continue;                                 // „AP nakup“, „Platba“, jedno písmeno… nič nehovorí o obchode, chytilo by všetko
+      if (r.def) continue;                                 // nezmenené predvolené pravidlo: všetky sú v slovníku, ten je presnejší
+      if (r.rx.test(f)) return r;
+    }
     return null;
   }
-  function ruleCat(P, t) { const s = desc(t.iban && P.F.nick[t.iban] ? Object.assign({}, t, { _nick:P.F.nick[t.iban] }) : t); for (const r of P.rules) if (s.includes(r.q)) return r.cat; return null; }
+  function ruleCat(P, t) { const r = ruleHit(P, t); return r ? r.cat : null; }
+  // text pravidla, ktorý nič nehovorí o obchode („AP nakup POS“, „E-COMM“, „Platba“, jedno písmeno) – také pravidlo sa nevytvorí
+  const GEN = new Set('AP NAKUP POS E COMM ECOMM PLATBA PLATBY KARTOU KARTA KARTY EUR ZA NA Z SEPA PREVOD INKASO TRVALY PRIKAZ'.split(' '));
+  const generic = q => { const w = flat(q).trim().split(' ').map(x => x.replace(/\d/g, '')).filter(x => x && !GEN.has(x)); return !w.length || w.join('').replace(/[^A-Z]/g, '').length < 2; };
   // protistrana nesie moje meno (poradie slov nerozhoduje)
   function isMe(P, t) { if (!P.me.length || t.card) return false; const w = new Set(nrm(t.shop).split(' ')); return P.me.every(x => w.has(x)); }
 
@@ -122,8 +147,9 @@ const CAT = (() => {
       else if (lt) { const l = cls(P, t.rtx); o.cat = l && l.cat || NEZ; o.catBy = 'link'; }
       else if (tr && tr.cat && P.cats[tr.cat]) { o.cat = tr.cat; o.catBy = 'rule'; }
       else {
-        const c = ruleCat(P, t), d = c ? null : dictCat(P, t);
+        const r = ruleHit(P, t), c = r && r.cat, d = c ? null : dictCat(P, t);
         o.cat = c || d || NEZ; o.catBy = c ? 'rule' : d ? 'dict' : null;
+        if (r) { o.rq = r.src; o.ri = r.i; }               // ktoré pravidlo rozhodlo (zobrazí sa v detaile a v Nastaveniach)
       }
     }
     return o;
@@ -165,7 +191,7 @@ const CAT = (() => {
   /* ---------- Návrh textu pravidla z obchodu ---------- */
   // „SPOTIFY P2F3A1“ → „SPOTIFY“, „BILLA 113“ → „BILLA“ (koncové kódy s číslicami preč)
   function suggest(t) {
-    let s = String(t.shop || '').trim();
+    let s = String(t.shop || '').trim().replace(/^\d*[.,]?\d+ ?[A-Z]{3}\s+(?=\S)/, '');   // „.55EUR IDS BK“ → „IDS BK“
     while (/\s\S*\d\S*$/.test(s)) s = s.replace(/\s+\S*\d\S*$/, '');
     return s.trim() || String(t.shop || '').trim();
   }
@@ -182,7 +208,7 @@ const CAT = (() => {
       let k, g;
       if (t.iban && !t.card) { k = 'i:' + t.iban; g = { iban:t.iban, name:label(P.F, t) }; }
       else if (t.acct && !t.card) continue;
-      else { const q = suggest(t); if (!/[A-Za-zÀ-ž]/.test(q)) continue; k = 'q:' + nrm(q); g = { q, name:q }; }
+      else { const q = suggest(t); if (generic(q)) continue; k = 'q:' + nrm(q); g = { q, name:q }; }
       const o = G[k] || (G[k] = Object.assign({ key:k, n:0, sum:0, last:'' }, g));
       o.n++; o.sum += t.a; if (day(t) > o.last) o.last = day(t);
     }
@@ -192,6 +218,7 @@ const CAT = (() => {
   function setGroup(F, g, cat) {
     if (!cat || cat === NEZ || !F.cats.some(c => c.id === cat)) return false;
     if (g.iban) { F.trules[g.iban] = Object.assign({}, F.trules[g.iban], { ty:'exp', cat }); return true; }
+    if (generic(g.q)) return false;
     return !!addRule(F, g.q, cat);
   }
 
@@ -202,7 +229,11 @@ const CAT = (() => {
      Všetko sa počíta lokálne z dát v zariadení. Prevody na účet (mená ľudí) sa neporovnávajú. */
   const STOP = new Set(('SRO SPOL GMBH LTD INC CORP COM WWW HTTP HTTPS THE AND FOR PRE POS NAKUP PLATBA KARTA KARTOU ONLINE SHOP STORE ' +
     'PAYPAL SUMUP GOPAY STRIPE CENTRUM CENTER CITY SLOVAKIA SLOVENSKO SLOVENSKA BRATISLAVA KOSICE NITRA ZILINA PRESOV TRNAVA ' +
-    'BANSKA BYSTRICA TRENCIN MARTIN POPRAD PRAHA PRAGUE BRNO WIEN VIENNA EUR').split(' '));
+    'BANSKA BYSTRICA TRENCIN MARTIN POPRAD PRAHA PRAGUE BRNO WIEN VIENNA EUR ' +
+    // slová, ktoré nehovoria, aký je to obchod (spoločné pre rôzne druhy platieb)
+    'APLIKACIA APLIKACE APP APPS MOBIL MOBILNY MOBILE PAYMENT PAY ORDER OBJEDNAVKA EXPRES EXPRESS SERVIS SERVICE SERVICES ' +
+    'PREDAJNA PREDAJ OBCHOD PREVADZKA POBOCKA SPOLOCNOST SLUZBY GROUP HOLDING TRADE TRADING INTERNATIONAL EUROPE EU NAKUPY ' +
+    'COMM ECOMM INTERNET WEB SHOPPING').split(' '));
   const toks = s => [...new Set(flat(s).trim().split(' ').filter(w => w.length >= 3 && !/\d/.test(w) && !STOP.has(w)))];
   const shopLike = t => t.t === 'D' && (t.card || !t.iban);
   // slovo zodpovedá, ak je rovnaké alebo majú spoločný začiatok aspoň 6 znakov (RESTAURANT ~ RESTAURACIA)
@@ -259,6 +290,6 @@ const CAT = (() => {
     return true;
   }
 
-  return { label, SCHEMA, TYPES, TY_D, TY_C, KINDS, NEZ, nrm, ibanN, upgrade, prep, typeOf, cls, month, askOwn, isMe, suggest, addRule, addCat, delCat, setAcct, ruleCat, dictCat, groups, setGroup, similar };
+  return { label, SCHEMA, TYPES, TY_D, TY_C, KINDS, NEZ, nrm, ibanN, upgrade, prep, typeOf, cls, month, askOwn, isMe, suggest, addRule, addCat, delCat, setAcct, ruleCat, ruleHit, generic, dictCat, groups, setGroup, similar };
 })();
 if (typeof module !== 'undefined') module.exports = CAT;

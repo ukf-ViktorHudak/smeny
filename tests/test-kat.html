@@ -167,6 +167,51 @@ const NOV = '2026-11';
     eq('Nejasný návrh (slová z dvoch kategórií rovnako) sa neponúkne', sim('g1'), null);
     delete D.tx.k1; Q = CAT.prep(D);
     eq('Potvrdenie návrhu = pravidlo podľa obchodu', [CAT.setGroup(D, { q:CAT.suggest(D.tx.g1) }, sim('g1').cat), D.rules[0].q, (Q = CAT.prep(D), cc('g1'))], [true, 'GOLDEN ROOSTER', ['rest', 'rule']]);
+    // chyba z reálneho používania: pravidlo podľa spoločného MEMO („AP nakup …“) zaradilo rôzne obchody do jednej kategórie
+    const E = CAT.upgrade({ tx:{}, imp:[] }); E.rules = [];
+    const pk = CAT.addCat(E, 'Parkovanie');
+    const ad = (id, shop, memo, o) => { E.tx[id] = Object.assign({ d:'2026-10-29', t:'D', a:1, cur:'EUR', shop, memo, card:1 }, o); };
+    ad('e1', 'TEST OBCHOD A.S.', 'AP nakup E-COMM'); ad('e2', 'TEST LINKA, aplikacia', 'AP nakup E-COMM'); ad('e3', 'TESTMARKET GA 11-385', 'AP nakup POS');
+    ad('e4', 'PARKOVISKO TEST 12', 'AP nakup POS');
+    ad('e5', 'TEST OSOBA', 'AP nakup najom', { card:undefined, iban:'SK0000000000000000000004' });
+    E.rules.unshift({ id:'x1', q:'AP nakup', cat:pk }, { id:'x2', q:'A', cat:pk }, { id:'x3', q:'parkovisko', cat:pk });
+    let EP = CAT.prep(E);
+    eq('Pravidlo z MEMO („AP nakup“) ani jedno písmeno neplatí pre platby kartou iných obchodov',
+      ['e1', 'e2', 'e3'].map(i => CAT.cls(EP, i).cat === pk), [false, false, false]);
+    eq('Pravidlo podľa obchodu platí a detail ukáže, ktoré pravidlo rozhodlo', [CAT.cls(EP, 'e4').cat === pk, CAT.cls(EP, 'e4').rq], [true, 'parkovisko']);
+    E.rules.unshift({ id:'x4', q:'najom', cat:pk }); EP = CAT.prep(E);
+    eq('Pri prevode sa popis platby (MEMO) stále berie do úvahy, všeobecné pravidlo nie', [CAT.cls(EP, 'e5').cat === pk, CAT.cls(EP, 'e5').rq], [true, 'najom']);
+    eq('Všeobecný text pravidla sa rozpozná', ['AP nakup', 'AP nakup E-COMM', 'Platba', 'A', '.55EUR', 'IDS BK', 'DM', 'parkovisko'].map(CAT.generic), [true, true, true, true, true, false, false, false]);
+    eq('Zo všeobecného textu sa pravidlo cez Zaradiť nevytvorí', [CAT.setGroup(E, { q:'AP nakup POS' }, pk), E.rules.length], [false, 4]);
+    eq('Krátke pravidlo „DM“ chytí DM DROGERIE, nie DMX', (() => { const X = CAT.upgrade({ tx:{ a:{ d:'2026-10-01', t:'D', a:1, shop:'DM DROGERIE 0451', memo:'', card:1 }, b:{ d:'2026-10-01', t:'D', a:1, shop:'DMX TEST', memo:'', card:1 } }, imp:[] }); X.rules = [{ id:'r', q:'DM', cat:'zab' }]; const XP = CAT.prep(X); return [CAT.cls(XP, 'a').cat, CAT.cls(XP, 'b').cat]; })(), ['zab', 'nez']);
+    // široká kontrola automatického zaraďovania na vymyslených názvoch obchodov (slovník + predvolené pravidlá + cls)
+    const AU = CAT.upgrade({ tx:{}, imp:[] });
+    const AUC = [['YEME 12','jedlo'],['LIDL DAKUJEME 1234','jedlo'],['BILLA 113','jedlo'],['COOP GA PJ 11-385','jedlo'],['COOP Jednota Senec','jedlo'],['TESCO EXPRES','jedlo'],['TESCO MOBILE','pred'],['KAUFLAND SK 4410','jedlo'],['Fresh Market Ruzinov','jedlo'],['Potraviny u Mareka','jedlo'],['Pekaren Kolarova','jedlo'],['MERKURY MARKET','jedlo'],
+['Alza.cz a.s.','elek'],['WWW.ALZA.SK','elek'],['DATART 22','elek'],['NAY Elektrodom','elek'],
+['IDS BK, aplikacia','dopr'],['.55EUR IDS BK, aplikacia','dopr'],['ZSSK.SK','dopr'],['BOLT.EU/O/2612','dopr'],['Bolt Food','rest'],['UBER *TRIP','dopr'],['DPB MOBILNY LISTOK','dopr'],['EasyPark SK','dopr'],['Parkovisko Eurovea','dopr'],['RegioJet a.s.','dopr'],
+['SLOVNAFT 2211','benz'],['OMV 1102','benz'],['SHELL 12','benz'],
+['DM DROGERIE 0451','drog'],['dm drogerie markt','drog'],['ROSSMANN 33','drog'],
+['DR.MAX 0120','zdr'],['Lekaren Benu','zdr'],['BENU Lekaren','zdr'],
+['SPOTIFY P2F3A1','pred'],['NETFLIX.COM','pred'],['APPLE.COM/BILL','pred'],['Google One','pred'],['O2 SLOVAKIA','pred'],
+['McDonald\'s - Triblavin','rest'],['Pizzeria Mamma Mia','rest'],['Kaviaren Medena','rest'],['Bistro Stare mesto','rest'],['KFC Avion','rest'],['ROOSTER\'S CORNER',null],['6:57 AM, BA, Medena',null],
+['H&M 123','obl'],['ZARA SK','obl'],['B74 TEXTILE HOUSE OB','obl'],['DEICHMANN','obl'],
+['DECATHLON','sport'],['FITNESS GYM 24','sport'],['IKEA Bratislava','byv'],['HORNBACH','byv'],['CINEMA CITY','zab'],['STEAMPOWERED.COM','zab'],
+// falošné zhody, ktoré nesmú prejsť
+['KOMVIN SRO',null],['DMX TEST',null],['SPOMALENIE',null],['ALZAK s.r.o.',null],['COOPERATIVA',null],['BOLTIK hracky',null],['NAYADA',null],['MOLO bar',null],['OBIDVA',null],['SHELLY BEAUTY',null],['TETAPLAST',null],['Kinoteka',null],['BENEFITS4LIFE',null],['WWW.RADOST.SK',null],['10132 PODJAVORINSKEJ',null],['A.S. Holding',null],['ORANGERIE CAFE','rest'],
+    ];
+    const auBad = [];
+    for (const [shop, exp] of AUC) {
+      AU.tx = { x:{ d:'2026-10-01', t:'D', a:1, cur:'EUR', shop, memo:'AP nakup POS', card:1 } };
+      const c = CAT.cls(CAT.prep(AU), 'x'), got = c.cat === 'nez' ? null : c.cat;
+      if (got !== exp) auBad.push(`${shop}: ${got} (čakal ${exp})`);
+    }
+    eq(`Automatické zaradenie ${AUC.length} vymyslených obchodov (vrátane falošných zhôd ako KOMVIN, ALZAK, BOLTIK)`, auBad, []);
+    // návrh podľa podobných obchodov nesmie stavať na slovách, ktoré nehovoria o obchode
+    const SI = CAT.upgrade({ tx:{}, imp:[] }); let sn = 0;
+    for (const sh of ['IDS BK, aplikacia', 'Pizzeria Napoli', 'Kaviaren Slnko']) SI.tx['s' + sn++] = { d:'2026-10-01', t:'D', a:1, cur:'EUR', shop:sh, memo:'AP nakup E-COMM', card:1 };
+    const SP = CAT.prep(SI), simc = sh => { const r = CAT.similar(SP, { t:'D', card:1, shop:sh }); return r ? r.cat : null; };
+    eq('Podobnosť: „aplikacia“ ani „E-COMM“ nič nenavrhnú, meno podniku áno', [simc('MOBILNA APLIKACIA X'), simc('TEST, aplikacia'), simc('Napoli Trattoria')], [null, null, 'rest']);
+    eq('Návrh pravidla bez sumy na začiatku („.55EUR IDS BK“)', CAT.suggest({ shop:'.55EUR IDS BK, aplikacia' }), 'IDS BK, aplikacia');
     ok('V dátach nie sú maskované karty', !/\*{3}/.test(JSON.stringify(F)));
   } catch (e) { ok('Test spadol', false, e.stack || e.message); }
 
