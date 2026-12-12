@@ -90,6 +90,9 @@ const FIN = (() => {
   /* ---------- Výdavky ---------- */
   const abar = `<div class="appn"><i>${ICO.wal}</i>Financie</div>`;   // názov appky hore (späť na Úvod vedie tlačidlo vedľa lišty)
   const empty = (ico, t, s, extra) => `<div class="card fempty">${ico}<b>${t}</b><span>${s}</span>${extra || ''}</div>`;
+  // režim „iba Financie“ (FINONLY z index.html): príjem sa berie z pohybov typu „Príjem“ vo výpise, nie zo smien
+  const FO = typeof FINONLY !== 'undefined' && FINONLY;
+  if (FO) CAT.TYPES.inc = 'Príjem (výplata)';
   const TY = CAT.TYPES, NEZ = CAT.NEZ;
   let P = CAT.prep(F);
   const re = () => { P = CAT.prep(F); };
@@ -257,6 +260,7 @@ const FIN = (() => {
   // príjem zo smien za mesiac: to isté číslo ako v Prehľade smien (čistý odhad, bez daní hrubý),
   // dáta smien sa len čítajú cez stats() z index.html, nič sa v nich nemení
   function smInc(y, m) {
+    if (FO) { const v = SUM.totals(P, `${y}-${String(m + 1).padStart(2, '0')}`).inc; return v > 0 ? { v, vyp:true, net:true, tips:0 } : null; }
     if (typeof stats !== 'function' || typeof S === 'undefined') return null;
     const R = stats(y, m); if (!S.cats.some(c => R.P[c.id] && R.P[c.id].d)) return null;
     return { v:Math.round((S.tax.on ? R.net : R.earn) * 100) / 100, net:!!S.tax.on, tips:R.tips };
@@ -279,7 +283,7 @@ const FIN = (() => {
   const ins = (k, ic, t, s, go) => `<button class="fin1"${go ? ` data-fins="${go}"` : ''}><span class="fic ${k}">${ic}</span><span class="t"><b>${esc(t)}</b><span>${esc(s)}</span></span>${go ? `<span class="ch">${ICO.r}</span>` : ''}</button>`;
   // hlavná práca mesiaca (najviac odpracovaných dní) a jej sadzba zo smien – len čítanie
   function mainJob(y, m) {
-    if (typeof stats !== 'function' || typeof S === 'undefined' || typeof cv !== 'function') return null;
+    if (FO || typeof stats !== 'function' || typeof S === 'undefined' || typeof cv !== 'function') return null;
     const R = stats(y, m), mk = mkey(); let best = null;
     for (const c of S.cats) { const p = R.P[c.id], v = cv(c, mk); if (c.work && p && p.d && v.rate > 0 && (!best || p.d > best.d)) best = { d:p.d, name:c.name, h:c.h, pay:c.pay, rate:v.rate }; }
     return best;
@@ -323,9 +327,10 @@ const FIN = (() => {
     let h = '';
     if (has && I) {
       const bal = r2(I.v - s.net - s.netSav), neg = bal < 0, sofar = !X.full ? 'zatiaľ ' : '';
-      h += `<div class="card fhero"><div class="k">${neg ? 'Minul si viac, ako si zarobil' : sofar ? 'Zatiaľ ti zostalo' : 'Zostalo ti'}</div>
+      h += `<div class="card fhero"><div class="k">${I.vyp ? (neg ? 'Výdavky sú vyššie ako príjem' : sofar ? 'Zatiaľ zostalo z príjmu' : 'Zostalo z príjmu') : neg ? 'Minul si viac, ako si zarobil' : sofar ? 'Zatiaľ ti zostalo' : 'Zostalo ti'}</div>
         <div class="v ${neg ? 'neg' : 'pos'}">${eur(bal)}</div>
-        <div class="s">Zo smien si ${sofar}zarobil <b>${eur0(I.v)}</b>${I.net ? ' (čistý odhad)' : ' (hrubý, bez odvodov)'}, minul <b>${eur0(s.net)}</b> a odložil <b>${eur0(s.netSav)}</b>.</div>`;
+        <div class="s">${I.vyp ? `Príjem z výpisu <b>${eur0(I.v)}</b>, minuté <b>${eur0(s.net)}</b>, odložené <b>${eur0(s.netSav)}</b>.`
+          : `Zo smien si ${sofar}zarobil <b>${eur0(I.v)}</b>${I.net ? ' (čistý odhad)' : ' (hrubý, bez odvodov)'}, minul <b>${eur0(s.net)}</b> a odložil <b>${eur0(s.netSav)}</b>.`}</div>`;
       if (I.v > 0 && s.net >= 0 && s.netSav >= 0 && !neg) {
         const p = v => (v / I.v * 100);
         h += `<div class="fsplit"><i class="e" style="width:${p(s.net).toFixed(1)}%"></i><i class="v" style="width:${p(s.netSav).toFixed(1)}%"></i><i class="z" style="width:${p(bal).toFixed(1)}%"></i></div>
@@ -333,13 +338,13 @@ const FIN = (() => {
       }
       h += `</div>`;
     } else if (has) {
-      h += `<div class="card fhero"><div class="k">Minuté</div><div class="v">${eur(s.net)}</div><div class="s">${s.netSav ? `Odložené <b>${eur0(s.netSav)}</b>. ` : ''}Za tento mesiac nie sú v Smenách žiadne smeny, preto zostatok nepočítam.</div></div>`;
+      h += `<div class="card fhero"><div class="k">Minuté</div><div class="v">${eur(s.net)}</div><div class="s">${s.netSav ? `Odložené <b>${eur0(s.netSav)}</b>. ` : ''}${FO ? 'V tomto mesiaci zatiaľ nie je žiadny príjem (pohyb typu Príjem), preto zostatok nepočítam.' : 'Za tento mesiac nie sú v Smenách žiadne smeny, preto zostatok nepočítam.'}</div></div>`;
     } else {
       h += `<div class="card fhero"><div class="k">Za tento mesiac nie je výpis</div><div class="v">${I ? eur(I.v) : '—'}</div><div class="s">${I ? `Toľko si ${I.net ? 'podľa odhadu čisto ' : ''}zarobil zo smien. Výdavky uvidíš po importe výpisu.` : 'Importuj výpis vo Výdavkoch.'}</div></div>`;
       return h + statLine(X);
     }
     const ex = [];
-    if (s.inc) ex.push(`ostatné príjmy +${eur(s.inc)} (nie sú v príjme)`);
+    if (s.inc && !FO) ex.push(`ostatné príjmy +${eur(s.inc)} (nie sú v príjme)`);
     if (I && I.tips) ex.push(`tringelty +${eur(I.tips)} (nie sú v príjme)`);
     if (ex.length) h += `<p class="note">${ex.join(' · ').replace(/^./, m => m.toUpperCase())}</p>`;
     h += statLine(X);
@@ -422,10 +427,10 @@ const FIN = (() => {
         h += `<div class="card fhero"><div class="k">${ok.length === 1 ? 'Za 1 mesiac' : ok.length < 5 ? `Za posledné ${ok.length} mesiace` : `Za posledných ${ok.length} mesiacov`} ti mesačne zostáva v priemere</div><div class="v ${avg < 0 ? 'neg' : 'pos'}">${eur0(avg)}</div>
           <div class="s">${cur.bal != null ? `${MN[vm]} je ${cur.bal >= avg ? 'nad' : 'pod'} priemerom o <b>${eur0(Math.abs(cur.bal - avg))}</b>${cur.part ? ' (zatiaľ)' : ''}. ` : ''}${savT ? `Za ten čas si odložil spolu <b>${eur0(savT)}</b>.` : ''}</div></div>`;
         const vals = T.map(o => o.bal), m2 = Math.max(1, ...vals.filter(v => v != null).map(Math.abs));
-        h += `<div class="fh2">Čo ti zostalo každý mesiac</div><p class="fsub">Príjem zo smien − výdavky − sporenie. Čiarkovaná čiara je priemer.</p>
+        h += `<div class="fh2">Čo ti zostalo každý mesiac</div><p class="fsub">Príjem ${FO ? 'z výpisu' : 'zo smien'} − výdavky − sporenie. Čiarkovaná čiara je priemer.</p>
           <div class="card fch"><div class="fbars">${T.map((o, i) => `<div class="${i === T.length - 1 ? 'cur' : ''}"><em>${o.bal == null ? '—' : eur0(o.bal)}</em><i class="${o.bal < 0 ? 'neg' : ''}" style="height:calc((100% - 44px) * ${o.bal == null ? 0 : (Math.abs(o.bal) / m2).toFixed(3)})"></i><small>${MS[+o.x.slice(5) - 1]}</small></div>`).join('')}
           ${avg > 0 ? `<span class="avg" style="bottom:calc(22px + (100% - 44px) * ${(avg / m2).toFixed(3)})"></span>` : ''}</div></div>`;
-      } else h += `<div class="card fhero"><div class="k">Mesačne minieš v priemere</div><div class="v">${eur0(r2(T.filter(o => o.exp != null).reduce((a, o) => a + o.exp, 0) / Math.max(1, T.filter(o => o.exp != null).length)))}</div><div class="s">Zostatok nepočítam, lebo v Smenách nie sú smeny za tieto mesiace.</div></div>`;
+      } else h += `<div class="card fhero"><div class="k">Mesačne minieš v priemere</div><div class="v">${eur0(r2(T.filter(o => o.exp != null).reduce((a, o) => a + o.exp, 0) / Math.max(1, T.filter(o => o.exp != null).length)))}</div><div class="s">${FO ? 'Zostatok nepočítam, lebo v týchto mesiacoch nie je žiadny príjem.' : 'Zostatok nepočítam, lebo v Smenách nie sú smeny za tieto mesiace.'}</div></div>`;
       const c = v => v == null ? '—' : eur0(v);
       h += `<div class="fh2">Mesiac po mesiaci</div><div class="card list"><table class="ftab2"><tr><th></th><th>Príjem</th><th>Výdavky</th><th>Zostalo</th></tr>
         ${T.slice().reverse().map(o => `<tr><td>${MS[+o.x.slice(5) - 1]} ${o.x.slice(2, 4)}${o.part ? '*' : ''}</td><td>${c(o.inc)}</td><td>${c(o.exp)}</td><td class="${o.bal == null ? '' : o.bal < 0 ? 'neg' : 'pos'}">${c(o.bal)}</td></tr>`).join('')}</table></div>
@@ -545,6 +550,12 @@ const FIN = (() => {
     const tr = Object.entries(F.trules);
     $('fset').innerHTML = `<div class="ptop"><button class="back" data-back>${ICO.l}Výdavky</button></div>
       <div class="ph"><h1>Nastavenia Financií</h1></div>
+      <div class="sec">Appka v tomto zariadení</div>
+      <div class="list">
+        <label class="li"><span class="f">Iba Financie (bez Smien)</span><input type="checkbox" class="sw" id="fonly"${FO ? ' checked' : ''}></label>
+        <button class="li" id="fsyn"><span class="f">Synchronizácia a prihlásenie</span><span class="r">${typeof syLabel === 'function' ? syLabel() : ''}</span>${ICO.chev}</button>
+      </div>
+      <p class="note">Iba Financie: appka sa otvorí rovno vo Financiách, bez Úvodu a Smien, a príjem sa počíta z pohybov typu „Príjem (výplata)“ vo výpise. Prichádzajúcu výplatu raz označ ako Príjem a zapni „Vždy takto pre účet“. Platí len pre toto zariadenie.</p>
       <div class="sec">Moje meno</div>
       <div class="list"><div class="frow" style="grid-template-columns:1fr"><input class="inp" id="fme" placeholder="Meno a priezvisko ako vo výpise" value="${esc(F.me)}" autocomplete="off"></div></div>
       <p class="note">Podľa mena appka spozná prevody z tvojich iných účtov a opýta sa, či je účet tvoj. Uloží sa len v dátach appky v tomto zariadení.</p>
@@ -593,12 +604,17 @@ const FIN = (() => {
       save(); redraw(); toast('Účet pridaný'); return;
     }
     if (t.closest('#fbexp')) { exportBk(); return; }
+    if (t.closest('#fsyn')) { closePush(); setTimeout(() => { drawSync(); openPush('pSync'); checkLogin(); }, 80); return; }
     if (t.closest('#fbimp')) { bi.click(); return; }
     if (t.closest('#fncadd')) { if (CAT.addCat(F, $('fncat').value)) { save(); redraw(); } return; }
     if (t.closest('#fnradd')) { if (CAT.addRule(F, $('fnrq').value, $('fnrc').value)) { save(); redraw(); toast('Pravidlo pridané'); } }
   });
   $('fset').addEventListener('change', e => {
     const el = e.target, d = el.dataset;
+    if (el.id === 'fonly') {
+      if (!confirm(el.checked ? 'Prepnúť toto zariadenie na „Iba Financie“? Smeny sa skryjú (dáta smien ostanú), appka sa znova načíta.' : 'Vrátiť Smeny a Úvod? Appka sa znova načíta.')) { el.checked = !el.checked; return; }
+      setMode(el.checked ? 'fin' : 'full'); if (!el.checked) { UI.part = 'home'; saveUI(); } location.reload(); return;
+    }
     if (el.id === 'fme') { F.me = el.value.trim().slice(0, 80); save(); redraw(); return; }
     if (d.an != null) { const a = F.accts[+d.an]; if (a) { a.name = el.value.trim().slice(0, 40); save(); redraw(); } return; }
     if (d.ak != null) { const a = F.accts[+d.ak]; if (a) { a.k = el.value; save(); redraw(); } return; }
