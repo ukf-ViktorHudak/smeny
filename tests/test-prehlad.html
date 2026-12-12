@@ -123,6 +123,27 @@ const NOV = '2026-11';
     ok('Stĺpcový graf: 5 stĺpcov, záporný zostatok, bez NaN', (bs.match(/<rect/g) || []).length === 5 && bs.includes('class="bl"') && !/NaN|undefined|Infinity/.test(bs), bs);
     eq('Posledných n mesiacov', [SUM.lastMks('2026-02', 3), SUM.addMk('2026-12', 1)], [['2025-12', '2026-01', '2026-02'], '2027-01']);
 
+    // ---------- Prehľadnejší Prehľad: priemer kategórií a vety ----------
+    const CA = SUM.catAvg(P, [NOV]), sN = SUM.totals(P, NOV);
+    eq('Priemer kategórií za 1 mesiac = súčty mesiaca', CA, { n:1, avg:sN.byCat });
+    eq('Priemer bez mesiacov je prázdny', SUM.catAvg(P, []), { n:0, avg:{} });
+    eq('Priemer z mesiaca bez pohybov sa delí počtom mesiacov', SUM.catAvg(P, [NOV, '2026-10']).avg[Object.keys(sN.byCat)[0]], r2(sN.byCat[Object.keys(sN.byCat)[0]] / 2));
+    const base = { a:[100, 300, 500], b:[200, 400, 650, 700], upTo:3, n:30, full:false, byCat:{ jed:300, byv:250 }, avg:{ jed:200, byv:250 }, mon:11,
+      name:id => ({ jed:'Jedlo', byv:'Bývanie' })[id], shop:() => ({ name:'LIDL', n:4 }), rec:[], work:null, job:null, day:null };
+    let V = SUM.insights(base);
+    eq('Veta o tempe: menej ako minule k rovnakému dňu', [V[0].k, V[0].t, V[0].s], ['good', 'Míňaš menej ako minulý mesiac', 'K 3. dňu o 150 € menej.']);
+    eq('Kategória nad priemerom (o 100 €), s obchodom; bývanie ako zvyčajne sa neukáže', V.slice(1).map(o => [o.k, o.t, o.s]), [['bad', 'Jedlo: o 100 € viac ako zvyčajne', '300 € tento mesiac, priemer je 200 €. Najviac LIDL (4×).']]);
+    V = SUM.insights(Object.assign({}, base, { byCat:{ jed:150, byv:250 }, full:true, a:[100, 300, 400], b:[100, 300, 410] }));
+    eq('Pri úplnom mesiaci aj kategória pod priemerom; malý rozdiel = „podobne“', V.map(o => o.t), ['Míňaš podobne ako minulý mesiac', 'Jedlo: o 50 € menej ako zvyčajne']);
+    V = SUM.insights(Object.assign({}, base, { byCat:{ jed:150 }, full:false, b:null }));
+    eq('Pri neúplnom mesiaci sa pokles kategórie neukáže (mesiac ešte beží) a bez minulého mesiaca nie je tempo', V, []);
+    V = SUM.insights(Object.assign({}, base, { a:new Array(15).fill(0).map((_, i) => (i + 1) * 20), b:new Array(30).fill(0).map((_, i) => (i + 1) * 30), upTo:15, avg:null }));
+    ok('Odhad do konca mesiaca od 10. dňa (300 € za 15 dní → 600 €)', V[0].s.endsWith('mesiac skončíš okolo 600 €.'), V[0].s);
+    V = SUM.insights(Object.assign({}, base, { b:null, avg:null, rec:[{ name:'NETFLIX.COM', mon:9.99 }, { name:'O2', mon:15 }], work:{ v:11.73, unit:'d' }, job:{ name:'Bar', pay:'day', rate:72 }, day:{ d:24, a:277, name:'Nájom', ta:250 } }));
+    eq('Pravidelné platby, prepočet na prácu, najdrahší deň', V.map(o => o.t + ' | ' + o.s), ['Pravidelné platby: 24,99 € mesačne | NETFLIX.COM, O2 = 300 € za rok.', 'Výdavky ťa stáli 11,7 dňa práce | Pri dennej sadzbe 72,00 € (Bar) zo smien, hrubá suma.', 'Najdrahší deň: 24. 11. | 277 €, z toho Nájom 250 €.']);
+    eq('Dni a hodiny práce slovom', [{ v:1, unit:'d' }, { v:3, unit:'d' }, { v:5, unit:'d' }, { v:2.5, unit:'d' }, { v:7.25, unit:'h' }].map(SUM.workTxt), ['1 deň', '3 dni', '5 dní', '2,5 dňa', '7,3 h']);
+    ok('Najviac 5 viet', SUM.insights(Object.assign({}, base, { byCat:{ jed:300, byv:400, a1:100 }, rec:[{ name:'X', mon:5 }], work:{ v:2, unit:'d' }, job:{ name:'B', pay:'day', rate:1 }, day:{ d:1, a:5 } })).length === 5);
+
     // Prehľad nič neukladá
     delete F.tx[kov].ty; F.tx[kov].cat = null;              // vrátenie ručnej voľby z testu
     eq('Výpočty Prehľadu dáta nezmenia', JSON.stringify(F), before);

@@ -203,6 +203,68 @@ const SUM = (() => {
     return `<svg class="fbar" viewBox="0 0 ${W} ${H}" role="img">${h}</svg>`;
   }
 
-  return { addMk, lastMks, daily, dayTx, dow, recurring, workCost, bars, totals, cards, covDays, delta, cum, shops, biggest, shopName, donut, line, nice, dim, prevMk };
+  /* =====================================================================
+     Prehľadnejší Prehľad: priemer kategórií a vety „Čo z toho vyplýva“
+     ===================================================================== */
+  // priemerné výdavky po kategóriách za mesiace ms (volajúci vyberie len mesiace s úplným výpisom)
+  function catAvg(P, ms) {
+    const avg = {}; if (!ms.length) return { n:0, avg };
+    for (const mk of ms) { const s = totals(P, mk); for (const k in s.byCat) avg[k] = (avg[k] || 0) + s.byCat[k]; }
+    for (const k in avg) avg[k] = r2(avg[k] / ms.length);
+    return { n:ms.length, avg };
+  }
+  const e0 = v => Math.round(v).toLocaleString('sk-SK') + ' €';
+  const e2 = v => v.toLocaleString('sk-SK', { minimumFractionDigits:2, maximumFractionDigits:2 }) + ' €';
+  const n1 = v => (Math.round(v * 10) / 10).toLocaleString('sk-SK');
+  // „11,7 dňa“, „3 dni“, „1 deň“, „42 h“
+  function workTxt(x) {
+    if (!x) return '';
+    if (x.unit === 'h') return `${n1(x.v)} h`;
+    const r = Math.round(x.v * 10) / 10;
+    return `${n1(x.v)} ${r === 1 ? 'deň' : r % 1 ? 'dňa' : r >= 2 && r <= 4 ? 'dni' : 'dní'}`;
+  }
+  // o = { a, b, upTo, n, full, byCat, avg (alebo null), name(id), shop(id) → {name,n}|null,
+  //       rec (recurring), work ({v,unit}|null), job ({name,pay,rate}|null), day ({d,a,name,ta}|null), mon (číslo mesiaca 1–12) }
+  // vráti najviac 5 viet [{k:'good'|'bad'|'inf', ic, t, s, go}]
+  function insights(o) {
+    const out = [], inc = [], dec = [];
+    // tempo oproti minulému mesiacu (rovnaký deň)
+    let tempo = null;
+    if (o.upTo > 0 && o.b && o.b.length) {
+      const d = Math.min(o.upTo, o.b.length), ai = o.a[o.upTo - 1], bi = o.b[d - 1], df = ai - bi;
+      const fc = !o.full && o.upTo >= 10 && o.upTo < o.n ? ` Ak to tak pôjde ďalej, mesiac skončíš okolo ${e0(ai / o.upTo * o.n)}.` : '';
+      if (bi > 0 && Math.abs(df) >= Math.max(10, bi * 0.05)) {
+        const less = df < 0;
+        tempo = { k:less ? 'good' : 'bad', ic:less ? '↓' : '↑', t:`Míňaš ${less ? 'menej' : 'viac'} ako minulý mesiac`,
+          s:(o.full ? `Za celý mesiac o ${e0(Math.abs(df))} ${less ? 'menej' : 'viac'}.` : `K ${d}. dňu o ${e0(Math.abs(df))} ${less ? 'menej' : 'viac'}.`) + fc, go:'cum' };
+      } else if (bi > 0) tempo = { k:'inf', ic:'=', t:'Míňaš podobne ako minulý mesiac', s:`K ${d}. dňu ${e0(ai)}, minule ${e0(bi)}.` + fc, go:'cum' };
+    }
+    if (tempo) out.push(tempo);
+    // kategórie nad / pod priemerom
+    if (o.avg) {
+      const ids = new Set(Object.keys(o.byCat).concat(Object.keys(o.avg)));
+      for (const id of ids) {
+        if (id === CAT.NEZ) continue;
+        const cur = Math.max(0, o.byCat[id] || 0), av = o.avg[id] || 0, df = cur - av, th = Math.max(15, av * 0.15);
+        if (df >= th) inc.push({ id, cur, av, df }); else if (o.full && -df >= th && av > 0) dec.push({ id, cur, av, df });
+      }
+      inc.sort((x, y) => y.df - x.df); dec.sort((x, y) => x.df - y.df);
+      for (const c of inc.slice(0, 2)) {
+        const sh = o.shop(c.id);
+        out.push({ k:'bad', ic:'↑', t:c.av ? `${o.name(c.id)}: o ${e0(c.df)} viac ako zvyčajne` : `${o.name(c.id)}: nové výdavky`,
+          s:(c.av ? `${e0(c.cur)} tento mesiac, priemer je ${e0(c.av)}.` : `${e0(c.cur)} tento mesiac, predtým tu nebolo nič.`) + (sh ? ` Najviac ${sh.name} (${sh.n}×).` : ''), go:'k' });
+      }
+    }
+    if (o.rec && o.rec.length) {
+      const sm = r2(o.rec.reduce((a, x) => a + x.mon, 0)), nm = o.rec.slice(0, 3).map(x => x.name).join(', ') + (o.rec.length > 3 ? ' …' : '');
+      out.push({ k:'inf', ic:'↻', t:`Pravidelné platby: ${e2(sm)} mesačne`, s:`${nm} = ${e0(sm * 12)} za rok.`, go:'t' });
+    }
+    for (const c of dec.slice(0, 1)) out.push({ k:'good', ic:'↓', t:`${o.name(c.id)}: o ${e0(-c.df)} menej ako zvyčajne`, s:`${e0(c.cur)} tento mesiac, priemer je ${e0(c.av)}.`, go:'k' });
+    if (o.work && o.job) out.push({ k:'inf', ic:'⏱', t:`Výdavky ťa stáli ${workTxt(o.work)} práce`, s:`Pri ${o.job.pay === 'hour' ? 'hodinovej' : 'dennej'} sadzbe ${e2(o.job.rate)} (${o.job.name}) zo smien, hrubá suma.`, go:'' });
+    if (o.day && o.day.a > 0) out.push({ k:'inf', ic:'!', t:`Najdrahší deň: ${o.day.d}. ${o.mon}.`, s:`${e0(o.day.a)}${o.day.name ? `, z toho ${o.day.name} ${e0(o.day.ta)}` : ''}.`, go:'cal' });
+    return out.slice(0, 5);
+  }
+
+  return { catAvg, insights, workTxt, addMk, lastMks, daily, dayTx, dow, recurring, workCost, bars, totals, cards, covDays, delta, cum, shops, biggest, shopName, donut, line, nice, dim, prevMk };
 })();
 if (typeof module !== 'undefined') module.exports = SUM;
