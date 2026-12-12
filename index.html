@@ -295,6 +295,14 @@ body.light .fheat .hx{background:rgba(215,0,21,calc(var(--a) * .7))}
 .fcb .sq{width:10px;height:10px;border-radius:3px}
 .fcb .tr{height:8px;border-radius:4px;background:var(--field);margin:7px 0 5px}.fcb .tr i{display:block;height:100%;min-width:3px;border-radius:4px;background:hsl(var(--h),75%,60%)}body.light .fcb .tr i{background:hsl(var(--h),70%,52%)}.fcb .tr i.gray{background:var(--mut2)}
 .fcb .d{font-size:12.5px;color:var(--mut)}.fcb .d.up{color:var(--red)}.fcb .d.dn{color:var(--green)}
+.flh{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.flh .lnk{font-size:15px;min-height:28px}
+.fcb .top .a small{font-weight:500;font-size:13px}.fcb .d.wr{color:#ffb340}body.light .fcb .d.wr{color:#B25000}.fcb .d2{font-size:12.5px;color:var(--mut);line-height:1.4;margin-top:2px}
+.fcb .d .ln{color:var(--mut)}.fcb .d .lw{color:#ffb340}body.light .fcb .d .lw{color:#B25000}.fcb .d .lo{color:var(--red)}
+.fcb .tr.flt{position:relative}.fcb .tr.flt i.ok{background:var(--green)}.fcb .tr.flt i.pace,.fcb .tr.flt i.warn{background:#ffb340}.fcb .tr.flt i.over{background:var(--red)}
+.fcb .tr.flt b{position:absolute;left:80%;top:-2px;bottom:-2px;width:2px;border-radius:1px;background:var(--mut2)}
+.flsg{padding:12px 0;border-top:1px solid var(--line);font-size:13.5px;line-height:1.4;color:var(--mut)}.flsg b{display:block;font-size:15px;color:var(--tx);margin-bottom:2px}
+.flsg .bt{display:flex;gap:8px;margin-top:10px}.flsg .btn{flex:1;height:40px;font-size:14px;background:var(--field);color:var(--tx)}.flsg .btn.blue{background:var(--acc);color:#fff}
+.flin{display:flex;align-items:center;gap:6px}.flin .inp{text-align:right;height:40px}.flin span{color:var(--mut)}
 .fsh .f small{display:block;margin:0;font-size:13px}
 .fbars{display:flex;align-items:flex-end;gap:8px;height:180px;position:relative}
 .fbars>div{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px}
@@ -2110,6 +2118,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 <script src="fin-cat.js"></script>
 <script src="fin-sync.js"></script>
 <script src="fin-sum.js"></script>
+<script src="fin-lim.js"></script>
 <script src="fin.js"></script>
 </body>
 </html>

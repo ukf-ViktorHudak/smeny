@@ -52,7 +52,7 @@ const sums = d => { const s = CAT.month(CAT.prep(d.F), NOV); return [s.net, s.ne
     const A = dev(clone(old));
     const Ac = clone(A.F); delete Ac.mod;
     eq('Nová verzia: existujúce dáta ostanú, pribudne len prázdne mod', [JSON.stringify(Ac) === before, A.F.mod], [true, {}]);
-    eq('Dokument: 47 pohybov, 1 import, nastavenia, schéma', (() => { const d = FSYNC.build(A.F), k = Object.keys(d.items); return [d.kind, d.schema, k.filter(x => x.startsWith('t:')).length, k.filter(x => x.startsWith('i:')).length, ['cats', 'rules', 'accts', 'trules', 'notMine', 'me', 'nick'].every(x => k.includes(x))]; })(), ['fin', 2, 47, 1, true]);
+    eq('Dokument: 47 pohybov, 1 import, nastavenia, schéma', (() => { const d = FSYNC.build(A.F), k = Object.keys(d.items); return [d.kind, d.schema, k.filter(x => x.startsWith('t:')).length, k.filter(x => x.startsWith('i:')).length, ['cats', 'rules', 'accts', 'trules', 'notMine', 'me', 'nick', 'lim'].every(x => k.includes(x))]; })(), ['fin', 3, 47, 1, true]);
     ok('Lokálne a neznáme polia (mod, fsync, lastExport, buduce) nejdú na GitHub', (() => { A.F.lastExport = 1; const k = Object.keys(FSYNC.build(A.F).items); delete A.F.lastExport; return !k.some(x => /^(mod|fsync|lastExport|buduce|schema)$/.test(x)); })());
 
     // prvé zariadenie odošle, druhé (prázdne) dostane všetko

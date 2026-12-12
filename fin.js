@@ -15,6 +15,8 @@
    Prehľadnejšie obrazovky: Prehľad má záložky Mesiac | Kategórie | Trendy,
    hore jedno hlavné číslo a vety „Čo z toho vyplýva“ (SUM.insights);
    Výdavky majú jedno číslo, riadok „Treba sa pozrieť“ a filter ako čipy.
+   Fáza 8 (časť): mesačné limity na kategórie (fin-lim.js) – karta Limity
+   v Prehľade (Mesiac), úprava v paneli Limity, návrh nového limitu.
    Dáta sú pod vlastným kľúčom planovac-fin (dáta smien planovac-m sa tu
    nemenia; Prehľad z nich len číta odhad zárobku cez stats()). Úložisko ST je to isté ako pri smenách, takže
    pri dočasnom prihlásení idú aj Financie len do sessionStorage.
@@ -32,8 +34,8 @@ const FIN = (() => {
   // { schema:2, tx:{ id:{d,pd,tm,t:'D'|'C',a,cur,fa,fcur,shop,memo,iban,acct,card,at,
   //                       ručne: cat, ty, rtx (nákup, ku ktorému patrí vrátenie), note, off (nezapočítavať)} },
   //   imp:[{from,to,at,n,dup,est}], cats:[{id,name,h}], rules:[{id,q,cat}], accts:[{iban,name,k:'sav'|'inv'|'cur'}],
-  //   trules:{ IBAN:{ty,cat} }, notMine:[IBAN], me:'meno', nick:{ IBAN:'prezývka' } }
-  // Schéma 1 → 2: len pribudnú cats, rules, accts, trules, notMine, me (pohyby sa nemenia).
+  //   trules:{ IBAN:{ty,cat} }, notMine:[IBAN], me:'meno', nick:{ IBAN:'prezývka' }, lim:{ kategória:{a,no} } }
+  // Schéma 1 → 2: len pribudnú cats, rules, accts, trules, notMine, me (pohyby sa nemenia). 2 → 3: pribudne lim.
   let F, broken = false;
   function norm(o) {
     const n = { schema:SCHEMA, tx:{}, imp:[] };
@@ -274,7 +276,7 @@ const FIN = (() => {
     const fc = $('fchips').querySelector('.fon'); if (fc && fc.offsetLeft > $('fchips').clientWidth - 40) $('fchips').scrollLeft = fc.offsetLeft - 16;
     drawList();
   }
-  function redraw() { re(); const y = $('vFExp').scrollTop, ys = $('vFSum').scrollTop; drawExp(); drawSum(); $('vFExp').scrollTop = y; $('vFSum').scrollTop = ys; if (txId && openSh === 'sFTx') drawTx(); if (pushOpen === 'pFSet') drawSet(); if (pushOpen === 'pFZar') drawZar(); }
+  function redraw() { re(); const y = $('vFExp').scrollTop, ys = $('vFSum').scrollTop; drawExp(); drawSum(); $('vFExp').scrollTop = y; $('vFSum').scrollTop = ys; if (txId && openSh === 'sFTx') drawTx(); if (pushOpen === 'pFSet') drawSet(); if (pushOpen === 'pFZar') drawZar(); if (pushOpen === 'pFLim') drawLim(); }
 
   /* ---------- Prehľad: záložky Mesiac | Kategórie | Trendy ---------- */
   // príjem zo smien za mesiac: to isté číslo ako v Prehľade smien (čistý odhad, bez daní hrubý),
@@ -309,7 +311,37 @@ const FIN = (() => {
     return best;
   }
   // mesiace, ktoré idú do priemeru kategórií: 3 predošlé s úplným výpisom
-  function histMks(mk) { return SUM.lastMks(SUM.prevMk(mk), 3).filter(x => ['full', 'wait'].includes(OFX.month(F.imp, +x.slice(0, 4), +x.slice(5) - 1).st)); }
+  const okMonth = x => ['full', 'wait'].includes(OFX.month(F.imp, +x.slice(0, 4), +x.slice(5) - 1).st);
+  function histMks(mk) { return SUM.lastMks(SUM.prevMk(mk), 3).filter(okMonth); }
+
+  /* --- Limity na kategórie (fin-lim.js) --- */
+  function limCard(X) {
+    if (X.cov.st === 'none') return '';
+    const R = LIM.rows(P, X.s, { upTo:X.upTo, n:X.n, full:X.full }); if (!R.length) return '';
+    const G = LIM.suggest(P, X.mk, okMonth), M = vm + 1;
+    let h = `<div class="fh2 flh"><span>Limity</span><button class="lnk" data-flim>Upraviť</button></div>
+      <p class="fsub">${X.full ? 'Ako dopadol mesiac.' : 'Každý mesiac začína nanovo.'} Ťukni a uvidíš pohyby.</p><div class="card list">`;
+    for (const r of R) {
+      let d, c = '', d2 = '';
+      if (r.st === 'over') { d = r.spent > r.a ? `Limit prekročený o ${eur(r.spent - r.a)}.` : 'Limit je vyčerpaný.'; c = 'up'; }
+      else if (X.full) { d = `Mesiac skončil v limite, zostalo ${eur0(r.left)}.`; c = 'dn'; }
+      else if (r.st === 'warn') { d = `Pozor, ${Math.floor(r.pct)} % limitu. Zostáva ${eur0(r.left)}.`; c = 'wr'; }
+      else d = `Zostáva ${eur0(r.left)} (${Math.round(r.pct)} %).`;
+      if (!X.full && r.st !== 'over') {
+        if (r.hit) { d2 = `Týmto tempom limit minieš okolo ${r.hit}. ${M}. (za celý mesiac asi ${eur0(r.end)}).`; if (c !== 'wr') c = 'wr'; }
+        else if (r.end != null) d2 = `Týmto tempom skončíš okolo ${eur0(r.end)}, v limite.`;
+        if (r.perDay) d2 += `${d2 ? ' ' : ''}Do konca mesiaca môžeš míňať asi ${eur(r.perDay)} denne.`;
+      }
+      h += `<button class="fcb" data-fgo="c:${esc(r.cat)}"><div class="top">${sq(r.cat)}<span class="f">${esc(catOf(r.cat).name)}</span><span class="a">${eur0(r.spent)} <small class="mut">z ${eur0(r.a)}</small></span></div>
+        <div class="tr flt"><i class="${r.st}" style="width:${Math.min(100, r.pct).toFixed(1)}%"></i><b></b></div><div class="d ${c}">${esc(d)}</div>${d2 ? `<div class="d2">${esc(d2)}</div>` : ''}</button>`;
+    }
+    for (const g of G) {
+      const ms = g.ms.map(x => MS[+x.slice(5) - 1]).join(', ');
+      h += `<div class="flsg"><b>${esc(catOf(g.cat).name)}: 3 mesiace po sebe nad limitom</b><span>V mesiacoch ${ms} to bolo v priemere ${eur0(g.avg)} pri limite ${eur0(g.a)}. Možno je limit nastavený príliš nízko.</span>
+        <div class="bt"><button class="btn blue" data-flset="${esc(g.cat)}:${g.nw}">Zvýšiť na ${eur0(g.nw)}</button><button class="btn" data-flno="${esc(g.cat)}:${g.ms[2]}">Nechať ${eur0(g.a)}</button></div></div>`;
+    }
+    return h + `</div>`;
+  }
   // spoločné údaje pre všetky záložky
   function ctx() {
     const mk = mkey(), pk = SUM.prevMk(mk), py = +pk.slice(0, 4), pm = +pk.slice(5, 7) - 1, n = SUM.dim(mk);
@@ -367,7 +399,7 @@ const FIN = (() => {
     if (s.inc && !FO) ex.push(`ostatné príjmy +${eur(s.inc)} (nie sú v príjme)`);
     if (I && I.tips) ex.push(`tringelty +${eur(I.tips)} (nie sú v príjme)`);
     if (ex.length) h += `<p class="note">${ex.join(' · ').replace(/^./, m => m.toUpperCase())}</p>`;
-    h += statLine(X);
+    h += statLine(X) + limCard(X);
 
     // vety „Čo z toho vyplýva“
     const a = SUM.cum(P, mk), b = X.hasP ? SUM.cum(P, X.pk) : [];
@@ -410,7 +442,8 @@ const FIN = (() => {
     const tot = cats.reduce((a, [, v]) => a + v, 0), mx = cats[0][1], named = cats.filter(([id]) => id !== NEZ), [tid, tv] = named[0] || cats[0], second = named[1];
     let h = `<div class="card fhero"><div class="k">Najviac ide na</div><div class="v vt">${esc(catOf(tid).name)}</div>
       <div class="s"><b>${eur(tv)}</b> z ${eur(s.net)}, teda ${Math.round(tv / tot * 100)} % výdavkov${second ? `. Na druhom mieste: ${esc(catOf(second[0]).name)} (${Math.round(second[1] / tot * 100)} %)` : ''}.</div></div>` + statLine(X);
-    h += `<div class="fh2">Kategórie</div><p class="fsub">${A ? (A.n === 1 ? 'Porovnanie s predošlým mesiacom. ' : `Porovnanie s priemerom posledných ${A.n} mesiacov. `) : ''}Ťukni a uvidíš pohyby.</p><div class="card list">`;
+    const L = LIM.list(P), nL = Object.keys(L).length;
+    h += `<div class="fh2 flh"><span>Kategórie</span><button class="lnk" data-flim>${nL ? 'Limity' : 'Nastaviť limity'}</button></div><p class="fsub">${A ? (A.n === 1 ? 'Porovnanie s predošlým mesiacom. ' : `Porovnanie s priemerom posledných ${A.n} mesiacov. `) : ''}Ťukni a uvidíš pohyby.</p><div class="card list">`;
     for (const [id, v] of cats) {
       const c = catOf(id); let d = '', cls = '';
       if (id === NEZ) d = 'Zaraď ich vo Výdavkoch, aby boli čísla presné.';
@@ -420,8 +453,9 @@ const FIN = (() => {
         else if (Math.abs(df) < Math.max(5, av * 0.05)) d = 'ako zvyčajne';
         else { d = `o ${eur0(Math.abs(df))} ${df > 0 ? 'viac' : 'menej'} ako zvyčajne (${eur0(av)})`; cls = df > 0 ? 'up' : 'dn'; }
       } else d = `${Math.round(v / tot * 100)} % výdavkov`;
+      const pc = L[id] ? Math.round(v / L[id] * 100) : 0, lt = L[id] ? `<span class="${pc >= 100 ? 'lo' : pc >= LIM.WARN ? 'lw' : 'ln'}">${d ? ' · ' : ''}limit ${eur0(L[id])} (${pc} %)</span>` : '';
       h += `<button class="fcb" data-fgo="c:${esc(id)}"><div class="top">${sq(id)}<span class="f">${esc(c.name)}</span><span class="a">${eur(v)}</span></div>
-        <div class="tr"><i class="${c.h >= 0 ? '' : 'gray'}" style="width:${(v / mx * 100).toFixed(1)}%;--h:${c.h}"></i></div><div class="d ${cls}">${esc(d)}</div></button>`;
+        <div class="tr"><i class="${c.h >= 0 ? '' : 'gray'}" style="width:${(v / mx * 100).toFixed(1)}%;--h:${c.h}"></i></div><div class="d ${cls}">${esc(d)}${lt}</div></button>`;
     }
     h += `</div>`;
     if (s.ref) h += `<p class="note">Vrátenia (${eur(s.ref)}) sú odpočítané v ich kategóriách.</p>`;
@@ -469,6 +503,18 @@ const FIN = (() => {
     if (mv) { const d = new Date(vy, vm + +mv.dataset.fmv, 1); vy = d.getFullYear(); vm = d.getMonth(); last = null; drawSum(); drawExp(); return; }
     const pt = t.closest('[data-ptab]');
     if (pt) { ptab = +pt.dataset.ptab; drawSum(); return; }
+    if (t.closest('[data-flim]')) { drawLim(); openPush('pFLim'); return; }
+    let lb;
+    if ((lb = t.closest('[data-flset]'))) {
+      const [c, v] = lb.dataset.flset.split(':'); if (!P.cats[c]) return;
+      if (LIM.set(F, c, +v)) { const y = $('vFSum').scrollTop; save(); drawSum(); $('vFSum').scrollTop = y; toast(`Limit ${P.cats[c].name}: ${eur0(+v)}`); }
+      return;
+    }
+    if ((lb = t.closest('[data-flno]'))) {
+      const [c, v] = lb.dataset.flno.split(':');
+      if (LIM.dismiss(F, c, v)) { const y = $('vFSum').scrollTop; save(); drawSum(); $('vFSum').scrollTop = y; }
+      return;
+    }
     const fi2 = t.closest('[data-fins]');
     if (fi2) {
       const g = fi2.dataset.fins;
@@ -490,8 +536,31 @@ const FIN = (() => {
     <div class="sbody" id="ftxb"></div>
     <div class="sfoot"><button class="btn red" id="ftxr">Zrušiť ručné zmeny</button><button class="btn blue" id="ftxok">Hotovo</button></div></div>
     <div class="push" id="pFSet"><div class="wrap stack" id="fset"></div></div>
-    <div class="push" id="pFZar"><div class="wrap stack" id="fzar"></div></div>`);
-  sheetDrag($('sFTx')); pushSwipe($('pFSet')); pushSwipe($('pFZar'));
+    <div class="push" id="pFZar"><div class="wrap stack" id="fzar"></div></div>
+    <div class="push" id="pFLim"><div class="wrap stack" id="flim"></div></div>`);
+  sheetDrag($('sFTx')); pushSwipe($('pFSet')); pushSwipe($('pFZar')); pushSwipe($('pFLim'));
+
+  /* ---------- Limity na kategórie (podstránka z Prehľadu) ---------- */
+  const limTxt = a => String(a).replace('.', ',');
+  function drawLim() {
+    const H = histMks(mkey()), A = H.length ? SUM.catAvg(P, H) : { n:0, avg:{} }, L = F.lim || {};
+    $('flim').innerHTML = `<div class="ptop"><button class="back" data-back>${ICO.l}Prehľad</button></div>
+      <div class="ph"><h1>Limity</h1></div>
+      <p class="note">Mesačný limit pre kategóriu, napr. Jedlo 500 €. Každý mesiac začína nanovo, nevyčerpaný zvyšok sa neprenáša. V Prehľade uvidíš, koľko zostáva, upozornenie pri 80 % a 100 % a odhad, kedy limit týmto tempom minieš. Keď limit prekročíš 3 mesiace po sebe, appka navrhne nový podľa priemeru.</p>
+      <div class="list">${F.cats.filter(c => c.id !== NEZ).map(c => `<div class="frow" style="grid-template-columns:14px minmax(0,1fr) 124px">${sq(c.id)}
+          <span style="font-size:16px;min-width:0;overflow-wrap:anywhere">${esc(c.name)}${A.avg[c.id] > 0 ? `<span class="note" style="display:block">priemer ${eur0(A.avg[c.id])} mesačne</span>` : ''}</span>
+          <div class="flin"><input class="inp" inputmode="decimal" enterkeyhint="done" data-lim="${esc(c.id)}" value="${L[c.id] && L[c.id].a > 0 ? limTxt(L[c.id].a) : ''}" placeholder="bez limitu" autocomplete="off" aria-label="Limit ${esc(c.name)} v eurách"><span>€</span></div></div>`).join('')}</div>
+      <p class="note">Prázdne pole = bez limitu. ${A.n ? `Priemer je z ${A.n === 1 ? 'posledného úplného mesiaca' : `posledných ${A.n} úplných mesiacov`}.` : 'Priemer sa ukáže, keď bude importovaný aspoň jeden úplný mesiac.'}${SY ? ' Limity sa synchronizujú spolu s Financiami.' : ''}</p>`;
+  }
+  $('flim').addEventListener('click', e => { if (e.target.closest('[data-back]')) closePush(); });
+  $('flim').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.lim != null) e.target.blur(); });
+  $('flim').addEventListener('change', e => {
+    const el = e.target, c = el.dataset.lim; if (c == null || !P.cats[c]) return;
+    const raw = el.value.replace(/\s|€/g, '').replace(',', '.'), v = raw === '' ? 0 : +raw;
+    if (!isFinite(v) || v < 0 || v > 1e6) { alert('Zadaj sumu v eurách, napr. 500 alebo 149,90.'); el.value = F.lim[c] ? limTxt(F.lim[c].a) : ''; return; }
+    if (LIM.set(F, c, v)) { save(); drawSum(); }
+    el.value = F.lim[c] ? limTxt(F.lim[c].a) : '';
+  });
   $('fzar').addEventListener('click', e => { if (e.target.closest('[data-back]')) closePush(); });
   $('fzar').addEventListener('change', e => {
     const el = e.target; if (el.dataset.zg == null) return;
@@ -706,7 +775,7 @@ const FIN = (() => {
 
   /* ---------- Synchronizácia (sieť rieši index.html) ---------- */
   let pendDraw = false;
-  const typing = () => { const a = document.activeElement; return !!(a && a.closest && a.closest('#fin input, #fin textarea, #fin select, #sFTx input, #sFTx textarea, #sFTx select, #pFSet input, #pFSet select, #pFZar select')); };
+  const typing = () => { const a = document.activeElement; return !!(a && a.closest && a.closest('#fin input, #fin textarea, #fin select, #sFTx input, #sFTx textarea, #sFTx select, #pFSet input, #pFSet select, #pFZar select, #pFLim input')); };
   function remoteDraw() {
     if (!drawn) return;
     if (typing()) { pendDraw = true; return; }
