@@ -415,6 +415,12 @@ body:not([data-part=smeny]) .glow{opacity:0;transition:opacity .25s}
 body[data-part=smeny] #homeb{left:calc(50% + 37px - min(300px,calc(100% - 122px)) / 2 - 74px)}
 body[data-part=fin] #homeb{left:calc(50% + 37px - min(240px,calc(100% - 122px)) / 2 - 74px)}
 body[data-part=home] #homeb,body.multi #homeb{opacity:0;pointer-events:none;transform:translateY(140%)}
+/* režim „iba Financie“: bez Úvodu a Smien, lišta Financií v strede */
+body[data-only=fin] #homeb{display:none}
+body[data-only=fin] #ftabs{--bw:min(240px,calc(100% - 48px));left:50%}
+/* prihlásenie heslom na Úvode */
+.hlg{display:flex;flex-direction:column;gap:10px;padding:16px}.hlg b{font-size:17px}.hlg .s{color:var(--mut);font-size:14px}
+.hlg .row{display:flex;gap:8px}.hlg .inp{flex:1}.hlg .btn{width:auto;padding:0 18px;flex:none}
 /* Úvod */
 .hm{display:flex;flex-direction:column;gap:14px;padding-top:12px}
 .hm .lt{font-size:15px;color:var(--mut);padding:0 4px}.hm h1{margin:-10px 0 4px;padding:0 4px;font-size:34px;font-weight:700;letter-spacing:-.02em}
@@ -645,6 +651,13 @@ let ST = localStorage;
 try { const t = +sessionStorage.getItem(TMPK); if (t) { if (Date.now() - t > 12 * 3600e3) sessionStorage.clear(); else ST = sessionStorage; } } catch (e) {}
 const TEMP = () => ST !== localStorage;
 try { S = normalize(JSON.parse(ST.getItem(KEY) || 'null')); } catch (e) { S = normalize(null); }
+// Režim appky v tomto zariadení (nový kľúč, existujúce dáta sa nemenia): { mode:'fin' } = iba Financie
+// (bez Úvodu a Smien, príjem z výpisu). Bez kľúča = Smeny + Financie ako doteraz.
+// Ukladá sa do ST, takže pri dočasnom prihlásení je len v sessionStorage a po zatvorení okna zmizne.
+const PKEY = 'planovac-prof';
+let PROF = {}; try { const o = JSON.parse(ST.getItem(PKEY) || 'null'); if (o && typeof o === 'object' && !Array.isArray(o)) PROF = o; } catch (e) {}
+const FINONLY = PROF.mode === 'fin';
+function setMode(m) { try { if (m === 'fin') ST.setItem(PKEY, JSON.stringify({ mode:'fin' })); else ST.removeItem(PKEY); } catch (e) {} }
 function persist() { try { ST.setItem(KEY, JSON.stringify(S)); if (TEMP()) sessionStorage.setItem(TMPK, String(Date.now())); } catch (e) { toast('Uloženie zlyhalo!'); } }
 // uloženie + zapamätanie, čo presne sa zmenilo (každý deň má vlastný čas zmeny) + odoslanie na GitHub
 function save() {
@@ -787,6 +800,9 @@ async function sync() {
    Položky a spájanie sú vo fin-sync.js, dáta Financií vo fin.js (FIN.syncDoc / FIN.syncMerge). */
 const FFILE = 'financie.json';
 let fiEtag = null, fiSha = null, fiDirty = false, fiErr = '', fiKey = false, fiForce = false;
+// počas prihlásenia heslom sa Financie nesynchronizujú (v pamäti môžu byť Financie z úložiska pred prihlásením);
+// po prihlásení sa appka znova načíta a Financie sa načítajú už z úložiska prihláseného používateľa
+let FIN_HOLD = false;
 function finChanged() { if (!SY) return; fiDirty = true; clearTimeout(syT); syT = setTimeout(sync, 1200); }
 async function ghPutF(txt) {
   const body = { message:'sync financie', content:btoa(txt) }; if (fiSha) body.sha = fiSha;
@@ -796,7 +812,7 @@ async function ghPutF(txt) {
   const j = await r.json(); fiSha = j.content && j.content.sha; fiEtag = null; return true;
 }
 async function syncFin() {
-  if (typeof FIN === 'undefined') return;
+  if (typeof FIN === 'undefined' || FIN_HOLD) return;
   if (!FIN.syncOk()) throw new Error('Uložené dáta Financií v tomto zariadení sa nedajú prečítať, preto ich nesynchronizujem.');
   for (let i = 0; i < 4; i++) {
     const g = await ghGet(SY.repo, SY.token, i === 0 ? fiEtag : null, FFILE);
@@ -845,17 +861,53 @@ const waitIdle = async () => { for (let i = 0; i < 100 && syBusy; i++) await new
 /* ---------- Prihlásenie heslom z iného zariadenia ----------
    login.json (leží vedľa appky na GitHub Pages) obsahuje repozitár + token zamknutý heslom.
    Bez hesla je nepoužiteľný; kľúč sa odvodzuje pomaly (600 000 krokov), aby sa heslo nedalo rýchlo hádať. */
+// Prihlasovacie súbory: login.json (hlavný používateľ) a login-2.json (druhý používateľ, napr. iba Financie).
+// Každý je zamknutý iným heslom; pri prihlásení appka skúsi heslo na všetky a otvorí dáta toho, komu patrí.
+const LOGINS = ['login.json', 'login-2.json'];
+let loginHas = {};
 async function checkLogin() {
-  try { const r = await fetch('login.json', { cache:'no-store' }); loginAvail = r.ok && (await r.json()).app === 'smeny-login'; }
-  catch (e) { loginAvail = false; }
+  const has = {};
+  await Promise.all(LOGINS.map(async f => {
+    try { const r = await fetch(f, { cache:'no-store' }); has[f] = r.ok && (await r.json()).app === 'smeny-login'; } catch (e) { has[f] = false; }
+  }));
+  loginHas = has; loginAvail = LOGINS.some(f => has[f]);
   updLoginCard(); if (pushOpen === 'pSync') drawSync();
+  if (typeof PART !== 'undefined' && PART === 'home') renderHome();
 }
-async function makeLoginFile(pass) {
+// prečíta prihlasovací súbor: null = súbor nie je, false = iné heslo, inak { repo, token, mode? }
+async function readLogin(f, pass) {
+  let o;
+  try { const r = await fetch(f, { cache:'no-store' }); if (!r.ok) return null; o = await r.json(); } catch (e) { return null; }
+  if (!o || o.app !== 'smeny-login') return null;
+  try {
+    const k = await deriveKey(pass, b64d(o.salt), +o.it || LIT);
+    return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name:'AES-GCM', iv:b64d(o.iv) }, k, b64d(o.ct))));
+  } catch (e) { return false; }
+}
+// sú v trvalom úložisku tohto prehliadača dáta niekoho, kto nie je prihlásený? (prihlásenie by ich zmiešalo)
+function foreignData() {
+  try {
+    if (localStorage.getItem(SKEY)) return true;
+    const m = JSON.parse(localStorage.getItem(KEY) || 'null'); if (m && m.days && Object.keys(m.days).length) return true;
+    const f = JSON.parse(localStorage.getItem('planovac-fin') || 'null'); if (f && f.tx && Object.keys(f.tx).length) return true;
+  } catch (e) { return true; }
+  return false;
+}
+// repozitár appky (kam sa nahrávajú prihlasovacie súbory), odvodený z adresy GitHub Pages
+function appRepo() {
+  const h = location.hostname, seg = location.pathname.split('/').filter(Boolean)[0];
+  return /\.github\.io$/.test(h) ? h.split('.')[0] + (seg && !/\.html?$/.test(seg) ? '/' + seg : '') : (SY ? SY.repo.split('/')[0] + '/smeny' : '');
+}
+async function makeLoginFile(pass, name) {
+  if (!LOGINS.includes(name)) name = LOGINS[0];
   const k1 = await deriveKey(pass, b64d(SY.salt));
   if (b64e(await crypto.subtle.exportKey('raw', k1)) !== SY.key) throw new Error('Toto nie je heslo synchronizácie (to, ktoré si zadal pri pripájaní).');
+  // to isté heslo nesmie otvárať aj iný prihlasovací súbor – inak by sa na spoločnom PC otvorili cudzie dáta
+  for (const f of LOGINS) if (f !== name && await readLogin(f, pass)) throw new Error(`Toto heslo už otvára prihlásenie ${f}. Každý používateľ musí mať iné heslo – zmeň si heslo synchronizácie.`);
   const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
-  const k = await deriveKey(pass, salt, LIT);
-  const ct = await crypto.subtle.encrypt({ name:'AES-GCM', iv }, k, new TextEncoder().encode(JSON.stringify({ repo:SY.repo, token:SY.token })));
+  const k = await deriveKey(pass, salt, LIT), cred = { repo:SY.repo, token:SY.token };
+  if (FINONLY) cred.mode = 'fin';
+  const ct = await crypto.subtle.encrypt({ name:'AES-GCM', iv }, k, new TextEncoder().encode(JSON.stringify(cred)));
   return JSON.stringify({ app:'smeny-login', v:1, it:LIT, salt:b64e(salt), iv:b64e(iv), ct:b64e(ct) });
 }
 async function shareFile(name, txt) {
@@ -867,27 +919,30 @@ async function shareFile(name, txt) {
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); return true;
 }
 async function loginPw(pass, remember) {
-  const r = await fetch('login.json', { cache:'no-store' });
-  if (!r.ok) throw new Error('Prihlásenie heslom ešte nie je zapnuté (na GitHube chýba súbor login.json).');
-  const o = await r.json(); let cred;
-  try {
-    const k = await deriveKey(pass, b64d(o.salt), +o.it || LIT);
-    cred = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name:'AES-GCM', iv:b64d(o.iv) }, k, b64d(o.ct))));
-  } catch (e) { throw new Error('Nesprávne heslo.'); }
+  if (!pass) throw new Error('Zadaj heslo.');
+  let cred = null, any = false;
+  for (const f of LOGINS) { const c = await readLogin(f, pass); if (c !== null) any = true; if (c) { cred = c; break; } }
+  if (!any) throw new Error('Prihlásenie heslom ešte nie je zapnuté (na GitHube chýba súbor login.json).');
+  if (!cred) throw new Error('Nesprávne heslo.');
+  if (foreignData()) throw new Error('V tomto prehliadači sú už uložené dáta niekoho iného. Aby sa nezmiešali, prihlásenie tu nepustím. Použi iný prehliadač alebo jeho profil.');
+  FIN_HOLD = true;
   if (!remember) {   // dočasne: nič do trvalého úložiska
     try { sessionStorage.setItem(TMPK, String(Date.now())); ST = sessionStorage; localStorage.removeItem(KEY); localStorage.removeItem(SKEY); } catch (e) {}
   }
   try { await syncConnect(cred.repo, cred.token, pass); }
   catch (e) {
-    if (!remember) { try { sessionStorage.removeItem(TMPK); sessionStorage.removeItem(KEY); sessionStorage.removeItem(SKEY); } catch (x) {} ST = localStorage; SY = null; CK = null; }
-    if (/Nesprávne heslo/.test(e.message)) throw new Error('Heslo sedí s prihlasovacím súborom, ale nie s dátami – po zmene hesla treba na mobile vytvoriť a nahrať nový login.json.');
+    FIN_HOLD = false;
+    if (!remember) { try { [TMPK, KEY, SKEY, PKEY].forEach(k => sessionStorage.removeItem(k)); } catch (x) {} ST = localStorage; SY = null; CK = null; }
+    if (/Nesprávne heslo/.test(e.message)) throw new Error('Heslo sedí s prihlasovacím súborom, ale nie s dátami – po zmene hesla treba vytvoriť a nahrať nový prihlasovací súbor.');
     throw e;
   }
+  setMode(cred.mode);
+  location.reload();   // čistý štart: v pamäti neostane nič spred prihlásenia, Financie sa načítajú z úložiska prihláseného
 }
 async function logout() {
   if (SY) { await waitIdle(); if (syDirty || fiDirty) await sync(); }
   if (SY && (syDirty || fiDirty) && !confirm('Niektoré zmeny sa ešte neodoslali (asi nie je internet). Ak sa odhlásiš teraz, stratia sa. Odhlásiť aj tak?')) return;
-  try { [TMPK, KEY, SKEY, 'planovac-fin'].forEach(k => { sessionStorage.removeItem(k); localStorage.removeItem(k); }); } catch (e) {}
+  try { [TMPK, KEY, SKEY, 'planovac-fin', PKEY].forEach(k => { sessionStorage.removeItem(k); localStorage.removeItem(k); }); } catch (e) {}
   location.reload();
 }
 async function changePass(p1, p2) {
@@ -920,7 +975,7 @@ $('upc').addEventListener('click', e => { const b = e.target.closest('[data-uk]'
 const onLg = e => {
   const b = e.target.closest('[data-lg]'); if (!b) return;
   if (b.dataset.lg === 'out') { if (confirm('Odhlásiť sa a vymazať dáta z tohto zariadenia? Na GitHube aj v tvojich zariadeniach ostanú.')) logout(); }
-  else { setTab(2); drawSync(); openPush('pSync'); }
+  else { if (!FINONLY) setTab(2); drawSync(); openPush('pSync'); }
 };
 $('loginc').addEventListener('click', onLg); $('loginc2').addEventListener('click', onLg);
 function syLabel() { return !SY ? 'vypnutá' : syErr || fiErr ? '⚠ chyba' : syBusy && !syLast ? 'pripájam…' : 'zapnutá ✓'; }
@@ -982,14 +1037,18 @@ function drawSync(soft) {
       <p class="note">Na ostatných zariadeniach ťa appka potom vyzve zadať nové heslo. Prihlasovací súbor login.json treba vytvoriť a nahrať znova.</p></div>` : ''}
     <div class="sec">Prihlásenie z iných zariadení</div>
     <div class="list">
-      <div class="li"><span class="f">Prihlásenie heslom</span><span class="r">${loginAvail ? 'zapnuté ✓' : loginAvail === false ? 'vypnuté' : '…'}</span></div>
-      <button class="li blue" id="lfopen"><span class="f">${loginAvail ? 'Vytvoriť nový súbor login.json' : 'Zapnúť – vytvoriť súbor login.json'}</span>${ICO.chev}</button>
+      <div class="li"><span class="f">Prihlásenie heslom</span><span class="r" style="font-size:14px">${loginAvail ? LOGINS.filter(f => loginHas[f]).join(', ') : loginAvail === false ? 'vypnuté' : '…'}</span></div>
+      <button class="li blue" id="lfopen"><span class="f">Vytvoriť prihlasovací súbor</span>${ICO.chev}</button>
     </div>
-    ${syUi.lf ? `<div class="stack"><div><div class="fl">Tvoje heslo synchronizácie</div><input class="inp" id="lfpass" type="password" autocomplete="current-password"></div>
-      <button class="btn blue" id="lfgo">Vytvoriť súbor</button><p class="note" id="lfmsg"></p></div>` : ''}
-    ${syUi.lfDone ? `<div class="card" style="padding:14px 16px;font-size:15px;line-height:1.45"><b>Súbor login.json je pripravený.</b><br>
+    ${syUi.lf ? `<div class="stack">
+      <label class="chk"><input type="radio" name="lfs" value="login.json"${FINONLY ? '' : ' checked'}> Hlavný používateľ (login.json)</label>
+      <label class="chk"><input type="radio" name="lfs" value="login-2.json"${FINONLY ? ' checked' : ''}> Druhý používateľ (login-2.json)</label>
+      <div><div class="fl">Tvoje heslo synchronizácie</div><input class="inp" id="lfpass" type="password" autocomplete="current-password"></div>
+      <button class="btn blue" id="lfgo">Vytvoriť súbor</button><p class="note" id="lfmsg"></p>
+      <p class="note" style="margin-top:0">Každý používateľ má vlastný súbor a vlastné heslo. Heslá musia byť rôzne – podľa hesla appka spozná, čie dáta otvoriť. Súbor je vo verejnom repozitári, preto použi silné heslo (napr. 3–4 náhodné slová).</p></div>` : ''}
+    ${syUi.lfDone ? `<div class="card" style="padding:14px 16px;font-size:15px;line-height:1.45"><b>Súbor ${esc(syUi.lfDone)} je pripravený.</b><br>
       1. V okne, ktoré sa otvorilo, daj <b>Uložiť do Súborov</b>.<br>
-      2. V Safari otvor github.com/${esc(SY.repo.split('/')[0])}/smeny → <b>Add file → Upload files</b> → vyber login.json → <b>Commit changes</b>.<br>
+      2. Otvor github.com/${esc(appRepo())} → <b>Add file → Upload files</b> → vyber ${esc(syUi.lfDone)} → <b>Commit changes</b>. Ak repozitár appky nie je tvoj, pošli súbor jeho majiteľovi.<br>
       3. O minútu sa môžeš prihlásiť heslom na hocijakom zariadení na adrese ${esc(location.host + location.pathname)}.</div>` : ''}
     <p class="note">Súbor obsahuje prístup k dátam zamknutý tvojím heslom – bez hesla je nepoužiteľný. Prihlásenie vypneš tak, že login.json na GitHube vymažeš (a pre istotu vytvoríš nový token).</p>`}
     <div class="list" style="margin-top:8px">
@@ -1015,9 +1074,9 @@ $('pSync').addEventListener('click', async e => {
   else if (b.id === 'chpgo') { if (await busy('chpmsg', () => changePass($('chp1').value, $('chp2').value), 'Ukladám…')) { syUi.chp = false; syUi.lfDone = false; drawSync(); toast('Heslo zmenené'); } }
   else if (b.id === 'rkgo') { if (await busy('rkmsg', () => rekey($('rkpass').value), 'Overujem…')) { drawSync(); toast('Heslo prijaté'); } }
   else if (b.id === 'lfgo') {
-    let txt = null;
-    if (await busy('lfmsg', async () => { txt = await makeLoginFile($('lfpass').value); }, 'Vytváram…')) {
-      syUi.lf = false; syUi.lfDone = true; drawSync(); await shareFile('login.json', txt);
+    let txt = null; const r0 = document.querySelector('input[name=lfs]:checked'), nm = r0 ? r0.value : LOGINS[0];
+    if (await busy('lfmsg', async () => { txt = await makeLoginFile($('lfpass').value, nm); }, 'Vytváram…')) {
+      syUi.lf = false; syUi.lfDone = nm; drawSync(); await shareFile(nm, txt);
     }
   }
   else if (b.id === 'lgon') {
@@ -1937,7 +1996,10 @@ function renderHome() {
   const date = n.toLocaleDateString('sk-SK', { weekday:'long', day:'numeric', month:'long' }).replace(/^./, x => x.toUpperCase());
   const hi = hr < 10 ? 'Dobré ráno' : hr < 18 ? 'Dobrý deň' : 'Dobrý večer';
   const ns = nextShift(), val = S.tax.on ? R.net : R.earn;
-  let h = `<div class="lt">${esc(date)}</div><h1>${hi}</h1>
+  // na zariadení bez prihlásenia (napr. spoločné PC): hneď hore pole na heslo, dáta sa po zatvorení okna vymažú
+  const lg = !SY && loginAvail && !foreignData() ? `<form class="card hlg" id="hlg"><b>Prihlásiť sa</b><span class="s">Zadaj svoje heslo. Po zatvorení okna sa dáta z tohto zariadenia vymažú.</span>
+    <div class="row"><input class="inp" id="hlgpass" type="password" placeholder="Heslo" autocomplete="current-password" aria-label="Heslo"><button class="btn blue" type="submit">Prihlásiť</button></div><p class="note" id="hlgmsg" style="margin:0"></p></form>` : '';
+  let h = lg + `<div class="lt">${esc(date)}</div><h1>${hi}</h1>
   <button class="wg s" data-go="smeny"><div class="h"><span>${ICO.cal}</span>Smeny${ICO.chev}</div><div class="row"><div><div class="k">${MN[m]} · ${S.tax.on ? 'čistý' : 'hrubý'} zárobok</div><div class="v">${fmt(val)}</div></div>
     <div class="k">${R.w} ${dniW(R.w)} · ${fmtH(R.hrs)} h${ns ? '<br>' + esc(ns) : ''}</div></div></button>`;
   const W = typeof FIN !== 'undefined' && FIN.widget ? FIN.widget() : null;
@@ -1947,7 +2009,7 @@ function renderHome() {
   $('hm').innerHTML = h;
 }
 function showPart(p) {
-  if (!PARTS.includes(p)) p = 'home';
+  if (!PARTS.includes(p) || FINONLY) p = FINONLY ? 'fin' : 'home';
   if (p !== 'smeny') { if (openSh) closeSheet(); if (pushOpen) closePush(); if (multi) setMulti(false); }
   PART = p; document.body.dataset.part = p;
   $('views').inert = $('tabs').inert = p !== 'smeny';
@@ -1955,9 +2017,18 @@ function showPart(p) {
   if (p === 'smeny') placeCap(tab);
   if (p === 'fin' && typeof FIN !== 'undefined') FIN.show();
   if (p === 'home') renderHome();
-  if (UI.part !== p) { UI.part = p; saveUI(); }
+  if (!FINONLY && UI.part !== p) { UI.part = p; saveUI(); }   // v režime iba Financie sa nepamätá (planovac-ui je spoločné pre prehliadač)
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) showPart(b.dataset.go); });
+document.addEventListener('submit', async e => {
+  if (e.target.id !== 'hlg') return;
+  e.preventDefault();
+  const b = e.target.querySelector('button'), m = $('hlgmsg');
+  b.disabled = true; b.textContent = 'Overujem…'; m.style.color = ''; m.textContent = '';
+  try { await loginPw($('hlgpass').value, false); }
+  catch (err) { m.style.color = 'var(--red)'; m.textContent = (err && err.message) || String(err); b.disabled = false; b.textContent = 'Prihlásiť'; }
+});
+if (FINONLY) document.body.dataset.only = 'fin';
 
 /* ---------- Štart ---------- */
 applyTheme(); renderAll(); placeCap(0); setTP(0);
