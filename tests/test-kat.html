@@ -111,6 +111,16 @@ const NOV = '2026-11';
     CAT.delCat(F, 'byv'); P = CAT.prep(F);
     eq('Zmazaná kategória: pravidlo zmizne, pohyb je Nezaradený', [F.rules.some(r => r.cat === 'byv'), CAT.cls(P, rent).cat], [false, 'nez']);
     eq('Nezaradené sa zmazať nedá', CAT.delCat(F, 'nez'), false);
+    // prevod bez NAME (reálny výpis Tatra banky): prezývka účtu
+    const nn = OFX.toTx({ TRNTYPE:'CREDIT', DTPOSTED:'20261202', TRNAMT:'10.00', NAME:'', MEMO:'Platba 0000/000000-0000000005', IBAN:'SK0000000000000000000005', ACCTID:'5', CURRENCY:'EUR' }, 'EUR');
+    F.tx.nn = nn; P = CAT.prep(F);
+    eq('Prevod bez mena: názov = popis', CAT.label(F, nn), 'Platba 0000/000000-0000000005');
+    eq('Migrácia pridá prázdne prezývky', F.nick, {});
+    F.nick.SK0000000000000000000005 = 'Test Osoba'; P = CAT.prep(F);
+    eq('Prezývka účtu sa zobrazí namiesto popisu', CAT.label(F, nn), 'Test Osoba');
+    F.tx.nn.ty = 'ref'; CAT.addRule(F, 'test osoba', 'zab'); P = CAT.prep(F);
+    eq('Pravidlo podľa prezývky', CAT.cls(P, 'nn').cat, 'zab');
+    delete F.tx.nn;
     ok('V dátach nie sú maskované karty', !/\*{3}/.test(JSON.stringify(F)));
   } catch (e) { ok('Test spadol', false, e.stack || e.message); }
 
