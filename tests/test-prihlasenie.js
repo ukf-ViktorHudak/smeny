@@ -33,6 +33,7 @@ const res = []; const ok = (n, c, i = '') => { res.push([n, !!c]); console.log((
   c = await mk(); await route(c); p = await c.newPage(); p.on('dialog', d => d.accept());
   await p.goto(BASE); await p.waitForSelector('#hlg', { timeout: 5000 }).catch(() => {});
   ok('Úvod ukazuje pole na heslo', await p.$('#hlg'));
+  ok('Pred prihlásením nie sú na Úvode widgety', !(await p.$('#hm .wg')));
   await p.screenshot({ path: require('os').tmpdir() + '/1-uvod-login.png' });
   await p.fill('#hlgpass', 'zle-heslo'); await p.click('#hlg button');
   await p.waitForFunction(() => $('hlgmsg').textContent, null, { timeout: 20000 });
@@ -43,12 +44,17 @@ const res = []; const ok = (n, c, i = '') => { res.push([n, !!c]); console.log((
   let st = await p.evaluate(() => ({ only: document.body.dataset.only, part: document.body.dataset.part, sync: JSON.parse(sessionStorage.getItem('planovac-sync') || 'null'), lsSync: localStorage.getItem('planovac-sync'), lsProf: localStorage.getItem('planovac-prof'), homeb: getComputedStyle($('homeb')).display }));
   ok('Heslo 2 otvorí repozitár test-b', st.sync && st.sync.repo === 'test-b/data', JSON.stringify(st));
   ok('Je v režime iba Financie', st.only === 'fin' && st.part === 'fin', JSON.stringify(st));
-  ok('Tlačidlo Úvod je skryté', st.homeb === 'none');
+  ok('Tlačidlo Úvod je viditeľné (nastavenia appky sú na Úvode)', st.homeb !== 'none');
   ok('Nič trvalé v localStorage', !st.lsSync && !st.lsProf);
   ok('Financie sa synchronizovali do jej repa', puts.some(x => /test-b\/data\/contents\/financie\.json/.test(x) && /tokB/.test(x)), puts.join(' | '));
   ok('Do repa test-a nešlo nič', !puts.some(x => /test-a/.test(x)));
   await p.screenshot({ path: require('os').tmpdir() + '/2-ona-financie.png' });
-  await p.evaluate(() => logout()); await p.waitForTimeout(2000);
+  await p.click('[data-go="home"]').catch(() => p.evaluate(() => showPart('home'))); await p.waitForTimeout(300);
+  ok('V režime iba Financie Úvod nemá widget Smien', !(await p.$('#hm .wg.s')) && !!(await p.$('#hm .wg.f')));
+  await p.click('#appb'); await p.waitForTimeout(400);
+  ok('Nastavenia appky ukazujú dočasné prihlásenie', /dočasne/.test(await p.evaluate(() => $('app').innerText)));
+  await p.screenshot({ path: require('os').tmpdir() + '/6-nastavenia-appky.png' });
+  await Promise.all([p.waitForNavigation({ timeout: 30000 }), p.click('[data-ap="out"]')]); await p.waitForTimeout(1500);
   st = await p.evaluate(() => ({ s: Object.keys(sessionStorage), only: document.body.dataset.only || '' }));
   ok('Po odhlásení nič neostane a režim zmizne', !st.s.some(k => /planovac-(sync|fin|prof|m)$/.test(k)) && !st.only, JSON.stringify(st));
   // 3. moje heslo: môj repozitár, plná appka
@@ -70,13 +76,16 @@ const res = []; const ok = (n, c, i = '') => { res.push([n, !!c]); console.log((
   await c.close();
   // 5. mobil priateľky: prepnutie na iba Financie + príjem z výpisu
   c = await mk(); p = await c.newPage(); p.on('dialog', d => d.accept()); await p.goto(BASE); await p.waitForTimeout(800);
+  await p.click('[data-hl="local"]'); await p.waitForTimeout(300);
+  ok('Bez prihlásenia sa Úvod ukáže s widgetmi', !!(await p.$('#hm .wg.s')));
+  ok('Nastavenia Smien už nemajú synchronizáciu ani vzhľad', await p.evaluate(() => { renderSet(); return !$('set').querySelector('[data-push=pSync], #theme'); }));
   await p.click('.wg.f'); await p.waitForTimeout(500);
   const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('[data-fimp]')]);
   ok('Našiel som import výpisu', fc);
   await fc.setFiles(require('path').join(__dirname, 'vzor-pohyby-ofx.xml')); await p.waitForTimeout(1500);
   await p.evaluate(() => { if (typeof openSh !== 'undefined' && openSh) closeSheet(); });
-  await p.click('[data-fset]'); await p.waitForTimeout(400);
-  await Promise.all([p.waitForNavigation(), p.click('#fonly')]); await p.waitForTimeout(1200);
+  await p.evaluate(() => showPart('home')); await p.waitForTimeout(300); await p.click('#appb'); await p.waitForTimeout(400);
+  await Promise.all([p.waitForNavigation(), p.click('#afonly')]); await p.waitForTimeout(1200);
   st = await p.evaluate(() => ({ only: document.body.dataset.only, part: document.body.dataset.part, prof: localStorage.getItem('planovac-prof') }));
   ok('Prepnuté na iba Financie (nový kľúč planovac-prof)', st.only === 'fin' && st.part === 'fin' && st.prof === '{"mode":"fin"}', JSON.stringify(st));
   const cred = await p.$$('#flist .ftx .am.in');
@@ -92,9 +101,12 @@ const res = []; const ok = (n, c, i = '') => { res.push([n, !!c]); console.log((
   ok('Prehľad nespomína smeny', !/smien|Smenách/.test(ftxt), ftxt.slice(0, 300));
   await p.screenshot({ path: require('os').tmpdir() + '/3-prehlad-vypis.png' });
   await p.click('[data-ftab="0"]'); await p.waitForTimeout(300); await p.click('[data-fset]'); await p.waitForTimeout(400);
-  await p.screenshot({ path: require('os').tmpdir() + '/5-nastavenia.png' });
-  await p.click('#fsyn'); await p.waitForTimeout(600);
-  ok('Synchronizácia sa otvorí z Nastavení Financií', await p.evaluate(() => pushOpen === 'pSync' && $('pSync').classList.contains('on')));
+  ok('Nastavenia Financií už nemajú režim appky', !(await p.$('#fonly')));
+  await p.evaluate(() => closePush()); await p.waitForTimeout(200); await p.evaluate(() => showPart('home')); await p.waitForTimeout(300);
+  await p.click('#appb'); await p.waitForTimeout(400); await p.click('[data-ap="sync"]'); await p.waitForTimeout(600);
+  ok('Synchronizácia sa otvorí z Nastavení appky', await p.evaluate(() => pushOpen === 'pSync' && $('pSync').classList.contains('on')));
+  await p.click('#pSync [data-back]'); await p.waitForTimeout(600);
+  ok('Späť zo Synchronizácie vedie do Nastavení appky', await p.evaluate(() => pushOpen === 'pApp'));
   await p.screenshot({ path: require('os').tmpdir() + '/4-sync.png' });
   await b.close();
   console.log(res.filter(x => x[1]).length + '/' + res.length);
