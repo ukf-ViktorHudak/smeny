@@ -88,7 +88,7 @@ const FIN = (() => {
   };
 
   /* ---------- Výdavky ---------- */
-  const abar = `<div class="abar"><button class="back" data-go="home">${ICO.l}Menu</button><button class="lnk" data-go="smeny">Smeny${ICO.r}</button></div>`;
+  const abar = `<div class="appn"><i>${ICO.wal}</i>Financie</div>`;   // názov appky hore (späť na Úvod vedie tlačidlo vedľa lišty)
   const empty = (ico, t, s, extra) => `<div class="card fempty">${ico}<b>${t}</b><span>${s}</span>${extra || ''}</div>`;
   const TY = CAT.TYPES, NEZ = CAT.NEZ;
   let P = CAT.prep(F);
@@ -227,7 +227,7 @@ const FIN = (() => {
     $('flist').innerHTML = h;
   }
 
-  const monthHd = () => abar + `<div class="hd"><div><div class="sub">${vy}</div><h1>${MN[vm]}</h1></div><div style="display:flex;gap:8px">
+  const monthHd = () => abar + `<div class="hd c"><h1>${MN[vm]} <small>${vy}</small></h1><div class="mp">
       <button class="gb" data-fmv="-1" aria-label="Predchádzajúci mesiac">${ICO.l}</button><button class="gb" data-fmv="1" aria-label="Ďalší mesiac">${ICO.r}</button></div></div>`;
   function drawExp() {
     const mk = mkey();
@@ -260,6 +260,15 @@ const FIN = (() => {
     if (typeof stats !== 'function' || typeof S === 'undefined') return null;
     const R = stats(y, m); if (!S.cats.some(c => R.P[c.id] && R.P[c.id].d)) return null;
     return { v:Math.round((S.tax.on ? R.net : R.earn) * 100) / 100, net:!!S.tax.on, tips:R.tips };
+  }
+  // súhrn aktuálneho mesiaca pre widget na Úvode (len čítanie)
+  function widget() {
+    if (!all().length) return null;
+    const n = new Date(), y = n.getFullYear(), m = n.getMonth(), mk = `${y}-${String(m + 1).padStart(2, '0')}`;
+    if (OFX.month(F.imp, y, m).st === 'none') return { none:true };
+    const s = SUM.totals(P, mk), I = smInc(y, m);
+    const top = Object.entries(s.byCat).filter(([, a]) => a > 0).sort((a, b) => b[1] - a[1])[0];
+    return { spent:s.net, left:I ? Math.round((I.v - s.net - s.netSav) * 100) / 100 : null, top:top ? catOf(top[0]).name : '' };
   }
   let ptab = 0, selDay = null;
   const PTABS = ['Mesiac', 'Kategórie', 'Trendy'];
@@ -697,6 +706,6 @@ const FIN = (() => {
 
   $('ftabs').addEventListener('click', e => { const b = e.target.closest('.ftab'); if (b) setSub(+b.dataset.ftab); });
   addEventListener('resize', () => { if (PART === 'fin') placeCap(); });
-  return { show, KEY:FKEY, SCHEMA, syncOk:() => !broken, syncDoc:() => FSYNC.build(F), syncMerge, syncDone };
+  return { show, widget, KEY:FKEY, SCHEMA, syncOk:() => !broken, syncDoc:() => FSYNC.build(F), syncMerge, syncDone };
 })();
-if (PART === 'fin') FIN.show();
+if (PART === 'fin') FIN.show(); else if (PART === 'home') renderHome();   // widget Financií potrebuje FIN
