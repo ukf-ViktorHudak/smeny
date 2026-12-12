@@ -5,6 +5,8 @@
    mesačné pokrytie a súhrn po importe.
    Fáza 4: typy pohybov, kategórie, pravidlá, „Moje účty“ (fin-cat.js),
    zoznam pohybov s filtrom a úpravou, nastavenia Financií.
+   Fáza 5: synchronizácia do financie.json (fin-sync.js + index.html)
+   a vlastná záloha Financií do súboru.
    Dáta sú pod vlastným kľúčom planovac-fin (dáta smien planovac-m sa tu
    nečítajú ani nemenia). Úložisko ST je to isté ako pri smenách, takže
    pri dočasnom prihlásení idú aj Financie len do sessionStorage.
@@ -27,18 +29,23 @@ const FIN = (() => {
   let F, broken = false;
   function norm(o) {
     const n = { schema:SCHEMA, tx:{}, imp:[] };
-    if (!o || typeof o !== 'object') return CAT.upgrade(n);
+    if (!o || typeof o !== 'object') return FSYNC.init(CAT.upgrade(n));
     Object.assign(n, o);                                 // neznáme polia (z budúcich verzií) sa zachovajú
     n.schema = Math.max(SCHEMA, +o.schema || 0);
     if (!o.tx || typeof o.tx !== 'object' || Array.isArray(o.tx)) n.tx = {};
     if (!Array.isArray(o.imp)) n.imp = [];
-    return CAT.upgrade(n);
+    return FSYNC.init(CAT.upgrade(n));
   }
   try { F = norm(JSON.parse(ST.getItem(FKEY) || 'null')); } catch (e) { F = norm(null); broken = true; }
+  // snímka položiek pre synchronizáciu: pri uložení sa zmeneným položkám zapíše čas zmeny (F.mod)
+  let snap = FSYNC.keyMap(F);
+  const write = () => { try { ST.setItem(FKEY, JSON.stringify(F)); return true; } catch (e) { alert('Uloženie Financií zlyhalo (asi je plné úložisko).'); return false; } };
   function persist() {
     if (broken) { alert('Uložené dáta Financií sa nedajú prečítať, preto ich neprepisujem. Daj mi vedieť.'); return false; }
-    try { ST.setItem(FKEY, JSON.stringify(F)); return true; }
-    catch (e) { alert('Uloženie Financií zlyhalo (asi je plné úložisko).'); return false; }
+    const r = FSYNC.stamp(F, snap, Date.now()); snap = r.snap;
+    if (!write()) return false;
+    if (r.ch && typeof finChanged === 'function') finChanged();
+    return true;
   }
 
   /* ---------- Pomôcky ---------- */
@@ -64,7 +71,7 @@ const FIN = (() => {
     try {
       const p = OFX.parse(OFX.decode(await f.arrayBuffer()));
       const r = OFX.merge(F, p, Date.now());
-      if (!persist()) { F = norm(JSON.parse(ST.getItem(FKEY) || 'null')); return; }
+      if (!persist()) { F = norm(JSON.parse(ST.getItem(FKEY) || 'null')); snap = FSYNC.keyMap(F); return; }
       last = r; re();
       const ms = Object.keys(r.months).sort(), mk = ms.length ? ms[ms.length - 1] : r.to.slice(0, 7);
       vy = +mk.slice(0, 4); vm = +mk.slice(5, 7) - 1;
@@ -324,7 +331,13 @@ const FIN = (() => {
       <div class="sec">Pravidlá</div>
       <div class="list">${F.rules.map((r, i) => `<div class="frow" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr) 36px"><input class="inp" data-rq="${i}" value="${esc(r.q)}">${cSel(r.cat, `data-rc="${i}"`)}${del(`data-rx="${i}"`, 'Zmazať pravidlo')}</div>`).join('')}
         <div class="frow" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px"><input class="inp" id="fnrq" placeholder="Popis obsahuje…">${cSel('jedlo', 'id="fnrc"')}<button class="add" id="fnradd" aria-label="Pridať pravidlo">+</button></div></div>
-      <p class="note">Ak popis pohybu obsahuje text (bez ohľadu na veľké písmená a diakritiku), dostane kategóriu. Platí prvé zhodné pravidlo zhora, nové pravidlá sa pridávajú navrch. Ručne zmenené pohyby pravidlá neprepíšu.</p>`;
+      <p class="note">Ak popis pohybu obsahuje text (bez ohľadu na veľké písmená a diakritiku), dostane kategóriu. Platí prvé zhodné pravidlo zhora, nové pravidlá sa pridávajú navrch. Ručne zmenené pohyby pravidlá neprepíšu.</p>
+      <div class="sec">Záloha Financií</div>
+      <div class="list">
+        <button class="li blue" id="fbexp"><span class="f">Exportovať zálohu</span><span class="r" style="font-size:13px">${F.lastExport ? 'naposledy ' + new Date(F.lastExport).toLocaleDateString('sk-SK') : 'ešte nikdy'}</span></button>
+        <button class="li blue" id="fbimp"><span class="f">Importovať zálohu</span></button>
+      </div>
+      <p class="note">Záloha obsahuje pohyby, pokrytie, kategórie, pravidlá a Moje účty (aj IBAN-y), preto ju ulož na bezpečné miesto. Dáta smien sa zálohujú zvlášť v Nastaveniach smien. ${SY ? 'Financie sa zároveň synchronizujú do súboru financie.json v tvojom súkromnom repozitári.' : ''}</p>`;
   }
   $('fset').addEventListener('click', e => {
     const t = e.target;
@@ -346,6 +359,8 @@ const FIN = (() => {
       if (!CAT.setAcct(F, ib, $('fnan').value.trim().slice(0, 40) || CAT.KINDS[$('fnak').value], $('fnak').value)) { alert('Toto nevyzerá ako IBAN (napr. SK12 3456 …).'); return; }
       save(); redraw(); toast('Účet pridaný'); return;
     }
+    if (t.closest('#fbexp')) { exportBk(); return; }
+    if (t.closest('#fbimp')) { bi.click(); return; }
     if (t.closest('#fncadd')) { if (CAT.addCat(F, $('fncat').value)) { save(); redraw(); } return; }
     if (t.closest('#fnradd')) { if (CAT.addRule(F, $('fnrq').value, $('fnrc').value)) { save(); redraw(); toast('Pravidlo pridané'); } }
   });
@@ -385,12 +400,56 @@ const FIN = (() => {
     const row = t.closest('.ftx'); if (row) { openTx(row.dataset.id); return; }
     if (t.closest('#fdel')) {
       const n = all().length;
-      if (!confirm(`Vymazať všetkých ${n} importovaných pohybov a záznamy o pokrytí v tomto zariadení? Kategórie, pravidlá a Moje účty ostanú. Dáta smien sa nezmenia.`)) return;
+      if (!confirm(`Vymazať všetkých ${n} importovaných pohybov a záznamy o pokrytí ${SY ? 'v tomto zariadení aj (cez synchronizáciu) v ostatných zariadeniach' : 'v tomto zariadení'}? Kategórie, pravidlá a Moje účty ostanú. Dáta smien sa nezmenia.`)) return;
       F.tx = {}; F.imp = []; if (save()) { last = null; drawExp(); drawSum(); }
     }
   });
   $('fexp').addEventListener('input', e => { if (e.target.id === 'fq') { flt.q = e.target.value; drawList(); } });
   $('fexp').addEventListener('change', e => { if (e.target.id === 'fc') { flt.c = e.target.value; drawList(); } });
+
+  /* ---------- Záloha Financií do súboru ---------- */
+  async function exportBk() {
+    const d = new Date(), ds = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const ok = await shareFile(`financie-zaloha-${ds}.json`, JSON.stringify(FSYNC.backup(F), null, 1));
+    if (!ok) return;
+    F.lastExport = Date.now(); persist(); if (pushOpen === 'pFSet') drawSet(); toast('Záloha Financií vytvorená');
+  }
+  const bi = document.createElement('input');
+  bi.type = 'file'; bi.accept = '.json,application/json'; bi.style.display = 'none';
+  document.body.appendChild(bi);
+  bi.onchange = async () => {
+    const f = bi.files[0]; bi.value = ''; if (!f) return;
+    try {
+      const o = FSYNC.restore(JSON.parse(await f.text()));
+      if (+o.schema > SCHEMA) throw new Error('Zálohu vytvorila novšia verzia appky. Zavri appku a otvor ju znova, aby sa aktualizovala.');
+      const n = Object.keys(o.tx).length;
+      if (!confirm(`Načítať zálohu Financií (${cnt(n, 'pohyb', 'pohyby', 'pohybov')}, ${cnt(o.imp.length, 'import', 'importy', 'importov')})? Všetky súčasné Financie ${SY ? 'v tomto zariadení aj (cez synchronizáciu) v ostatných zariadeniach' : 'v tomto zariadení'} sa nahradia. Dáta smien sa nezmenia.`)) return;
+      if (broken) { broken = false; snap = FSYNC.keyMap(F); }   // poškodené dáta sa nahrádzajú zálohou
+      const keep = { mod:F.mod, fsync:F.fsync, lastExport:F.lastExport };
+      F = norm(o); F.mod = keep.mod; if (keep.fsync) F.fsync = keep.fsync; else delete F.fsync;
+      const le = Math.max(+o.lastExport || 0, +keep.lastExport || 0); if (le) F.lastExport = le; else delete F.lastExport;
+      if (!persist()) return;
+      last = null; initMonth(); redraw(); drawSum(); toast('Záloha Financií načítaná');
+    } catch (e) { alert('Import zálohy zlyhal: ' + (e.message || e)); }
+  };
+
+  /* ---------- Synchronizácia (sieť rieši index.html) ---------- */
+  let pendDraw = false;
+  const typing = () => { const a = document.activeElement; return !!(a && a.closest && a.closest('#fin input, #fin textarea, #fin select, #sFTx input, #sFTx textarea, #sFTx select, #pFSet input, #pFSet select')); };
+  function remoteDraw() {
+    if (!drawn) return;
+    if (typing()) { pendDraw = true; return; }
+    pendDraw = false;
+    if (txId && !F.tx[txId] && openSh === 'sFTx') { closeSheet(); txId = null; }
+    redraw(); drawSum();
+  }
+  document.addEventListener('focusout', () => { if (pendDraw) setTimeout(() => { if (pendDraw && !typing()) remoteDraw(); }, 50); });
+  function syncMerge(doc, repo) {
+    const was = all().length, r = FSYNC.merge(F, doc, F.fsync !== repo);
+    if (r.changed) { CAT.upgrade(F); snap = FSYNC.keyMap(F); write(); re(); if (!was) initMonth(); remoteDraw(); }
+    return r;
+  }
+  function syncDone(repo) { if (F.fsync !== repo) { F.fsync = repo; write(); } }
 
   /* ---------- Navigácia ---------- */
   function draw() {
@@ -412,6 +471,6 @@ const FIN = (() => {
 
   $('ftabs').addEventListener('click', e => { const b = e.target.closest('.ftab'); if (b) setSub(+b.dataset.ftab); });
   addEventListener('resize', () => { if (PART === 'fin') placeCap(); });
-  return { show, KEY:FKEY };
+  return { show, KEY:FKEY, SCHEMA, syncOk:() => !broken, syncDoc:() => FSYNC.build(F), syncMerge, syncDone };
 })();
 if (PART === 'fin') FIN.show();

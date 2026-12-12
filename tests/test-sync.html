@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Test synchronizácie a zálohy Financií</title>
+<style>
+body{font:15px -apple-system,system-ui,sans-serif;background:#05060a;color:#f5f5f7;margin:16px}
+li.ok::marker{content:"✓ ";color:#30D158}li.ko{color:#FF6961}li.ko::marker{content:"✗ "}
+#sum{font-weight:700;font-size:17px}
+</style>
+</head>
+<body>
+<!-- Kontroly synchronizácie Financií (fáza 5) na vymyslených dátach z tests/vzor-pohyby-ofx.xml.
+     Simulujú dve zariadenia v pamäti. Nič sa neukladá, nič sa neodosiela.
+     Otvor na GitHub Pages: …/smeny/tests/test-sync.html -->
+<h1>Test synchronizácie a zálohy Financií</h1>
+<p id="sum">Beží…</p>
+<ol id="out"></ol>
+<script src="../fin-ofx.js"></script>
+<script src="../fin-cat.js"></script>
+<script src="../fin-sync.js"></script>
+<script>
+"use strict";
+const R = [];
+const ok = (name, cond, info) => R.push([name, !!cond, info]);
+const eq = (name, got, exp) => ok(name, JSON.stringify(got) === JSON.stringify(exp), `dostal ${JSON.stringify(got)}, čakal ${JSON.stringify(exp)}`);
+const NOV = '2026-11';
+const clone = o => JSON.parse(JSON.stringify(o));
+// jedno „zariadenie“: dáta + snímka, ako vo fin.js
+function dev(F) { F = FSYNC.init(CAT.upgrade(F || { schema:2, tx:{}, imp:[] })); return { F, snap:FSYNC.keyMap(F) }; }
+const save = (d, now) => { const r = FSYNC.stamp(d.F, d.snap, now); d.snap = r.snap; return r.ch; };
+// GitHub = posledný odoslaný dokument (cez JSON, ako po zašifrovaní a rozšifrovaní)
+let GH = null;
+function sync(d, repo) {
+  let r = { newer:true, changed:false };
+  if (GH) { r = FSYNC.merge(d.F, clone(GH), d.F.fsync !== (repo || 'r')); if (r.changed) { CAT.upgrade(d.F); d.snap = FSYNC.keyMap(d.F); } }
+  d.F.fsync = repo || 'r';
+  if (!GH || r.newer) GH = clone(FSYNC.build(d.F));
+  return r;
+}
+const sums = d => { const s = CAT.month(CAT.prep(d.F), NOV); return [s.net, s.netSav]; };
+
+(async () => {
+  try {
+    const buf = await (await fetch('vzor-pohyby-ofx.xml', { cache:'no-store' })).arrayBuffer();
+    const parsed = () => OFX.parse(OFX.decode(buf));
+
+    // existujúce dáta (schéma 2 z fázy 4) sa pri prechode na novú verziu nezmenia
+    const old = CAT.upgrade({ schema:2, tx:{}, imp:[], buduce:'x' }); OFX.merge(old, parsed(), 5);
+    const before = JSON.stringify(old);
+    const A = dev(clone(old));
+    const Ac = clone(A.F); delete Ac.mod;
+    eq('Nová verzia: existujúce dáta ostanú, pribudne len prázdne mod', [JSON.stringify(Ac) === before, A.F.mod], [true, {}]);
+    eq('Dokument: 47 pohybov, 1 import, nastavenia, schéma', (() => { const d = FSYNC.build(A.F), k = Object.keys(d.items); return [d.kind, d.schema, k.filter(x => x.startsWith('t:')).length, k.filter(x => x.startsWith('i:')).length, ['cats', 'rules', 'accts', 'trules', 'notMine', 'me', 'nick'].every(x => k.includes(x))]; })(), ['fin', 2, 47, 1, true]);
+    ok('Lokálne a neznáme polia (mod, fsync, lastExport, buduce) nejdú na GitHub', (() => { A.F.lastExport = 1; const k = Object.keys(FSYNC.build(A.F).items); delete A.F.lastExport; return !k.some(x => /^(mod|fsync|lastExport|buduce|schema)$/.test(x)); })());
+
+    // prvé zariadenie odošle, druhé (prázdne) dostane všetko
+    sync(A);
+    const B = dev();
+    const rb = sync(B);
+    eq('Druhé zariadenie dostane všetkých 47 pohybov a pokrytie', [Object.keys(B.F.tx).length, B.F.imp.length, rb.changed], [47, 1, true]);
+    eq('Rovnaké pohyby ako na prvom zariadení', JSON.stringify(B.F.tx) === JSON.stringify(A.F.tx), true);
+    eq('Opakované spojenie nič nemení', (() => { const r = FSYNC.merge(B.F, clone(GH), false); return [r.changed, r.newer]; })(), [false, false]);
+    eq('Opakovaný import na druhom zariadení nepridá nič', OFX.merge(clone(B.F), parsed(), 9).n, 0);
+
+    // Moje účty na A → B
+    CAT.setAcct(A.F, 'SK0000000000000000000009', 'Sporiaci', 'sav'); CAT.setAcct(A.F, 'SK0000000000000000000008', 'Investičný', 'inv'); CAT.setAcct(A.F, 'SK0000000000000000000003', 'Bežný', 'cur');
+    ok('Zmena nastavení sa zaznamená', save(A, 1000));
+    sync(A); sync(B);
+    eq('Moje účty sa prenesú, súčty na B: výdavky 1 359,44 €, sporenie 250 €', sums(B), [1359.44, 250]);
+
+    // rozhodnutie o vrátení na B → A
+    const kov = Object.keys(B.F.tx).find(id => B.F.tx[id].shop === 'KOVAC PETER');
+    const rest = Object.keys(B.F.tx).find(id => B.F.tx[id].t === 'D' && CAT.cls(CAT.prep(B.F), id).cat === 'rest');
+    B.F.tx[kov].ty = 'ref'; B.F.tx[kov].cat = 'rest'; save(B, 2000);
+    sync(B); sync(A);
+    eq('Vrátenie od KOVAC PETER urobené na B platí aj na A: 1 344,44 €', sums(A), [1344.44, 250]);
+
+    // súčasné zmeny rôznych pohybov na oboch zariadeniach sa spoja
+    const [x1, x2] = Object.keys(A.F.tx).filter(id => A.F.tx[id].t === 'D').slice(0, 2);
+    A.F.tx[x1].note = 'z A'; save(A, 3000);
+    B.F.tx[x2].note = 'z B'; save(B, 3100);
+    sync(A); sync(B); sync(A);
+    eq('Zmeny rôznych pohybov z dvoch zariadení sa zachovajú obe', [A.F.tx[x1].note, A.F.tx[x2].note, B.F.tx[x1].note, B.F.tx[x2].note], ['z A', 'z B', 'z A', 'z B']);
+
+    // ten istý pohyb na oboch: vyhrá novšia zmena
+    A.F.tx[x1].note = 'staršia'; save(A, 4000);
+    B.F.tx[x1].note = 'novšia'; save(B, 4100);
+    sync(B); sync(A); sync(B);
+    eq('Ten istý pohyb na dvoch zariadeniach: vyhrá novšia zmena', [A.F.tx[x1].note, B.F.tx[x1].note], ['novšia', 'novšia']);
+
+    // kategórie a pravidlá
+    A.F.cats[0].name = 'Potraviny'; CAT.addRule(A.F, 'TESTOBCHOD', 'zab'); save(A, 5000);
+    sync(A); sync(B);
+    eq('Premenovaná kategória a nové pravidlo sa prenesú', [B.F.cats[0].name, B.F.rules[0].q], ['Potraviny', 'TESTOBCHOD']);
+
+    // zmazanie všetkých pohybov a nový import
+    A.F.tx = {}; A.F.imp = []; save(A, 6000);
+    sync(A); sync(B);
+    eq('Vymazanie všetkých pohybov sa prenesie, nastavenia ostanú', [Object.keys(B.F.tx).length, B.F.imp.length, B.F.accts.length, B.F.cats[0].name], [0, 0, 3, 'Potraviny']);
+    OFX.merge(B.F, parsed(), 7000); save(B, 7000);
+    sync(B); sync(A);
+    eq('Nový import po vymazaní sa prenesie späť (47 pohybov, 1 import)', [Object.keys(A.F.tx).length, A.F.imp.length], [47, 1]);
+    eq('Ručné rozhodnutie z pred vymazania sa nevráti (pohyb je nový)', A.F.tx[kov].ty, undefined);
+
+    // prvé spojenie zariadenia s existujúcimi dátami: pri rovnakom (nulovom) čase vyhrá GitHub
+    const C = dev(clone(old)); C.F.tx[x1].note = 'lokálna bez času';
+    const rc = sync(C, 'r');
+    eq('Prvé spojenie: položky bez času zmeny prevezme z GitHubu', C.F.tx[x1].note, GH.items['t:' + x1].v.note);
+    ok('Prvé spojenie: nastavenia z GitHubu', C.F.accts.length === 3 && rc.changed);
+    const D = dev(); D.F.me = 'TEST MENO'; save(D, 8000); sync(D);
+    eq('Zmena na novom zariadení po prvom spojení sa odošle', [GH.items.me.v, GH.items.me.ts], ['TEST MENO', 8000]);
+
+    // schéma budúcich verzií
+    eq('Dokument nesie schému dát (index.html odmietne novšiu)', FSYNC.build(A.F).schema, CAT.SCHEMA);
+    // poškodená položka z GitHubu nič nerozbije
+    const E = dev(clone(A.F)); E.F.fsync = 'r';
+    FSYNC.merge(E.F, { items:{ 't:zzz':{ ts:9e12, v:'nezmysel' }, cats:{ ts:9e12, v:[] }, 'zly kluc':{ ts:9e12, v:1 } } }, false);
+    eq('Nečitateľné položky sa ignorujú (pohyb, prázdne kategórie, neznámy kľúč)', [!!E.F.tx.zzz, E.F.cats.length > 0, 'zly kluc' in E.F], [false, true, false]);
+
+    // záloha do súboru
+    A.F.lastExport = 123;
+    const bk = clone(FSYNC.backup(A.F));
+    eq('Záloha: označenie, pohyby, bez lokálnych časov', [bk.app, Object.keys(bk.tx).length, 'mod' in bk, 'fsync' in bk, bk.accts.length], ['smeny-financie', 47, false, false, 3]);
+    const rs = FSYNC.restore(bk);
+    eq('Obnovenie zo zálohy vráti rovnaké dáta', [JSON.stringify(rs.tx) === JSON.stringify(A.F.tx), JSON.stringify(rs.rules) === JSON.stringify(A.F.rules), 'app' in rs], [true, true, false]);
+    let err = ''; try { FSYNC.restore({ cats:[], days:{} }); } catch (e) { err = e.message; }
+    eq('Záloha smien alebo iný súbor sa odmietne', err, 'Toto nie je záloha Financií.');
+    // obnovenie na zariadení so synchronizáciou: zmenené položky dostanú nový čas a prenesú sa
+    const G = dev(clone(B.F)); G.F.fsync = 'r';
+    const back = FSYNC.restore(clone(bk)); delete back.tx[x2];
+    const keep = G.F.mod; G.F = FSYNC.init(CAT.upgrade(back)); G.F.mod = keep; G.F.fsync = 'r';
+    save(G, 9000); sync(G); sync(B);
+    eq('Obnovenie zálohy sa cez synchronizáciu prenesie aj s chýbajúcim pohybom', [Object.keys(B.F.tx).length, !!B.F.tx[x2]], [46, false]);
+    ok('V dokumente ani v zálohe nie sú maskované karty', !/\*{3}/.test(JSON.stringify(GH) + JSON.stringify(bk)));
+  } catch (e) { ok('Test spadol', false, e.stack || e.message); }
+
+  const bad = R.filter(r => !r[1]).length;
+  document.getElementById('sum').textContent = bad ? `${bad} z ${R.length} kontrol zlyhalo` : `Všetkých ${R.length} kontrol prešlo`;
+  document.getElementById('out').innerHTML = R.map(([n, g, i]) => `<li class="${g ? 'ok' : 'ko'}">${n.replace(/</g, '&lt;')}${g ? '' : ' — ' + String(i).replace(/</g, '&lt;')}</li>`).join('');
+  window.RESULT = { total:R.length, failed:bad, fails:R.filter(r => !r[1]) };
+})();
+</script>
+</body>
+</html>
