@@ -11,6 +11,7 @@
      t:<id>                 jeden pohyb (v:null = zmazaný)
      i:<at>:<od>:<do>       jeden záznam o importe (pokrytie mesiacov)
      cats, rules, accts, trules, notMine, me, nick   celé nastavenia
+     lim                    limity na kategórie (od schémy 3)
    Lokálne polia, ktoré sa nesynchronizujú: mod (časy zmien), fsync
    (s ktorým repozitárom už prebehlo prvé spojenie), lastExport.
    Keď budúca verzia pridá nový druh položiek, musí zvýšiť schému;
@@ -18,8 +19,8 @@
    Používa ho fin.js, index.html aj tests/test-sync.html.
    ===================================================================== */
 const FSYNC = (() => {
-  const WHOLE = ['cats', 'rules', 'accts', 'trules', 'notMine', 'me', 'nick'];
-  const KRE = /^(t:[0-9a-z]+|i:\d+:\d{4}-\d{2}-\d{2}:\d{4}-\d{2}-\d{2}|cats|rules|accts|trules|notMine|me|nick)$/;
+  const WHOLE = ['cats', 'rules', 'accts', 'trules', 'notMine', 'me', 'nick', 'lim'];
+  const KRE = /^(t:[0-9a-z]+|i:\d+:\d{4}-\d{2}-\d{2}:\d{4}-\d{2}-\d{2}|cats|rules|accts|trules|notMine|me|nick|lim)$/;
   const ik = x => `i:${+x.at || 0}:${x.from}:${x.to}`;
   const okImp = x => x && typeof x === 'object' && /^\d{4}-\d{2}-\d{2}$/.test(x.from) && /^\d{4}-\d{2}-\d{2}$/.test(x.to);
 
@@ -51,7 +52,7 @@ const FSYNC = (() => {
       return;
     }
     if (x === 'me') { if (typeof v === 'string') F.me = v; return; }
-    if (x === 'trules' || x === 'nick') { if (v && typeof v === 'object' && !Array.isArray(v)) F[x] = v; return; }
+    if (x === 'trules' || x === 'nick' || x === 'lim') { if (v && typeof v === 'object' && !Array.isArray(v)) F[x] = v; return; }
     if (Array.isArray(v) && (x !== 'cats' || v.length)) F[x] = v;
   }
 

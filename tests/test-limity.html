@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Test limitov Financií</title>
+<style>
+body{font:15px -apple-system,system-ui,sans-serif;background:#05060a;color:#f5f5f7;margin:16px}
+li.ok::marker{content:"✓ ";color:#30D158}li.ko{color:#FF6961}li.ko::marker{content:"✗ "}
+#sum{font-weight:700;font-size:17px}
+</style>
+</head>
+<body>
+<!-- Kontroly mesačných limitov na kategórie (fáza 8, časť) na vymyslených dátach z tests/vzor-pohyby-ofx.xml.
+     Ďalšie mesiace sú len kópie novembra posunuté v čase (tiež vymyslené).
+     Otvor na GitHub Pages: …/smeny/tests/test-limity.html (nič sa neukladá, nič sa neodosiela). -->
+<h1>Test limitov Financií</h1>
+<p id="sum">Beží…</p>
+<ol id="out"></ol>
+<script src="../fin-ofx.js"></script>
+<script src="../fin-cat.js"></script>
+<script src="../fin-sync.js"></script>
+<script src="../fin-sum.js"></script>
+<script src="../fin-lim.js"></script>
+<script>
+"use strict";
+const R = [];
+const ok = (name, cond, info) => R.push([name, !!cond, info]);
+const eq = (name, got, exp) => ok(name, JSON.stringify(got) === JSON.stringify(exp), `dostal ${JSON.stringify(got)}, čakal ${JSON.stringify(exp)}`);
+const r2 = n => Math.round(n * 100) / 100;
+const clone = o => JSON.parse(JSON.stringify(o));
+const NOV = '2026-11';
+const okM = F => x => ['full', 'wait'].includes(OFX.month(F.imp, +x.slice(0, 4), +x.slice(5) - 1).st);   // ako fin.js
+
+(async () => {
+  try {
+    const buf = await (await fetch('vzor-pohyby-ofx.xml', { cache:'no-store' })).arrayBuffer();
+
+    /* ---------- Migrácia: existujúce dáta (schéma 2) ostanú, pribudne len lim ---------- */
+    const v2 = CAT.upgrade({ schema:2, tx:{}, imp:[], buduce:'x' });
+    OFX.merge(v2, OFX.parse(OFX.decode(buf)), 1);
+    delete v2.lim; v2.schema = 2;                          // presne tvar uložený verziou pred limitmi
+    const before = clone(v2);
+    const F = CAT.upgrade(clone(v2));
+    const rest = clone(F); delete rest.lim; rest.schema = 2;
+    eq('Schéma 2 → 3: pohyby, pokrytie, kategórie a pravidlá bez zmeny, pribudne len prázdne lim', [JSON.stringify(rest) === JSON.stringify(before), F.schema, F.lim], [true, 3, {}]);
+    eq('Opakovaná migrácia limity neprepíše', (() => { const G = clone(F); G.lim = { jedlo:{ a:500 } }; return CAT.upgrade(G).lim; })(), { jedlo:{ a:500 } });
+    CAT.setAcct(F, 'SK0000000000000000000009', 'Sporiaci', 'sav');
+    CAT.setAcct(F, 'SK0000000000000000000008', 'Investičný', 'inv');
+    CAT.setAcct(F, 'SK0000000000000000000003', 'Bežný', 'cur');
+
+    /* ---------- Nastavenie limitu ---------- */
+    let P = CAT.prep(F);
+    eq('Bez limitov: žiadne riadky', LIM.rows(P, SUM.totals(P, NOV), { upTo:30, n:30, full:true }), []);
+    ok('Nastavenie limitu 500 €', LIM.set(F, 'jedlo', 500) && F.lim.jedlo.a === 500);
+    ok('Rovnaký limit znova = bez zmeny', LIM.set(F, 'jedlo', '500') === false);
+    LIM.set(F, 'rest', 149.904); eq('Suma sa zaokrúhli na centy', F.lim.rest, { a:149.9 });
+    ok('0 alebo prázdne = limit zmazaný', LIM.set(F, 'rest', '') && !('rest' in F.lim) && LIM.set(F, 'jedlo', 0) === true && !('jedlo' in F.lim));
+    F.lim.nez = { a:100 }; F.lim.zmazana = { a:100 };
+    P = CAT.prep(F);
+    eq('Nezaradené a neexistujúca kategória sa ako limit neberú', LIM.list(P), {});
+    delete F.lim.nez; delete F.lim.zmazana;
+
+    /* ---------- Stav limitu v úplnom mesiaci (november zo vzoru) ---------- */
+    P = CAT.prep(F);
+    const sN = SUM.totals(P, NOV), cats = Object.entries(sN.byCat).filter(([id, a]) => id !== CAT.NEZ && a > 0).sort((a, b) => b[1] - a[1]);
+    ok('Vzor má aspoň 3 kategórie s výdavkami', cats.length >= 3, JSON.stringify(sN.byCat));
+    const [[c1, a1], [c2, a2], [c3, a3]] = cats;
+    LIM.set(F, c1, Math.floor(a1 * 0.9)); LIM.set(F, c2, Math.ceil(a2 / 0.85)); LIM.set(F, c3, Math.ceil(a3) + 100);
+    P = CAT.prep(F);
+    const full = LIM.rows(P, SUM.totals(P, NOV), { upTo:30, n:30, full:true });
+    eq('Výdavky v limite = výdavky kategórie v Prehľade (výdavky − vrátenia)', full.map(r => [r.cat, r.spent]).sort(), [[c1, a1], [c2, a2], [c3, a3]].sort());
+    eq('Stav: prekročený (≥ 100 %), pozor (≥ 80 %), v poriadku; najhorší navrchu', full.map(r => [r.cat, r.st]), [[c1, 'over'], [c2, 'warn'], [c3, 'ok']]);
+    eq('Zostáva = limit − minuté', full.find(r => r.cat === c3).left, r2(Math.ceil(a3) + 100 - a3));
+    ok('Úplný mesiac: žiadna predpoveď ani denná suma', full.every(r => r.hit == null && r.end == null && r.perDay == null));
+
+    /* ---------- Predpoveď v bežiacom mesiaci ---------- */
+    const P2 = { F:{ lim:{ jedlo:{ a:500 }, rest:{ a:700 }, zab:{ a:100 } } }, cats:{ jedlo:{}, rest:{}, zab:{} } };
+    const s2 = { byCat:{ jedlo:200, rest:200, zab:0 } }, o10 = { upTo:10, n:30, full:false };
+    const row = (P, s, o, id) => LIM.rows(P, s, o).find(r => r.cat === id);
+    eq('200 € za 10 dní pri limite 500 €: týmto tempom limit minie 25. dňa, za mesiac 600 €', (r => [r.st, r.hit, r.end, r.perDay])(row(P2, s2, o10, 'jedlo')), ['pace', 25, 600, 15]);
+    eq('Pri limite 700 € tempom vyjde 600 €, limit sa nemine', (r => [r.st, r.hit, r.end, r.perDay])(row(P2, s2, o10, 'rest')), ['ok', null, 600, 25]);
+    eq('Bez výdavkov: v poriadku, bez predpovede', (r => [r.st, r.hit, r.end, r.left])(row(P2, s2, o10, 'zab')), ['ok', null, null, 100]);
+    eq('Menej ako 5 dní údajov: predpoveď sa nerobí (bola by nepresná)', (r => [r.hit, r.end])(row(P2, s2, { upTo:4, n:30, full:false }, 'jedlo')), [null, null]);
+    eq('420 € z 500 € k 10. dňu: pozor (84 %), limit minie 12. dňa', (r => [r.st, Math.floor(r.pct), r.hit])(row(P2, { byCat:{ jedlo:420 } }, o10, 'jedlo')), ['warn', 84, 12]);
+    eq('Prekročený limit: bez dennej sumy, zostatok záporný', (r => [r.st, r.left, r.perDay, r.hit])(row(P2, { byCat:{ jedlo:530 } }, o10, 'jedlo')), ['over', -30, null, null]);
+    eq('Vrátenia vyššie ako výdavky (záporná kategória) = 0 € minuté', row(P2, { byCat:{ jedlo:-20 } }, o10, 'jedlo').spent, 0);
+    eq('Poradie: prekročený, pozor, hrozí, v poriadku', LIM.rows({ F:{ lim:{ a:{ a:100 }, b:{ a:100 }, c:{ a:1000 }, d:{ a:100 } } }, cats:{ a:{}, b:{}, c:{}, d:{} } }, { byCat:{ a:10, b:85, c:500, d:120 } }, o10).map(r => r.st), ['over', 'warn', 'pace', 'ok']);
+
+    /* ---------- Návrh nového limitu po 3 prekročených mesiacoch ---------- */
+    // september až december = kópie novembra (posunuté dátumy), úplné výpisy; v januári len prvých 10 dní
+    const G = clone(F); G.lim = {};
+    const shift = (d, k) => { const x = new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1 + k, 1)), dd = Math.min(+d.slice(8, 10), new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + 1, 0)).getUTCDate());
+      return `${x.getUTCFullYear()}-${String(x.getUTCMonth() + 1).padStart(2, '0')}-${String(dd).padStart(2, '0')}`; };
+    const base = Object.entries(F.tx);
+    for (const k of [-2, -1, 1]) for (const [id, t] of base) { const n = clone(t); n.d = shift(t.d, k); if (n.pd) n.pd = shift(t.pd, k); G.tx[id + 's' + (k + 2)] = n; }
+    G.imp.push({ from:'2026-09-01', to:'2026-10-31', at:2, n:0, dup:0 }, { from:'2026-12-01', to:'2027-01-10', at:3, n:0, dup:0 });
+    const PG0 = CAT.prep(G);
+    const sp = ['2026-09', '2026-10', NOV, '2026-12'].map(mk => SUM.totals(PG0, mk).byCat[c1]);
+    eq('Kópie mesiacov majú rovnaké výdavky kategórie', sp, [a1, a1, a1, a1]);
+    LIM.set(G, c1, Math.floor(a1 * 0.9));
+    let PG = CAT.prep(G), ok2 = okM(G);
+    const S = LIM.suggest(PG, NOV, ok2);
+    eq('3 mesiace po sebe nad limitom → návrh: priemer zaokrúhlený nahor na 10 €', S.map(g => [g.cat, g.avg, g.nw, g.ms]), [[c1, a1, Math.ceil(a1 / 10) * 10, ['2026-09', '2026-10', NOV]]]);
+    eq('Bežiaci mesiac (január, 10 dní) sa nepočíta: trojica okt–dec', LIM.suggest(PG, '2027-01', ok2).map(g => g.ms), [['2026-10', '2026-11', '2026-12']]);
+    eq('Kategória pod limitom návrh nedostane', LIM.suggest(CAT.prep(Object.assign(clone(G), { lim:{ [c1]:{ a:a1 + 1 } } })), NOV, ok2), []);
+    eq('Chýba výpis za jeden z mesiacov → bez návrhu', LIM.suggest(PG, '2026-10', ok2), []);
+    ok('Odmietnutie návrhu', LIM.dismiss(G, c1, NOV) && G.lim[c1].no === NOV);
+    PG = CAT.prep(G);
+    eq('Po odmietnutí sa návrh pre tú istú trojicu neukáže', LIM.suggest(PG, NOV, ok2), []);
+    eq('Ďalší prekročený mesiac (dec) → návrh sa ukáže znova', LIM.suggest(PG, '2026-12', ok2).map(g => g.cat), [c1]);
+    LIM.set(G, c1, Math.ceil(a1 / 10) * 10); PG = CAT.prep(G);
+    eq('Po prijatí návrhu (nový limit) sa odmietnutie zabudne a návrh zmizne', [G.lim[c1], LIM.suggest(PG, '2026-12', ok2)], [{ a:Math.ceil(a1 / 10) * 10 }, []]);
+
+    /* ---------- Výpočty nič neukladajú, zmazanie kategórie ---------- */
+    const snapG = JSON.stringify(G); PG = CAT.prep(G);
+    LIM.rows(PG, SUM.totals(PG, NOV), { upTo:30, n:30, full:true }); LIM.suggest(PG, '2026-12', okM(G));
+    eq('Výpočty limitov dáta nezmenia', JSON.stringify(G), snapG);
+    const H = clone(G); CAT.delCat(H, c1);
+    ok('Zmazaná kategória = zmazaný aj jej limit', !(c1 in H.lim));
+
+    /* ---------- Synchronizácia a záloha ---------- */
+    const dev = Fx => { Fx = FSYNC.init(CAT.upgrade(Fx)); return { F:Fx, snap:FSYNC.keyMap(Fx) }; };
+    const A = dev(clone(F)), B = dev(clone(F));
+    LIM.set(A.F, 'jedlo', 400); FSYNC.stamp(A.F, A.snap, 100);
+    const doc = clone(FSYNC.build(A.F));
+    eq('Limity idú do financie.json ako položka lim, schéma 3', [doc.schema, doc.items.lim.v.jedlo, doc.items.lim.ts], [3, { a:400 }, 100]);
+    let r = FSYNC.merge(B.F, doc, false);
+    eq('Druhé zariadenie dostane limit', [r.changed, B.F.lim.jedlo], [true, { a:400 }]);
+    B.snap = FSYNC.keyMap(B.F); LIM.set(B.F, 'jedlo', 450); FSYNC.stamp(B.F, B.snap, 200);
+    r = FSYNC.merge(A.F, clone(FSYNC.build(B.F)), false);
+    eq('Novšia zmena limitu vyhrá', A.F.lim.jedlo, { a:450 });
+    const old = clone(FSYNC.build(A.F)); delete old.items.lim; old.schema = 2;
+    r = FSYNC.merge(A.F, old, false);
+    eq('Dokument zo staršej verzie (bez lim) limity nezmaže, nová verzia ich pošle znova', [A.F.lim.jedlo, r.newer], [{ a:450 }, true]);
+    const bk = FSYNC.restore(clone(FSYNC.backup(A.F)));
+    eq('Záloha Financií obsahuje limity', bk.lim, A.F.lim);
+  } catch (e) { ok('Test spadol', false, e.stack || e.message); }
+
+  const bad = R.filter(r => !r[1]).length;
+  document.getElementById('sum').textContent = bad ? `${bad} z ${R.length} kontrol zlyhalo` : `Všetkých ${R.length} kontrol prešlo`;
+  document.getElementById('out').innerHTML = R.map(([n, g, i]) => `<li class="${g ? 'ok' : 'ko'}">${n.replace(/</g, '&lt;')}${g ? '' : ' — ' + String(i).replace(/</g, '&lt;')}</li>`).join('');
+  window.RESULT = { total:R.length, failed:bad, fails:R.filter(r => !r[1]) };
+})();
+</script>
+</body>
+</html>

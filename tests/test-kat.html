@@ -34,7 +34,7 @@ const NOV = '2026-11';
     OFX.merge(old, OFX.parse(OFX.decode(buf)), 1);
     const before = JSON.stringify(old.tx), oimp = JSON.stringify(old.imp);
     const F = CAT.upgrade(old);
-    eq('Migrácia 1 → 2: schéma 2, pohyby a pokrytie bez zmeny, neznáme pole zostane', [F.schema, JSON.stringify(F.tx) === before, JSON.stringify(F.imp) === oimp, F.buduce], [2, true, true, 'x']);
+    eq('Migrácia 1 → 3: schéma 3, pohyby a pokrytie bez zmeny, neznáme pole zostane, limity prázdne', [F.schema, JSON.stringify(F.tx) === before, JSON.stringify(F.imp) === oimp, F.buduce, F.lim], [3, true, true, 'x', {}]);
     eq('Predvolené kategórie (14, posledná Nezaradené)', [F.cats.length, F.cats[F.cats.length - 1].name], [14, 'Nezaradené']);
     const F2 = CAT.upgrade(JSON.parse(JSON.stringify(F))); F2.cats[0].name = 'Potraviny';
     eq('Opakovaná migrácia nič neprepíše', CAT.upgrade(F2).cats[0].name, 'Potraviny');

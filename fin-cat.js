@@ -8,7 +8,7 @@
    IBAN-y a mená sú len v dátach appky, nikdy v kóde.
    ===================================================================== */
 const CAT = (() => {
-  const SCHEMA = 2;
+  const SCHEMA = 3;                                       // 3 = pribudli limity (lim), fin-lim.js
   const TYPES = { exp:'Výdavok', sav:'Sporenie / investícia', wd:'Výber zo sporenia', own:'Vlastný prevod',
     ref:'Vrátenie', inc:'Iný príjem', pend:'Čaká na rozhodnutie', ign:'Ignorované' };
   const TY_D = ['exp', 'sav', 'own'];                      // povolené typy pri odchádzajúcich pohyboch
@@ -56,7 +56,7 @@ const CAT = (() => {
   const r2 = n => Math.round(n * 100) / 100;
   const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
-  /* ---------- Migrácia schémy 1 → 2 (pridá len chýbajúce polia, nič nemaže) ---------- */
+  /* ---------- Migrácia schémy 1 → 2 → 3 (pridá len chýbajúce polia, nič nemaže) ---------- */
   function upgrade(F) {
     if (!Array.isArray(F.cats)) F.cats = DEF_CATS.map(([id, name, h]) => ({ id, name, h }));
     if (!F.cats.some(c => c && c.id === NEZ)) F.cats.push({ id:NEZ, name:'Nezaradené', h:-1 });
@@ -66,6 +66,7 @@ const CAT = (() => {
     if (!Array.isArray(F.notMine)) F.notMine = [];
     if (typeof F.me !== 'string') F.me = '';
     if (!F.nick || typeof F.nick !== 'object' || Array.isArray(F.nick)) F.nick = {};   // prezývky účtov { IBAN:'Peter' } (výpis meno pri prevode neobsahuje)
+    if (!F.lim || typeof F.lim !== 'object' || Array.isArray(F.lim)) F.lim = {};      // schéma 3: mesačné limity { kategória:{a,no} }
     F.schema = Math.max(SCHEMA, +F.schema || 0);
     return F;
   }
@@ -204,6 +205,7 @@ const CAT = (() => {
     F.rules = F.rules.filter(r => r.cat !== id);
     for (const k in F.tx) if (F.tx[k].cat === id) F.tx[k].cat = null;
     for (const k in F.trules) if (F.trules[k].cat === id) delete F.trules[k].cat;
+    if (F.lim) delete F.lim[id];
     return true;
   }
   function setAcct(F, iban, name, k) {
