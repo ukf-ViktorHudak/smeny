@@ -1,0 +1,156 @@
+"use strict";
+/* =====================================================================
+   FINANCIE – typy pohybov, kategórie, pravidlá a „Moje účty“ (fáza 4)
+   Čisté funkcie bez UI, používa ich fin.js aj testy v tests/.
+   Typ a kategória sa neukladajú natvrdo, počítajú sa z pravidiel pri
+   každom zobrazení. Uložená je len ručná voľba (tx.ty, tx.cat, tx.rtx),
+   takže nové alebo upravené pravidlo hneď platí aj pre staršie pohyby.
+   IBAN-y a mená sú len v dátach appky, nikdy v kóde.
+   ===================================================================== */
+const CAT = (() => {
+  const SCHEMA = 2;
+  const TYPES = { exp:'Výdavok', sav:'Sporenie / investícia', wd:'Výber zo sporenia', own:'Vlastný prevod',
+    ref:'Vrátenie', inc:'Iný príjem', pend:'Čaká na rozhodnutie', ign:'Ignorované' };
+  const TY_D = ['exp', 'sav', 'own'];                      // povolené typy pri odchádzajúcich pohyboch
+  const TY_C = ['ref', 'inc', 'wd', 'own', 'ign'];         // pri prichádzajúcich (pend je len automatický)
+  const KINDS = { sav:'Sporiaci', inv:'Investičný', cur:'Môj bežný účet' };
+  const NEZ = 'nez';
+  const DEF_CATS = [['jedlo', 'Jedlo', 100], ['rest', 'Reštaurácie', 25], ['dopr', 'Doprava', 210], ['benz', 'Benzín', 45],
+    ['byv', 'Bývanie', 265], ['pred', 'Predplatné', 300], ['drog', 'Drogéria', 330], ['zdr', 'Zdravie', 355],
+    ['sport', 'Šport', 150], ['elek', 'Elektronika', 190], ['obl', 'Oblečenie', 285], ['zab', 'Zábava', 55],
+    ['ost', 'Ostatné', 230], [NEZ, 'Nezaradené', -1]];
+  const DEF_RULES = [['LIDL', 'jedlo'], ['BILLA', 'jedlo'], ['TESCO', 'jedlo'], ['KAUFLAND', 'jedlo'],
+    ['SLOVNAFT', 'benz'], ['OMV', 'benz'], ['BOLT', 'dopr'], ['DPB', 'dopr'],
+    ['SPOTIFY', 'pred'], ['NETFLIX', 'pred'], ['APPLE.COM', 'pred'],
+    ['DM DROGERIE', 'drog'], ['DR.MAX', 'zdr'], ['DECATHLON', 'sport'], ['ALZA', 'elek'], ['MCDONALD', 'rest'], ['WOLT', 'rest']];
+
+  /* ---------- Pomôcky ---------- */
+  const nrm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+  const ibanN = s => String(s || '').replace(/\s/g, '').toUpperCase();
+  const day = t => t.pd || t.d;
+  const r2 = n => Math.round(n * 100) / 100;
+  const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+  /* ---------- Migrácia schémy 1 → 2 (pridá len chýbajúce polia, nič nemaže) ---------- */
+  function upgrade(F) {
+    if (!Array.isArray(F.cats)) F.cats = DEF_CATS.map(([id, name, h]) => ({ id, name, h }));
+    if (!F.cats.some(c => c && c.id === NEZ)) F.cats.push({ id:NEZ, name:'Nezaradené', h:-1 });
+    if (!Array.isArray(F.rules)) F.rules = DEF_RULES.map(([q, cat], i) => ({ id:'d' + i, q, cat }));
+    if (!Array.isArray(F.accts)) F.accts = [];
+    if (!F.trules || typeof F.trules !== 'object' || Array.isArray(F.trules)) F.trules = {};
+    if (!Array.isArray(F.notMine)) F.notMine = [];
+    if (typeof F.me !== 'string') F.me = '';
+    F.schema = Math.max(SCHEMA, +F.schema || 0);
+    return F;
+  }
+
+  /* ---------- Príprava (pravidlá, účty) ---------- */
+  function prep(F) {
+    const acc = {}; for (const a of F.accts) if (a && a.iban) acc[ibanN(a.iban)] = a;
+    const cats = {}; for (const c of F.cats) cats[c.id] = c;
+    const rules = F.rules.map(r => ({ q:nrm(r.q), cat:r.cat })).filter(r => r.q && cats[r.cat]);
+    const me = nrm(F.me).split(' ').filter(w => w.length > 1);
+    return { F, acc, cats, rules, me, memo:{} };
+  }
+  const desc = t => nrm(t.shop + ' ' + (t.memo || ''));
+  function ruleCat(P, t) { const s = desc(t); for (const r of P.rules) if (s.includes(r.q)) return r.cat; return null; }
+  // protistrana nesie moje meno (poradie slov nerozhoduje)
+  function isMe(P, t) { if (!P.me.length || t.card) return false; const w = new Set(nrm(t.shop).split(' ')); return P.me.every(x => w.has(x)); }
+
+  /* ---------- Typ pohybu ---------- */
+  // vráti [typ, zdroj]: man = ručne, acct = Moje účty, rule = pravidlo pre IBAN, auto
+  function typeOf(P, t) {
+    if (t.ty && (t.t === 'D' ? TY_D : TY_C).includes(t.ty)) return [t.ty, 'man'];
+    const a = t.iban && P.acc[t.iban];
+    if (a) return [a.k === 'cur' ? 'own' : t.t === 'D' ? 'sav' : 'wd', 'acct'];
+    const r = t.iban && P.F.trules[t.iban];
+    if (r && (t.t === 'D' ? TY_D : TY_C).includes(r.ty)) return [r.ty, 'rule'];
+    if (t.t === 'D') return ['exp', 'auto'];
+    if (t.card) return ['ref', 'auto'];                    // vrátenie od obchodu (CREDIT vo formáte platby kartou)
+    return ['pend', 'auto'];
+  }
+
+  /* ---------- Úplné zaradenie pohybu ---------- */
+  // { ty, src, cat (pri výdavku a vrátení), mk = mesiac, do ktorého sa započíta, link = id nákupu pri vrátení }
+  function cls(P, id) {
+    if (P.memo[id]) return P.memo[id];
+    const t = P.F.tx[id]; if (!t) return null;
+    const [ty, src] = typeOf(P, t);
+    const o = { ty, src, cat:null, catBy:null, mk:day(t).slice(0, 7), link:null };
+    P.memo[id] = o;
+    if (ty === 'exp' || ty === 'ref') {
+      const lt = ty === 'ref' && t.rtx && t.rtx !== id && P.F.tx[t.rtx];
+      if (lt) { o.link = t.rtx; o.mk = day(lt).slice(0, 7); }
+      const tr = src === 'rule' && P.F.trules[t.iban];
+      if (t.cat && P.cats[t.cat]) { o.cat = t.cat; o.catBy = 'man'; }
+      else if (lt) { const l = cls(P, t.rtx); o.cat = l && l.cat || NEZ; o.catBy = 'link'; }
+      else if (tr && tr.cat && P.cats[tr.cat]) { o.cat = tr.cat; o.catBy = 'rule'; }
+      else { const c = ruleCat(P, t); o.cat = c || NEZ; o.catBy = c ? 'rule' : null; }
+    }
+    return o;
+  }
+
+  /* ---------- Súčty za mesiac ---------- */
+  // mk = 'YYYY-MM'. Pohyby označené „nezapočítavať“ (off) sa vynechajú.
+  function month(P, mk) {
+    const s = { exp:0, ref:0, net:0, sav:0, wd:0, netSav:0, inc:0, own:0, byCat:{}, pend:0, nez:0, n:0 };
+    for (const id in P.F.tx) {
+      const t = P.F.tx[id], c = cls(P, id); if (c.mk !== mk) continue;
+      s.n++; if (t.off) continue;
+      if (c.ty === 'exp') { s.exp += t.a; s.byCat[c.cat] = (s.byCat[c.cat] || 0) + t.a; if (c.cat === NEZ) s.nez++; }
+      else if (c.ty === 'ref') { s.ref += t.a; s.byCat[c.cat] = (s.byCat[c.cat] || 0) - t.a; }
+      else if (c.ty === 'sav') s.sav += t.a;
+      else if (c.ty === 'wd') s.wd += t.a;
+      else if (c.ty === 'inc') s.inc += t.a;
+      else if (c.ty === 'own') s.own += t.a;
+      else if (c.ty === 'pend') s.pend++;
+    }
+    for (const k of ['exp', 'ref', 'sav', 'wd', 'inc', 'own']) s[k] = r2(s[k]);
+    for (const k in s.byCat) s.byCat[k] = r2(s.byCat[k]);
+    s.net = r2(s.exp - s.ref); s.netSav = r2(s.sav - s.wd);
+    return s;
+  }
+
+  /* ---------- Otázka „je to môj účet?“ ---------- */
+  // neznáme IBAN-y, kde je protistranou moje meno a ešte som na ne neodpovedal
+  function askOwn(P) {
+    const out = {};
+    for (const id in P.F.tx) {
+      const t = P.F.tx[id];
+      if (!t.iban || P.acc[t.iban] || P.F.trules[t.iban] || P.F.notMine.includes(t.iban) || !isMe(P, t)) continue;
+      (out[t.iban] = out[t.iban] || { iban:t.iban, name:t.shop, n:0 }).n++;
+    }
+    return Object.values(out);
+  }
+
+  /* ---------- Návrh textu pravidla z obchodu ---------- */
+  // „SPOTIFY P2F3A1“ → „SPOTIFY“, „BILLA 113“ → „BILLA“ (koncové kódy s číslicami preč)
+  function suggest(t) {
+    let s = String(t.shop || '').trim();
+    while (/\s\S*\d\S*$/.test(s)) s = s.replace(/\s+\S*\d\S*$/, '');
+    return s.trim() || String(t.shop || '').trim();
+  }
+
+  /* ---------- Úpravy (vracajú nové id, ak vzniklo) ---------- */
+  function addRule(F, q, cat) { q = String(q || '').trim(); if (!q) return null; const r = { id:uid('u'), q, cat }; F.rules.unshift(r); return r.id; }
+  function addCat(F, name) { name = String(name || '').trim().slice(0, 40); if (!name) return null; const used = new Set(F.cats.map(c => c.h)); let h = 0; while (used.has(h) && h < 360) h += 37; const c = { id:uid('c'), name, h:h % 360 }; F.cats.splice(F.cats.length - (F.cats[F.cats.length - 1].id === NEZ ? 1 : 0), 0, c); return c.id; }
+  // zmaže kategóriu: pohyby s ručnou voľbou a pravidlá s touto kategóriou sa vrátia na Nezaradené / zmažú
+  function delCat(F, id) {
+    if (id === NEZ) return false;
+    F.cats = F.cats.filter(c => c.id !== id);
+    F.rules = F.rules.filter(r => r.cat !== id);
+    for (const k in F.tx) if (F.tx[k].cat === id) F.tx[k].cat = null;
+    for (const k in F.trules) if (F.trules[k].cat === id) delete F.trules[k].cat;
+    return true;
+  }
+  function setAcct(F, iban, name, k) {
+    iban = ibanN(iban); if (!/^[A-Z]{2}\d{2}[A-Z0-9]{8,30}$/.test(iban)) return false;
+    const a = F.accts.find(x => ibanN(x.iban) === iban);
+    if (a) Object.assign(a, { name, k }); else F.accts.push({ iban, name, k });
+    F.notMine = F.notMine.filter(x => x !== iban);
+    return true;
+  }
+
+  return { SCHEMA, TYPES, TY_D, TY_C, KINDS, NEZ, nrm, ibanN, upgrade, prep, typeOf, cls, month, askOwn, isMe, suggest, addRule, addCat, delCat, setAcct, ruleCat };
+})();
+if (typeof module !== 'undefined') module.exports = CAT;

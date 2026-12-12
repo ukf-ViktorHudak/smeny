@@ -3,13 +3,15 @@
    FINANCIE – samostatná časť appky (Výdavky | Prehľad)
    Fáza 3: import výpisu OFX (XML), uloženie pohybov, deduplikácia,
    mesačné pokrytie a súhrn po importe.
+   Fáza 4: typy pohybov, kategórie, pravidlá, „Moje účty“ (fin-cat.js),
+   zoznam pohybov s filtrom a úpravou, nastavenia Financií.
    Dáta sú pod vlastným kľúčom planovac-fin (dáta smien planovac-m sa tu
    nečítajú ani nemenia). Úložisko ST je to isté ako pri smenách, takže
    pri dočasnom prihlásení idú aj Financie len do sessionStorage.
    Používa spoločné pomôcky z index.html ($, esc, ICO, MN, UI, saveUI, ST).
    ===================================================================== */
 const FIN = (() => {
-  const FKEY = 'planovac-fin', SCHEMA = 1;
+  const FKEY = 'planovac-fin', SCHEMA = CAT.SCHEMA;
   const ICO_RC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>';
   const ICO_IN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>';
   const SUBS = [['vFExp', 'Výdavky', ICO_RC], ['vFSum', 'Prehľad', ICO.stat]];
@@ -17,16 +19,20 @@ const FIN = (() => {
   let sub = UI.fin === 1 ? 1 : 0, drawn = false, last = null;
 
   /* ---------- Dáta ---------- */
-  // { schema:1, tx:{ id:{d,pd,tm,t:'D'|'C',a,cur,fa,fcur,shop,memo,iban,acct,card,cat,at} }, imp:[{from,to,at,n,dup,est}] }
+  // { schema:2, tx:{ id:{d,pd,tm,t:'D'|'C',a,cur,fa,fcur,shop,memo,iban,acct,card,at,
+  //                       ručne: cat, ty, rtx (nákup, ku ktorému patrí vrátenie), note, off (nezapočítavať)} },
+  //   imp:[{from,to,at,n,dup,est}], cats:[{id,name,h}], rules:[{id,q,cat}], accts:[{iban,name,k:'sav'|'inv'|'cur'}],
+  //   trules:{ IBAN:{ty,cat} }, notMine:[IBAN], me:'meno' }
+  // Schéma 1 → 2: len pribudnú cats, rules, accts, trules, notMine, me (pohyby sa nemenia).
   let F, broken = false;
   function norm(o) {
     const n = { schema:SCHEMA, tx:{}, imp:[] };
-    if (!o || typeof o !== 'object') return n;
+    if (!o || typeof o !== 'object') return CAT.upgrade(n);
     Object.assign(n, o);                                 // neznáme polia (z budúcich verzií) sa zachovajú
     n.schema = Math.max(SCHEMA, +o.schema || 0);
     if (!o.tx || typeof o.tx !== 'object' || Array.isArray(o.tx)) n.tx = {};
     if (!Array.isArray(o.imp)) n.imp = [];
-    return n;
+    return CAT.upgrade(n);
   }
   try { F = norm(JSON.parse(ST.getItem(FKEY) || 'null')); } catch (e) { F = norm(null); broken = true; }
   function persist() {
@@ -59,7 +65,7 @@ const FIN = (() => {
       const p = OFX.parse(OFX.decode(await f.arrayBuffer()));
       const r = OFX.merge(F, p, Date.now());
       if (!persist()) { F = norm(JSON.parse(ST.getItem(FKEY) || 'null')); return; }
-      last = r;
+      last = r; re();
       const ms = Object.keys(r.months).sort(), mk = ms.length ? ms[ms.length - 1] : r.to.slice(0, 7);
       vy = +mk.slice(0, 4); vm = +mk.slice(5, 7) - 1;
       drawExp(); $('vFExp').scrollTo({ top:0 });
@@ -69,6 +75,15 @@ const FIN = (() => {
   /* ---------- Výdavky ---------- */
   const abar = `<div class="abar"><button class="back" data-go="home">${ICO.l}Menu</button><button class="lnk" data-go="smeny">Smeny${ICO.r}</button></div>`;
   const empty = (ico, t, s, extra) => `<div class="card fempty">${ico}<b>${t}</b><span>${s}</span>${extra || ''}</div>`;
+  const TY = CAT.TYPES, NEZ = CAT.NEZ;
+  let P = CAT.prep(F);
+  const re = () => { P = CAT.prep(F); };
+  const save = () => { const ok = persist(); re(); return ok; };
+  const catOf = id => P.cats[id] || P.cats[NEZ];
+  const sq = id => { const c = catOf(id); return c && c.h >= 0 ? `<span class="sq" style="--h:${c.h}"></span>` : '<span class="sq gray"></span>'; };
+  const mkey = () => `${vy}-${String(vm + 1).padStart(2, '0')}`;
+  const cnt = (n, a, b, c) => `${n} ${n === 1 ? a : n > 1 && n < 5 ? b : c}`;
+  let flt = { q:'', c:'' };
 
   function covCard() {
     const c = OFX.month(F.imp, vy, vm), M = vm + 1;
@@ -88,74 +103,289 @@ const FIN = (() => {
   function resCard() {
     if (!last) return '';
     const r = last, ms = Object.keys(r.months).sort();
+    let nez = 0, pend = 0;
+    for (const id of r.ids) { const c = CAT.cls(P, id); if (!c) continue; if (c.ty === 'pend') pend++; else if (c.ty === 'exp' && c.cat === NEZ) nez++; }
     const row = (l, v, c) => `<div${c ? ` class="${c}"` : ''}><span>${l}</span><span>${v}</span></div>`;
     return `<div class="card fres"><div class="frh"><b>Import hotový</b><button class="lnk" id="fresx">Zavrieť</button></div>
       <div class="lines">
         ${row('Obdobie výpisu', `${dmy(r.from)} – ${dmy(r.to, true)}`)}
         ${row('Nové pohyby', r.n, 'tot')}
         ${row('Preskočené duplicity', r.dup)}
-        ${row('Nezaradené', r.n)}
+        ${row('Nezaradené výdavky', nez)}
+        ${row('Čaká na rozhodnutie', pend, pend ? 'minus' : '')}
         ${r.bad ? row('Nečitateľné pohyby (vynechané)', r.bad, 'minus') : ''}
         ${ms.map(mk => row(`${MN[+mk.slice(5) - 1]} ${mk.slice(0, 4)}`, r.months[mk] + ' nových')).join('')}
       </div>
       ${r.est ? '<div class="note">Výpis neobsahoval obdobie (DTSTART/DTEND), pokrytie som odhadol z dátumov pohybov.</div>' : ''}
-      ${r.n ? '<div class="note">Kategórie a triedenie (sporenie, vlastné prevody, vrátenia) pribudnú v ďalšej verzii, zatiaľ sú všetky nové pohyby nezaradené.</div>' : ''}</div>`;
+      ${pend ? '<div class="note">Prichádzajúce platby od cudzích ľudí appka nezaraďuje sama. Rozhodni o nich nižšie.</div>' : ''}</div>`;
+  }
+
+  // „Je tento účet tvoj?“ – neznámy IBAN, kde je protistranou tvoje meno
+  function ownCard() {
+    const L = CAT.askOwn(P); if (!L.length) return '';
+    return L.map(o => `<div class="card fask"><b>Je účet ${esc(o.iban)} tvoj?</b>
+      <span>Protistrana je „${esc(o.name)}“ (${cnt(o.n, 'pohyb', 'pohyby', 'pohybov')}). Ak je to tvoj účet, pohyby sa nebudú rátať ako výdavky ani príjmy.</span>
+      <div class="dchips">${Object.entries(CAT.KINDS).map(([k, n]) => `<button class="chip gray" data-own="${esc(o.iban)}" data-k="${k}">${n}</button>`).join('')}
+      <button class="chip gray" data-own="${esc(o.iban)}" data-k="no">Nie je môj</button></div></div>`).join('');
+  }
+
+  // prichádzajúce platby, ktoré čakajú na rozhodnutie (zo všetkých mesiacov)
+  function pendCard() {
+    const L = all().filter(([id, t]) => !t.off && CAT.cls(P, id).ty === 'pend').sort((a, b) => txDay(b[1]).localeCompare(txDay(a[1])));
+    if (!L.length) return '';
+    return `<div class="sec">Čaká na rozhodnutie (${L.length})</div><div class="list">${L.map(([id, t]) => `<div class="fpd">
+      <div class="fpt"><span>${esc(t.shop)}</span><span>+${money(t.a, t.cur)}</span></div>
+      <div class="s">${esc([dmy(txDay(t), true), t.memo].filter(Boolean).join(' · '))}</div>
+      <div class="dchips"><button class="chip gray" data-pd="${id}" data-ty="ref">Vrátenie za nákup</button><button class="chip gray" data-pd="${id}" data-ty="inc">Iný príjem</button><button class="chip gray" data-pd="${id}" data-ty="ign">Ignorovať</button></div>
+    </div>`).join('')}</div>`;
+  }
+
+  function sumCard() {
+    const s = CAT.month(P, mkey());
+    const row = (l, v, c) => `<div><span>${l}</span><span${c ? ` class="${c}"` : ''}>${v}</span></div>`;
+    let h = `<div class="card lines">
+      ${row('Výdavky', eur(s.net), 'minus')}
+      ${s.ref ? row('z toho odpočítané vrátenia', eur(s.ref)) : ''}
+      ${row('Sporenie a investície (čisté)', eur(s.netSav))}
+      ${s.wd ? row('z toho výbery zo sporenia', '−' + eur(s.wd)) : ''}
+      ${s.inc ? row('Ostatné príjmy', '+' + eur(s.inc), 'fin') : ''}
+      ${s.own ? row('Vlastné prevody (nerátajú sa)', eur(s.own)) : ''}
+    </div>`;
+    const w = [];
+    if (s.pend) w.push(`${cnt(s.pend, 'pohyb čaká', 'pohyby čakajú', 'pohybov čaká')} na rozhodnutie`);
+    if (s.nez) w.push(`${cnt(s.nez, 'výdavok je nezaradený', 'výdavky sú nezaradené', 'výdavkov je nezaradených')}`);
+    if (w.length) h += `<div class="note">${w.join(', ')}. Ťukni na pohyb a vyber typ alebo kategóriu.</div>`;
+    return h;
+  }
+
+  function fltOpts() {
+    const s = CAT.month(P, mkey());
+    const o = (v, l) => `<option value="${v}"${flt.c === v ? ' selected' : ''}>${esc(l)}</option>`;
+    return o('', 'Všetky pohyby') + o('t:exp', 'Len výdavky') + o('t:pend', TY.pend)
+      + `<optgroup label="Kategórie">${F.cats.map(c => o('c:' + c.id, c.name + (s.byCat[c.id] ? ` (${eur(s.byCat[c.id])})` : ''))).join('')}</optgroup>`
+      + `<optgroup label="Typy">${['sav', 'wd', 'own', 'ref', 'inc', 'ign'].map(k => o('t:' + k, TY[k])).join('')}</optgroup>`;
+  }
+
+  function drawList() {
+    const mk = mkey(), q = CAT.nrm(flt.q);
+    let list = all().filter(([id, t]) => CAT.cls(P, id).mk === mk || txDay(t).slice(0, 7) === mk);
+    if (flt.c) list = list.filter(([id]) => { const c = CAT.cls(P, id); return flt.c[0] === 't' ? c.ty === flt.c.slice(2) : (c.ty === 'exp' || c.ty === 'ref') && c.cat === flt.c.slice(2); });
+    if (q) list = list.filter(([, t]) => CAT.nrm([t.shop, t.memo, t.note].join(' ')).includes(q));
+    list.sort((a, b) => (txDay(b[1]) + (b[1].tm || '')).localeCompare(txDay(a[1]) + (a[1].tm || '')));
+    let h = '', day = '', rows = '';
+    const flush = () => { if (rows) h += `<div class="list">${rows}</div>`; rows = ''; };
+    for (const [id, t] of list) {
+      const d = txDay(t), c = CAT.cls(P, id);
+      if (d !== day) { flush(); day = d; const w = new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)).getDay(); h += `<div class="sec">${DW[w]} ${dmy(d)}${d.slice(0, 7) !== mk ? ' ' + d.slice(0, 4) : ''}</div>`; }
+      const isC = c.ty === 'exp' || c.ty === 'ref';
+      const lab = isC ? (c.ty === 'ref' ? `<span class="ty">Vrátenie</span> · ` : '') + esc(catOf(c.cat).name) : `<span class="ty${c.ty === 'pend' ? ' pend' : ''}">${TY[c.ty]}</span>`;
+      const s = [t.note, t.memo, t.tm, t.fcur ? money(t.fa, t.fcur) : '', t.pd && t.pd !== t.d ? 'zaúčt. ' + dmy(t.d) : ''].filter(Boolean).map(esc);
+      const nc = !(c.ty === 'exp' || c.ty === 'ref' || c.ty === 'pend');
+      rows += `<button class="li ftx${nc ? ' nc' : ''}${t.off ? ' off' : ''}" data-id="${id}">${isC ? sq(c.cat) : '<span class="sq gray"></span>'}<div class="f"><div class="nm">${esc(t.shop)}</div><div class="s">${[lab, ...s].join(' · ')}</div></div>
+        <div class="r am${t.t === 'C' ? ' in' : ''}">${t.t === 'C' ? '+' : '−'}${money(t.a, t.cur)}</div></button>`;
+    }
+    flush();
+    if (!list.length) h = `<div class="note" style="text-align:center;margin:14px 4px">${flt.q || flt.c ? 'Nič sa nenašlo.' : 'V tomto mesiaci nie sú žiadne pohyby.'}</div>`;
+    $('flist').innerHTML = h;
   }
 
   function drawExp() {
-    const mk = `${vy}-${String(vm + 1).padStart(2, '0')}`;
-    const list = all().filter(([, t]) => txDay(t).slice(0, 7) === mk)
-      .sort((a, b) => (txDay(b[1]) + (b[1].tm || '')).localeCompare(txDay(a[1]) + (a[1].tm || '')));
+    const mk = mkey();
+    const list = all().filter(([, t]) => txDay(t).slice(0, 7) === mk);
     const any = all().length > 0;
     let h = abar + `<div class="hd"><div><div class="sub">${vy}</div><h1>${MN[vm]}</h1></div><div style="display:flex;gap:8px">
       <button class="gb" data-fmv="-1" aria-label="Predchádzajúci mesiac">${ICO.l}</button><button class="gb" data-fmv="1" aria-label="Ďalší mesiac">${ICO.r}</button></div></div>`;
+    const tools = `<div class="ftools"><button class="lnk fimpl" data-fimp>${ICO_IN}Import</button><button class="lnk fimpl" data-fset aria-label="Nastavenia Financií">${ICO.set}Nastavenia</button></div>`;
     if (!any) {
       $('fexp').innerHTML = h + resCard() + empty(ICO_RC, 'Zatiaľ tu nie sú žiadne pohyby',
         'Stiahni z Tatra banky export pohybov vo formáte XML (OFX) a načítaj ho sem. Súbor sa spracuje len v tomto zariadení.',
-        `<button class="btn blue fimp" data-fimp>${ICO_IN}Importovať výpis</button>`);
+        `<button class="btn blue fimp" data-fimp>${ICO_IN}Importovať výpis</button>`)
+        + `<button class="lnk" data-fset style="align-self:center">Nastavenia Financií</button>`;
       return;
     }
-    h += `<div class="row2"><button class="lnk fimpl" data-fimp>${ICO_IN}Importovať výpis</button><span class="mut">${list.length} ${list.length === 1 ? 'pohyb' : list.length < 5 && list.length ? 'pohyby' : 'pohybov'}</span></div>`;
-    h += resCard() + covCard();
-    if (list.length) {
-      let out = 0, inn = 0, no = 0, ni = 0;
-      for (const [, t] of list) { if (t.t === 'D') { out += t.a; no++; } else { inn += t.a; ni++; } }
-      h += `<div class="card lines">
-        <div><span>Odišlo z účtu (${no})</span><span class="minus">−${eur(out)}</span></div>
-        <div><span>Prišlo na účet (${ni})</span><span class="fin">+${eur(inn)}</span></div></div>
-        <div class="note">Zatiaľ hrubé súčty všetkých pohybov. Rozdelenie na výdavky, sporenie a vlastné prevody pribudne v ďalšej verzii.</div>`;
-      let day = '', rows = '';
-      const flush = () => { if (rows) h += `<div class="list">${rows}</div>`; rows = ''; };
-      for (const [id, t] of list) {
-        const d = txDay(t);
-        if (d !== day) { flush(); day = d; const w = new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)).getDay(); h += `<div class="sec">${DW[w]} ${dmy(d)}</div>`; }
-        const s = [t.memo, t.tm, t.fcur ? money(t.fa, t.fcur) : '', t.pd && t.pd !== t.d ? 'zaúčt. ' + dmy(t.d) : ''].filter(Boolean).map(esc).join(' · ');
-        rows += `<div class="li ftx" data-id="${id}"><div class="f"><div class="nm">${esc(t.shop)}</div>${s ? `<div class="s">${s}</div>` : ''}</div>
-          <div class="r am${t.t === 'C' ? ' in' : ''}">${t.t === 'C' ? '+' : '−'}${money(t.a, t.cur)}</div></div>`;
-      }
-      flush();
-    } else h += `<div class="note" style="text-align:center;margin:14px 4px">V tomto mesiaci nie sú žiadne pohyby.</div>`;
+    h += `<div class="row2">${tools}<span class="mut fcnt">${cnt(list.length, 'pohyb', 'pohyby', 'pohybov')}</span></div>`;
+    h += resCard() + covCard() + ownCard() + pendCard();
+    if (list.length) h += sumCard();
+    h += `<div class="fflt"><input class="inp" id="fq" type="search" placeholder="Hľadať v popise" value="${esc(flt.q)}" autocomplete="off"><select class="inp" id="fc" aria-label="Filter">${fltOpts()}</select></div>`;
+    h += `<div class="stack" id="flist"></div>`;
     h += `<button class="lnk fdel" id="fdel">Vymazať všetky importované pohyby</button>`;
     $('fexp').innerHTML = h;
+    drawList();
   }
+  function redraw() { re(); const y = $('vFExp').scrollTop; drawExp(); $('vFExp').scrollTop = y; if (txId && openSh === 'sFTx') drawTx(); if (pushOpen === 'pFSet') drawSet(); }
 
   function drawSum() {
     $('fsum').innerHTML = abar + `<div class="hd"><h1>Prehľad</h1></div>`
       + empty(ICO.stat, 'Zatiaľ nie je čo zobraziť', all().length ? 'Grafy a štatistiky pribudnú v ďalšej verzii.' : 'Grafy a štatistiky sa ukážu po importe výpisu.');
   }
 
+  /* ---------- Detail pohybu (vysúvací panel) ---------- */
+  document.body.insertAdjacentHTML('beforeend', `<div class="sheet" id="sFTx" role="dialog" aria-label="Detail pohybu">
+    <div class="grab" data-grab><i></i></div><div class="shd" data-grab><h2 id="ftxh"></h2></div>
+    <div class="sbody" id="ftxb"></div>
+    <div class="sfoot"><button class="btn red" id="ftxr">Zrušiť ručné zmeny</button><button class="btn blue" id="ftxok">Hotovo</button></div></div>
+    <div class="push" id="pFSet"><div class="wrap stack" id="fset"></div></div>`);
+  sheetDrag($('sFTx')); pushSwipe($('pFSet'));
+  let txId = null;
+  function openTx(id) { txId = id; drawTx(); $('ftxb').scrollTop = 0; openSheet('sFTx'); }
+  function drawTx() {
+    const t = F.tx[txId]; if (!t) { txId = null; return; }
+    const c = CAT.cls(P, txId), isC = c.ty === 'exp' || c.ty === 'ref';
+    $('ftxh').textContent = t.shop;
+    const det = (l, v) => v ? `<div class="li"><span class="f">${l}</span><span class="r">${esc(v)}</span></div>` : '';
+    const tys = (t.t === 'D' ? CAT.TY_D : CAT.TY_C);
+    const src = { acct:'podľa Moje účty', rule:'podľa pravidla pre účet', auto:'automaticky', man:'ručne' }[c.src];
+    let h = `<div class="fam"><b class="${t.t === 'C' ? 'in' : ''}">${t.t === 'C' ? '+' : '−'}${money(t.a, t.cur)}</b><span>${dmy(txDay(t), true)}${t.tm ? ' · ' + t.tm : ''}</span></div>
+      <div class="list fdet">${det('Popis', t.memo)}${det('Zaúčtované', t.pd && t.pd !== t.d ? dmy(t.d, true) : '')}${det('Pôvodná suma', t.fcur ? money(t.fa, t.fcur) : '')}${det('Protiúčet', t.iban || t.acct)}</div>
+      <div><div class="fl">Typ · ${src}</div><div class="dchips">${c.ty === 'pend' ? `<button class="chip on" disabled style="--h:35">${TY.pend}</button>` : ''}
+        ${tys.map(k => `<button class="chip${c.ty === k ? ' on' : ' gray'}" data-sty="${k}"${c.ty === k ? ' style="--h:210"' : ''}>${TY[k]}</button>`).join('')}</div></div>`;
+    if (t.iban && !P.acc[t.iban]) {
+      const r = F.trules[t.iban];
+      h += `<label class="list li" style="padding:0 16px;font-size:15px"><span class="f">Vždy takto pre účet ${esc(t.iban)}${r ? `<span class="s" style="display:block">Pravidlo: ${TY[r.ty]}${r.cat && P.cats[r.cat] ? ' · ' + esc(P.cats[r.cat].name) : ''}</span>` : ''}</span><input type="checkbox" class="sw" id="ftrule"${r ? ' checked' : ''}></label>`;
+    }
+    if (isC) {
+      h += `<div><div class="fl">Kategória${c.catBy === 'rule' ? ' · podľa pravidla' : c.catBy === 'link' ? ' · podľa nákupu' : ''}</div><select class="inp" id="fcat">${F.cats.map(k => `<option value="${k.id}"${k.id === c.cat ? ' selected' : ''}>${esc(k.name)}</option>`).join('')}</select></div>`;
+    }
+    if (c.ty === 'ref' && t.t === 'C') {
+      const d0 = OFX_dn(txDay(t));
+      const buys = all().filter(([id, x]) => x.t === 'D' && CAT.cls(P, id).ty === 'exp' && OFX_dn(txDay(x)) <= d0 && d0 - OFX_dn(txDay(x)) <= 92)
+        .sort((a, b) => (txDay(b[1]) + (b[1].tm || '')).localeCompare(txDay(a[1]) + (a[1].tm || ''))).slice(0, 150);
+      h += `<div><div class="fl">Patrí ku konkrétnemu nákupu (voliteľné)</div><select class="inp" id="frtx"><option value="">Nie, len kategória (odpočíta sa v mesiaci vrátenia)</option>
+        ${buys.map(([id, x]) => `<option value="${id}"${t.rtx === id ? ' selected' : ''}>${dmy(txDay(x))} · ${esc(x.shop)} · ${money(x.a, x.cur)}</option>`).join('')}</select>
+        <div class="note" style="margin-top:6px">Pri konkrétnom nákupe sa vrátenie odpočíta v mesiaci nákupu a v jeho kategórii.</div></div>`;
+    }
+    h += `<div><div class="fl">Poznámka</div><textarea class="inp" id="fnote" rows="1" placeholder="Voliteľná poznámka">${esc(t.note || '')}</textarea></div>
+      <label class="list li" style="padding:0 16px;font-size:15px"><span class="f">Nezapočítavať<span class="s" style="display:block">Pohyb sa nezapočíta do žiadnych súčtov.</span></span><input type="checkbox" class="sw" id="foff"${t.off ? ' checked' : ''}></label>`;
+    $('ftxb').innerHTML = h;
+    $('ftxr').style.visibility = t.ty || t.cat || t.rtx ? '' : 'hidden';
+  }
+  const OFX_dn = d => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 864e5;
+  // uloží pravidlo pre IBAN podľa aktuálneho zaradenia pohybu
+  function setTRule(t) { const c = CAT.cls(P, txId); F.trules[t.iban] = Object.assign({ ty:c.ty }, (c.ty === 'exp' || c.ty === 'ref') && c.cat !== NEZ ? { cat:c.cat } : {}); }
+
+  $('ftxb').addEventListener('click', e => {
+    const t = F.tx[txId]; if (!t) return;
+    const b = e.target.closest('[data-sty]'); if (!b) return;
+    const ty = b.dataset.sty, [auto] = CAT.typeOf(Object.assign({}, P, { F:Object.assign({}, F, { trules:{} }) }), Object.assign({}, t, { ty:null }));
+    if (ty === auto && !P.F.trules[t.iban]) delete t.ty; else t.ty = ty;
+    if (ty !== 'ref') delete t.rtx;
+    re(); if (t.iban && F.trules[t.iban]) setTRule(t);
+    save(); redraw();
+  });
+  $('ftxb').addEventListener('change', e => {
+    const t = F.tx[txId]; if (!t) return; const el = e.target;
+    if (el.id === 'fcat') {
+      const v = el.value, rc = CAT.ruleCat(P, t);
+      t.cat = v;
+      if (v !== NEZ && rc !== v && !t.rtx && (t.t === 'D' || t.card)) {   // pri vrátení od človeka slúži pravidlo pre účet
+        const q = CAT.suggest(t);
+        if (q && confirm(`Uložiť ako pravidlo pre všetky pohyby s „${q}“ → ${P.cats[v].name}?\nPlatí aj pre už importované pohyby (okrem ručne zmenených). Pravidlá upravíš v Nastaveniach Financií.`)) {
+          CAT.addRule(F, q, v); delete t.cat;
+        }
+      }
+      re(); if (t.iban && F.trules[t.iban]) setTRule(t);
+      save(); redraw(); return;
+    }
+    if (el.id === 'frtx') { if (el.value) { t.rtx = el.value; delete t.cat; } else delete t.rtx; save(); redraw(); return; }
+    if (el.id === 'fnote') { const v = el.value.trim().slice(0, 300); if (v) t.note = v; else delete t.note; save(); redraw(); return; }
+    if (el.id === 'foff') { if (el.checked) t.off = 1; else delete t.off; save(); redraw(); return; }
+    if (el.id === 'ftrule') { if (el.checked) setTRule(t); else delete F.trules[t.iban]; save(); redraw(); }
+  });
+  $('ftxr').onclick = () => { const t = F.tx[txId]; if (!t) return; delete t.ty; delete t.cat; delete t.rtx; save(); redraw(); };
+  $('ftxok').onclick = () => { if (document.activeElement && document.activeElement.id === 'fnote') document.activeElement.blur(); closeSheet(); txId = null; };
+
+  /* ---------- Nastavenia Financií (podstránka) ---------- */
+  function drawSet() {
+    const kSel = (v, attr) => `<select class="inp" ${attr}>${Object.entries(CAT.KINDS).map(([k, n]) => `<option value="${k}"${k === v ? ' selected' : ''}>${n}</option>`).join('')}</select>`;
+    const cSel = (v, attr) => `<select class="inp" ${attr}>${F.cats.map(c => `<option value="${c.id}"${c.id === v ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`;
+    const del = (attr, l) => `<button class="del" ${attr} aria-label="${l}">✕</button>`;
+    const used = {}; for (const id in F.tx) { const c = CAT.cls(P, id); if (c.cat) used[c.cat] = (used[c.cat] || 0) + 1; }
+    const tr = Object.entries(F.trules);
+    $('fset').innerHTML = `<div class="ptop"><button class="back" data-back>${ICO.l}Výdavky</button></div>
+      <div class="ph"><h1>Nastavenia Financií</h1></div>
+      <div class="sec">Moje meno</div>
+      <div class="list"><div class="frow" style="grid-template-columns:1fr"><input class="inp" id="fme" placeholder="Meno a priezvisko ako vo výpise" value="${esc(F.me)}" autocomplete="off"></div></div>
+      <p class="note">Podľa mena appka spozná prevody z tvojich iných účtov a opýta sa, či je účet tvoj. Uloží sa len v dátach appky v tomto zariadení.</p>
+      <div class="sec">Moje účty</div>
+      <div class="list">${F.accts.map((a, i) => `<div class="frow" style="grid-template-columns:minmax(0,1fr) minmax(0,.9fr) 36px">
+          <div><input class="inp" data-an="${i}" value="${esc(a.name || '')}" placeholder="Názov"><div class="note" style="margin-top:4px">${esc(a.iban)}</div></div>${kSel(a.k, `data-ak="${i}"`)}${del(`data-ax="${i}"`, 'Odstrániť účet')}</div>`).join('')}
+        <div class="frow" style="grid-template-columns:minmax(0,1fr) minmax(0,.9fr) 44px"><input class="inp" id="fnib" placeholder="IBAN, napr. SK12 …" autocomplete="off" autocapitalize="characters" style="grid-column:1/-1">
+          <input class="inp" id="fnan" placeholder="Názov (voliteľný)">${kSel('sav', 'id="fnak"')}<button class="add" id="fnadd" aria-label="Pridať účet">+</button></div></div>
+      <p class="note">Pohyby na sporiaci a investičný účet sú sporenie (nie výdavky), pohyby z nich sú výbery zo sporenia. Prevody s tvojím bežným účtom sa ignorujú. IBAN-y sú len v dátach appky.</p>
+      ${tr.length ? `<div class="sec">Pravidlá podľa účtu</div><div class="list">${tr.map(([ib, r]) => `<div class="frow" style="grid-template-columns:minmax(0,1fr) 36px"><div style="font-size:15px">${esc(ib)}<div class="note">${TY[r.ty] || r.ty}${r.cat && P.cats[r.cat] ? ' · ' + esc(P.cats[r.cat].name) : ''}</div></div>${del(`data-tx="${esc(ib)}"`, 'Zmazať pravidlo')}</div>`).join('')}</div>` : ''}
+      ${F.notMine.length ? `<div class="sec">Účty, ktoré nie sú moje</div><div class="list">${F.notMine.map(ib => `<div class="frow" style="grid-template-columns:minmax(0,1fr) auto"><span style="font-size:15px">${esc(ib)}</span><button class="lnk" data-nm="${esc(ib)}">Znova sa pýtať</button></div>`).join('')}</div>` : ''}
+      <div class="sec">Kategórie</div>
+      <div class="list">${F.cats.map(c => `<div class="frow" style="grid-template-columns:14px minmax(0,1fr) auto 36px">${c.h >= 0 ? `<span class="sq" style="--h:${c.h}"></span>` : '<span class="sq gray"></span>'}
+          <input class="inp" data-cn="${c.id}" value="${esc(c.name)}"><span class="mut" style="font-size:13px">${used[c.id] || ''}</span>${c.id === NEZ ? '<span></span>' : del(`data-cx="${c.id}"`, 'Zmazať kategóriu')}</div>`).join('')}
+        <div class="frow" style="grid-template-columns:minmax(0,1fr) 44px"><input class="inp" id="fncat" placeholder="Nová kategória"><button class="add" id="fncadd" aria-label="Pridať kategóriu">+</button></div></div>
+      <div class="sec">Pravidlá</div>
+      <div class="list">${F.rules.map((r, i) => `<div class="frow" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr) 36px"><input class="inp" data-rq="${i}" value="${esc(r.q)}">${cSel(r.cat, `data-rc="${i}"`)}${del(`data-rx="${i}"`, 'Zmazať pravidlo')}</div>`).join('')}
+        <div class="frow" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px"><input class="inp" id="fnrq" placeholder="Popis obsahuje…">${cSel('jedlo', 'id="fnrc"')}<button class="add" id="fnradd" aria-label="Pridať pravidlo">+</button></div></div>
+      <p class="note">Ak popis pohybu obsahuje text (bez ohľadu na veľké písmená a diakritiku), dostane kategóriu. Platí prvé zhodné pravidlo zhora, nové pravidlá sa pridávajú navrch. Ručne zmenené pohyby pravidlá neprepíšu.</p>`;
+  }
+  $('fset').addEventListener('click', e => {
+    const t = e.target;
+    if (t.closest('[data-back]')) { closePush(); return; }
+    let b;
+    if ((b = t.closest('[data-ax]'))) { const a = F.accts[+b.dataset.ax]; if (a && confirm(`Odstrániť účet ${a.iban} z Moje účty?`)) { F.accts.splice(+b.dataset.ax, 1); save(); redraw(); } return; }
+    if ((b = t.closest('[data-tx]'))) { delete F.trules[b.dataset.tx]; save(); redraw(); return; }
+    if ((b = t.closest('[data-nm]'))) { F.notMine = F.notMine.filter(x => x !== b.dataset.nm); save(); redraw(); return; }
+    if ((b = t.closest('[data-cx]'))) {
+      const c = P.cats[b.dataset.cx]; if (!c) return;
+      const nr = F.rules.filter(r => r.cat === c.id).length;
+      if (!confirm(`Zmazať kategóriu „${c.name}“?${nr ? ` Zmaže sa aj ${cnt(nr, 'pravidlo', 'pravidlá', 'pravidiel')}.` : ''} Jej pohyby budú nezaradené.`)) return;
+      CAT.delCat(F, c.id); save(); redraw(); return;
+    }
+    if ((b = t.closest('[data-rx]'))) { F.rules.splice(+b.dataset.rx, 1); save(); redraw(); return; }
+    if (t.closest('#fnadd')) {
+      const ib = $('fnib').value;
+      if (!CAT.setAcct(F, ib, $('fnan').value.trim().slice(0, 40) || CAT.KINDS[$('fnak').value], $('fnak').value)) { alert('Toto nevyzerá ako IBAN (napr. SK12 3456 …).'); return; }
+      save(); redraw(); toast('Účet pridaný'); return;
+    }
+    if (t.closest('#fncadd')) { if (CAT.addCat(F, $('fncat').value)) { save(); redraw(); } return; }
+    if (t.closest('#fnradd')) { if (CAT.addRule(F, $('fnrq').value, $('fnrc').value)) { save(); redraw(); toast('Pravidlo pridané'); } }
+  });
+  $('fset').addEventListener('change', e => {
+    const el = e.target, d = el.dataset;
+    if (el.id === 'fme') { F.me = el.value.trim().slice(0, 80); save(); redraw(); return; }
+    if (d.an != null) { const a = F.accts[+d.an]; if (a) { a.name = el.value.trim().slice(0, 40); save(); redraw(); } return; }
+    if (d.ak != null) { const a = F.accts[+d.ak]; if (a) { a.k = el.value; save(); redraw(); } return; }
+    if (d.cn != null) { const c = P.cats[d.cn], v = el.value.trim().slice(0, 40); if (c && v) { c.name = v; save(); } redraw(); return; }
+    if (d.rq != null) { const r = F.rules[+d.rq], v = el.value.trim(); if (r && v) { r.q = v; save(); } redraw(); return; }
+    if (d.rc != null) { const r = F.rules[+d.rc]; if (r) { r.cat = el.value; save(); redraw(); } }
+  });
+
+  /* ---------- Udalosti zoznamu ---------- */
   $('fexp').addEventListener('click', e => {
     const t = e.target;
     if (t.closest('[data-fimp]')) { fi.click(); return; }
+    if (t.closest('[data-fset]')) { drawSet(); openPush('pFSet'); return; }
     const mv = t.closest('[data-fmv]');
     if (mv) { const d = new Date(vy, vm + +mv.dataset.fmv, 1); vy = d.getFullYear(); vm = d.getMonth(); last = null; drawExp(); return; }
     if (t.closest('#fresx')) { last = null; drawExp(); return; }
+    const own = t.closest('[data-own]');
+    if (own) {
+      const ib = own.dataset.own, k = own.dataset.k;
+      if (k === 'no') { if (!F.notMine.includes(ib)) F.notMine.push(ib); }
+      else CAT.setAcct(F, ib, CAT.KINDS[k], k);
+      save(); redraw(); toast(k === 'no' ? 'Účet nie je tvoj, pohyby sa rátajú bežne' : 'Účet pridaný do Moje účty'); return;
+    }
+    const pd = t.closest('[data-pd]');
+    if (pd) {
+      const x = F.tx[pd.dataset.pd]; if (!x) return;
+      x.ty = pd.dataset.ty; save(); redraw();
+      if (x.ty === 'ref') openTx(pd.dataset.pd); else toast(x.ty === 'inc' ? 'Zaradené ako iný príjem' : 'Pohyb sa nezapočíta');
+      return;
+    }
+    const row = t.closest('.ftx'); if (row) { openTx(row.dataset.id); return; }
     if (t.closest('#fdel')) {
       const n = all().length;
-      if (!confirm(`Vymazať všetkých ${n} importovaných pohybov a záznamy o pokrytí v tomto zariadení? Dáta smien sa nezmenia.`)) return;
-      F.tx = {}; F.imp = []; if (persist()) { last = null; drawExp(); drawSum(); }
+      if (!confirm(`Vymazať všetkých ${n} importovaných pohybov a záznamy o pokrytí v tomto zariadení? Kategórie, pravidlá a Moje účty ostanú. Dáta smien sa nezmenia.`)) return;
+      F.tx = {}; F.imp = []; if (save()) { last = null; drawExp(); drawSum(); }
     }
   });
+  $('fexp').addEventListener('input', e => { if (e.target.id === 'fq') { flt.q = e.target.value; drawList(); } });
+  $('fexp').addEventListener('change', e => { if (e.target.id === 'fc') { flt.c = e.target.value; drawList(); } });
 
   /* ---------- Navigácia ---------- */
   function draw() {
