@@ -153,6 +153,20 @@ const NOV = '2026-11';
     eq('Zaradenie skupiny účtu = pravidlo pre IBAN', [CAT.setGroup(D, gn('KOVAC PETER'), 'zab'), D.trules.SK0000000000000000000007, (Q = CAT.prep(D), cc('p2')[0])], [true, { ty:'exp', cat:'zab' }, 'zab']);
     eq('Do Nezaradené ani neexistujúcej kategórie sa skupina nezaradí', [CAT.setGroup(D, gn('DMX TEST'), 'nez'), CAT.setGroup(D, gn('DMX TEST'), 'xyz')], [false, false]);
     eq('Po zaradení skupina zmizne', CAT.groups(Q).map(g => g.name), ['DMX TEST', 'H&M', 'NEZNAMY OBCHOD']);
+    // návrh kategórie podľa podobnosti s už zaradenými obchodmi (len návrh, nič sa neuloží bez potvrdenia)
+    add('g1', 'GOLDEN ROOSTER 12'); add('z1', 'ZLATY KLINCEK BRATISLAVA', { cat:'zab' }); add('z2', 'MODRY BRATISLAVA'); add('z3', 'KLINCEKOVA PIVNICA');
+    add('t1', 'ROOSTER CORNER SRO', { card:undefined, iban:'SK0000000000000000000011', memo:'Platba' });
+    Q = CAT.prep(D); const before3 = JSON.stringify(D), sim = id => CAT.similar(Q, D.tx[id]);
+    eq('Návrh podľa spoločného slova: GOLDEN ROOSTER ~ ROOSTER\'S CORNER → Reštaurácie', [cc('g1')[0], sim('g1') && sim('g1').cat, sim('g1') && sim('g1').ex], ['nez', 'rest', ["ROOSTER'S CORNER"]]);
+    eq('Návrh aj pri podobnom začiatku slova (KLINCEKOVA ~ KLINCEK, ručne Zábava)', sim('z3') && sim('z3').cat, 'zab');
+    eq('Mesto ani bežné slová sa neporovnávajú (MODRY BRATISLAVA bez návrhu)', sim('z2'), null);
+    eq('Obchod bez podobných nemá návrh', sim('u1'), null);
+    eq('Prevody na účet sa neporovnávajú (mená ľudí)', sim('t1'), null);
+    eq('Návrh nič neuloží do dát', JSON.stringify(D), before3);
+    add('k1', 'GOLDEN TICKET', { cat:'zab' }); Q = CAT.prep(D);
+    eq('Nejasný návrh (slová z dvoch kategórií rovnako) sa neponúkne', sim('g1'), null);
+    delete D.tx.k1; Q = CAT.prep(D);
+    eq('Potvrdenie návrhu = pravidlo podľa obchodu', [CAT.setGroup(D, { q:CAT.suggest(D.tx.g1) }, sim('g1').cat), D.rules[0].q, (Q = CAT.prep(D), cc('g1'))], [true, 'GOLDEN ROOSTER', ['rest', 'rule']]);
     ok('V dátach nie sú maskované karty', !/\*{3}/.test(JSON.stringify(F)));
   } catch (e) { ok('Test spadol', false, e.stack || e.message); }
 

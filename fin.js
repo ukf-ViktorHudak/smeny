@@ -189,9 +189,12 @@ const FIN = (() => {
       ${zarL.length ? `<p class="note">${cnt(n, 'nezaradená platba', 'nezaradené platby', 'nezaradených platieb')} zo všetkých mesiacov, zoskupené podľa obchodu. Keď obchodu vyberieš kategóriu, zaradia sa všetky jeho platby aj tie, ktoré prídu v ďalších výpisoch. Uloží sa ako pravidlo, ktoré zmeníš alebo zmažeš v Nastaveniach Financií.</p>
       <div class="list">${zarL.map((g, i) => `<div class="fzr"><div class="f"><div class="nm">${esc(g.name)}</div>
         <div class="s">${cnt(g.n, 'platba', 'platby', 'platieb')} · ${eur(g.sum)} · naposledy ${dmy(g.last, true)}${g.iban ? ' · prevod na účet …' + esc(g.iban.slice(-4)) : ''}</div></div>
-        <select class="inp" data-zg="${i}" aria-label="Kategória pre ${esc(g.name)}"><option value="">Kategória…</option>${opts}</select></div>`).join('')}</div>`
+        <select class="inp" data-zg="${i}" aria-label="Kategória pre ${esc(g.name)}"><option value="">Kategória…</option>${opts}</select>${sugBox(g.q ? CAT.similar(P, { t:'D', card:1, shop:g.q }) : null, `data-zs="${i}"`)}</div>`).join('')}</div>`
       : `<div class="card fempty"><b>Všetko je zaradené</b><span>Nezaradené ostali len prevody, pri ktorých je iba číslo účtu. Tie zaradíš v detaile pohybu.</span></div>`}`;
   }
+  // návrh kategórie podľa podobných obchodov: jedno ťuknutie ho potvrdí (uloží pravidlo), dovtedy sa nič neukladá
+  const sugBox = (sg, attr) => sg && P.cats[sg.cat] ? `<div class="fsug"><button class="chip" ${attr} data-cat="${sg.cat}" style="--h:${P.cats[sg.cat].h}">✓ ${esc(P.cats[sg.cat].name)}</button>
+    <span>Návrh: podobné ako ${sg.ex.map(esc).join(', ')}</span></div>` : '';
   // jeden riadok „Treba sa pozrieť“: pokrytie výpisu, nové účty, čakajúce platby, nezaradené výdavky
   let todoOpen = false;
   function todoCard() {
@@ -561,7 +564,13 @@ const FIN = (() => {
     if (LIM.set(F, c, v)) { save(); drawSum(); }
     el.value = F.lim[c] ? limTxt(F.lim[c].a) : '';
   });
-  $('fzar').addEventListener('click', e => { if (e.target.closest('[data-back]')) closePush(); });
+  $('fzar').addEventListener('click', e => {
+    if (e.target.closest('[data-back]')) { closePush(); return; }
+    const b = e.target.closest('[data-zs]'); if (!b) return;
+    const g = zarL[+b.dataset.zs], cat = b.dataset.cat; if (!g || !CAT.setGroup(F, g, cat)) return;
+    const y = $('pFZar').scrollTop; save(); redraw(); $('pFZar').scrollTop = y;
+    toast(`${g.name}: ${cnt(g.n, 'platba', 'platby', 'platieb')} → ${P.cats[cat].name}`);
+  });
   $('fzar').addEventListener('change', e => {
     const el = e.target; if (el.dataset.zg == null) return;
     const g = zarL[+el.dataset.zg]; if (!g || !el.value) return;
@@ -589,7 +598,7 @@ const FIN = (() => {
       h += `<label class="list li" style="padding:0 16px;font-size:15px"><span class="f">Vždy takto pre účet ${esc(t.iban)}${r ? `<span class="s" style="display:block">Pravidlo: ${TY[r.ty]}${r.cat && P.cats[r.cat] ? ' · ' + esc(P.cats[r.cat].name) : ''}</span>` : ''}</span><input type="checkbox" class="sw" id="ftrule"${r ? ' checked' : ''}></label>`;
     }
     if (isC) {
-      h += `<div><div class="fl">Kategória${c.catBy === 'rule' ? ' · podľa pravidla' : c.catBy === 'dict' ? ' · podľa slovníka obchodov' : c.catBy === 'link' ? ' · podľa nákupu' : ''}</div><select class="inp" id="fcat">${F.cats.map(k => `<option value="${k.id}"${k.id === c.cat ? ' selected' : ''}>${esc(k.name)}</option>`).join('')}</select></div>`;
+      h += `<div><div class="fl">Kategória${c.catBy === 'rule' ? ' · podľa pravidla' : c.catBy === 'dict' ? ' · podľa slovníka obchodov' : c.catBy === 'link' ? ' · podľa nákupu' : ''}</div><select class="inp" id="fcat">${F.cats.map(k => `<option value="${k.id}"${k.id === c.cat ? ' selected' : ''}>${esc(k.name)}</option>`).join('')}</select>${c.cat === NEZ && c.catBy !== 'man' ? sugBox(CAT.similar(P, t), 'data-tsug') : ''}</div>`;
     }
     if (c.ty === 'ref' && t.t === 'C') {
       const d0 = OFX_dn(txDay(t));
@@ -610,6 +619,12 @@ const FIN = (() => {
 
   $('ftxb').addEventListener('click', e => {
     const t = F.tx[txId]; if (!t) return;
+    const sb = e.target.closest('[data-tsug]');
+    if (sb) {                                                // potvrdený návrh = pravidlo „Zaradiť podľa obchodu“
+      const q = CAT.suggest(t), cat = sb.dataset.cat;
+      if (!CAT.setGroup(F, { q }, cat)) return;
+      re(); save(); redraw(); toast(`Pravidlo „${q}“ → ${P.cats[cat].name}`); return;
+    }
     const b = e.target.closest('[data-sty]'); if (!b) return;
     const ty = b.dataset.sty, [auto] = CAT.typeOf(Object.assign({}, P, { F:Object.assign({}, F, { trules:{} }) }), Object.assign({}, t, { ty:null }));
     if (ty === auto && !P.F.trules[t.iban]) delete t.ty; else t.ty = ty;
