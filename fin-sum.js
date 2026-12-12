@@ -39,11 +39,12 @@ const SUM = (() => {
 
   /* ---------- Kartičky ---------- */
   // inc = príjem zo smien (null = nie je známy), s = totals, days = počet pokrytých dní
+  // bal = príjem − výdavky; sporenie nie je výdavok, ukazuje sa zvlášť (sav)
   function cards(inc, s, days) {
     const o = { inc, exp:s.net, sav:s.netSav, bal:null, rate:null, savRate:null, avg:days ? r2(s.net / days) : null };
     if (inc != null) {
-      o.bal = r2(inc - s.net - s.netSav);
-      if (inc > 0) { o.rate = (s.netSav + o.bal) / inc * 100; o.savRate = s.netSav / inc * 100; }
+      o.bal = r2(inc - s.net);
+      if (inc > 0) { o.rate = o.bal / inc * 100; o.savRate = s.netSav / inc * 100; }
     }
     return o;
   }

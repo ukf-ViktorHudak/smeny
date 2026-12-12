@@ -297,7 +297,7 @@ const FIN = (() => {
     if (OFX.month(F.imp, y, m).st === 'none') return { none:true };
     const s = SUM.totals(P, mk), I = smInc(y, m);
     const top = Object.entries(s.byCat).filter(([, a]) => a > 0).sort((a, b) => b[1] - a[1])[0];
-    return { spent:s.net, left:I ? Math.round((I.v - s.net - s.netSav) * 100) / 100 : null, top:top ? catOf(top[0]).name : '' };
+    return { spent:s.net, left:I ? Math.round((I.v - s.net) * 100) / 100 : null, top:top ? catOf(top[0]).name : '' };
   }
   let ptab = 0, selDay = null;
   const PTABS = ['Mesiac', 'Kategórie', 'Trendy'];
@@ -381,15 +381,21 @@ const FIN = (() => {
     const { s, I, cov, mk } = X, has = cov.st !== 'none';
     let h = '';
     if (has && I) {
-      const bal = r2(I.v - s.net - s.netSav), neg = bal < 0, sofar = !X.full ? 'zatiaľ ' : '';
+      // zostatok = príjem − výdavky; sporenie nie je výdavok, ukazuje sa zvlášť
+      const bal = r2(I.v - s.net), neg = bal < 0, sofar = !X.full ? 'zatiaľ ' : '', sv = s.netSav;
       h += `<div class="card fhero"><div class="k">${I.vyp ? (neg ? 'Výdavky sú vyššie ako príjem' : sofar ? 'Zatiaľ zostalo z príjmu' : 'Zostalo z príjmu') : neg ? 'Minul si viac, ako si zarobil' : sofar ? 'Zatiaľ ti zostalo' : 'Zostalo ti'}</div>
         <div class="v ${neg ? 'neg' : 'pos'}">${eur(bal)}</div>
-        <div class="s">${I.vyp ? `Príjem z výpisu <b>${eur0(I.v)}</b>, minuté <b>${eur0(s.net)}</b>, odložené <b>${eur0(s.netSav)}</b>.`
-          : `Zo smien si ${sofar}zarobil <b>${eur0(I.v)}</b>${I.net ? ' (čistý odhad)' : ' (hrubý, bez odvodov)'}, minul <b>${eur0(s.net)}</b> a odložil <b>${eur0(s.netSav)}</b>.`}</div>`;
-      if (I.v > 0 && s.net >= 0 && s.netSav >= 0 && !neg) {
-        const p = v => (v / I.v * 100);
-        h += `<div class="fsplit"><i class="e" style="width:${p(s.net).toFixed(1)}%"></i><i class="v" style="width:${p(s.netSav).toFixed(1)}%"></i><i class="z" style="width:${p(bal).toFixed(1)}%"></i></div>
-          <div class="fsplitl"><span><i class="e"></i>Minuté ${Math.round(p(s.net))} %</span><span><i class="v"></i>Odložené ${Math.round(p(s.netSav))} %</span><span><i class="z"></i>Zostalo ${Math.round(p(bal))} %</span></div>`;
+        <div class="s">${I.vyp ? `Príjem z výpisu <b>${eur0(I.v)}</b> − minuté <b>${eur0(s.net)}</b>.`
+          : `Zo smien si ${sofar}zarobil <b>${eur0(I.v)}</b>${I.net ? ' (čistý odhad)' : ' (hrubý, bez odvodov)'} − minul <b>${eur0(s.net)}</b>.`}
+          ${sv > 0 ? `<br>Na sporenie si ${sofar}odložil <b>${eur0(sv)}</b>${sv > bal ? `, viac ako ${neg ? 'ti zostalo' : 'tento zostatok'}. Rozdiel išiel z peňazí z predošlých mesiacov` : ''}.`
+          : sv < 0 ? `<br>Zo sporenia si ${sofar}vybral <b>${eur0(-sv)}</b>.` : ''}</div>`;
+      if (I.v > 0 && s.net >= 0 && !neg) {
+        const p = v => (v / I.v * 100), fr = r2(bal - Math.max(0, sv));
+        h += fr >= 0 && sv > 0
+          ? `<div class="fsplit"><i class="e" style="width:${p(s.net).toFixed(1)}%"></i><i class="v" style="width:${p(sv).toFixed(1)}%"></i><i class="z" style="width:${p(fr).toFixed(1)}%"></i></div>
+          <div class="fsplitl"><span><i class="e"></i>Minuté ${Math.round(p(s.net))} %</span><span><i class="v"></i>Odložené ${Math.round(p(sv))} %</span><span><i class="z"></i>Voľné ${Math.round(p(fr))} %</span></div>`
+          : `<div class="fsplit"><i class="e" style="width:${p(s.net).toFixed(1)}%"></i><i class="z" style="width:${p(bal).toFixed(1)}%"></i></div>
+          <div class="fsplitl"><span><i class="e"></i>Minuté ${Math.round(p(s.net))} %</span><span><i class="z"></i>Zostalo ${Math.round(p(bal))} %</span></div>`;
       }
       h += `</div>`;
     } else if (has) {
@@ -477,20 +483,20 @@ const FIN = (() => {
     if (mks.length < 2) h += `<div class="card fempty" style="padding:18px"><span>Trendy sa ukážu, keď budú výpisy aspoň za 2 mesiace.</span></div>`;
     else {
       const T = mks.map(x => { const ss = SUM.totals(P, x), cv0 = OFX.month(F.imp, +x.slice(0, 4), +x.slice(5) - 1), ii = smInc(+x.slice(0, 4), +x.slice(5) - 1), has = cv0.st !== 'none';
-        return { x, inc:ii ? ii.v : null, exp:has ? ss.net : null, sav:has ? ss.netSav : null, bal:has && ii ? r2(ii.v - ss.net - ss.netSav) : null, part:cv0.st === 'part' || cv0.st === 'gap' }; });
+        return { x, inc:ii ? ii.v : null, exp:has ? ss.net : null, sav:has ? ss.netSav : null, bal:has && ii ? r2(ii.v - ss.net) : null, part:cv0.st === 'part' || cv0.st === 'gap' }; });
       const ok = T.filter(o => o.bal != null && !o.part), cur = T[T.length - 1];
       if (ok.length) {
         const avg = r2(ok.reduce((a, o) => a + o.bal, 0) / ok.length), savT = r2(T.reduce((a, o) => a + (o.sav || 0), 0));
         h += `<div class="card fhero"><div class="k">${ok.length === 1 ? 'Za 1 mesiac' : ok.length < 5 ? `Za posledné ${ok.length} mesiace` : `Za posledných ${ok.length} mesiacov`} ti mesačne zostáva v priemere</div><div class="v ${avg < 0 ? 'neg' : 'pos'}">${eur0(avg)}</div>
           <div class="s">${cur.bal != null ? `${MN[vm]} je ${cur.bal >= avg ? 'nad' : 'pod'} priemerom o <b>${eur0(Math.abs(cur.bal - avg))}</b>${cur.part ? ' (zatiaľ)' : ''}. ` : ''}${savT ? `Za ten čas si odložil spolu <b>${eur0(savT)}</b>.` : ''}</div></div>`;
         const vals = T.map(o => o.bal), m2 = Math.max(1, ...vals.filter(v => v != null).map(Math.abs));
-        h += `<div class="fh2">Čo ti zostalo každý mesiac</div><p class="fsub">Príjem ${FO ? 'z výpisu' : 'zo smien'} − výdavky − sporenie. Čiarkovaná čiara je priemer.</p>
+        h += `<div class="fh2">Čo ti zostalo každý mesiac</div><p class="fsub">Príjem ${FO ? 'z výpisu' : 'zo smien'} − výdavky. Sporenie sem nerátam, je zvlášť v tabuľke nižšie. Čiarkovaná čiara je priemer.</p>
           <div class="card fch"><div class="fbars">${T.map((o, i) => `<div class="${i === T.length - 1 ? 'cur' : ''}"><em>${o.bal == null ? '—' : eur0(o.bal)}</em><i class="${o.bal < 0 ? 'neg' : ''}" style="height:calc((100% - 44px) * ${o.bal == null ? 0 : (Math.abs(o.bal) / m2).toFixed(3)})"></i><small>${MS[+o.x.slice(5) - 1]}</small></div>`).join('')}
           ${avg > 0 ? `<span class="avg" style="bottom:calc(22px + (100% - 44px) * ${(avg / m2).toFixed(3)})"></span>` : ''}</div></div>`;
       } else h += `<div class="card fhero"><div class="k">Mesačne minieš v priemere</div><div class="v">${eur0(r2(T.filter(o => o.exp != null).reduce((a, o) => a + o.exp, 0) / Math.max(1, T.filter(o => o.exp != null).length)))}</div><div class="s">${FO ? 'Zostatok nepočítam, lebo v týchto mesiacoch nie je žiadny príjem.' : 'Zostatok nepočítam, lebo v Smenách nie sú smeny za tieto mesiace.'}</div></div>`;
       const c = v => v == null ? '—' : eur0(v);
-      h += `<div class="fh2">Mesiac po mesiaci</div><div class="card list"><table class="ftab2"><tr><th></th><th>Príjem</th><th>Výdavky</th><th>Zostalo</th></tr>
-        ${T.slice().reverse().map(o => `<tr><td>${MS[+o.x.slice(5) - 1]} ${o.x.slice(2, 4)}${o.part ? '*' : ''}</td><td>${c(o.inc)}</td><td>${c(o.exp)}</td><td class="${o.bal == null ? '' : o.bal < 0 ? 'neg' : 'pos'}">${c(o.bal)}</td></tr>`).join('')}</table></div>
+      h += `<div class="fh2">Mesiac po mesiaci</div><div class="card list"><table class="ftab2"><tr><th></th><th>Príjem</th><th>Výdavky</th><th>Zostalo</th><th>Odložené</th></tr>
+        ${T.slice().reverse().map(o => `<tr><td>${MS[+o.x.slice(5) - 1]} ${o.x.slice(2, 4)}${o.part ? '*' : ''}</td><td>${c(o.inc)}</td><td>${c(o.exp)}</td><td class="${o.bal == null ? '' : o.bal < 0 ? 'neg' : 'pos'}">${c(o.bal)}</td><td>${c(o.sav)}</td></tr>`).join('')}</table></div>
         ${T.some(o => o.part) ? '<p class="note">* mesiac nemá úplný výpis</p>' : ''}`;
     }
     if (Q.length) {

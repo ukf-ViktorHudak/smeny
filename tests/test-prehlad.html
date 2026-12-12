@@ -51,8 +51,10 @@ const NOV = '2026-11';
 
     // kartičky (príjem zo smien prichádza ako hotové číslo)
     const C = SUM.cards(1500, s, 30);
-    eq('Zostatok = príjem − výdavky − sporenie', C.bal, r2(1500 - 1344.44 - 250));
-    eq('Miera úspor = (sporenie + zostatok) / príjem', r2(C.rate), r2((250 + C.bal) / 1500 * 100));
+    eq('Zostatok = príjem − výdavky (sporenie sa neodpočítava)', C.bal, r2(1500 - 1344.44));
+    eq('Sporenie je zvlášť', C.sav, 250);
+    eq('Miera úspor = zostatok / príjem', r2(C.rate), r2(C.bal / 1500 * 100));
+    eq('Október: 1 434 − 1 181 = 253 €, sporenie 645 € sa neodpočíta', SUM.cards(1434, { net:1181, netSav:645 }, 31).bal, 253);
     eq('Sporenie ako % z príjmu', r2(C.savRate), r2(250 / 1500 * 100));
     eq('Denný priemer = výdavky / pokryté dni', C.avg, r2(1344.44 / 30));
     eq('Bez smien: zostatok a miera sa nepočítajú', (c => [c.inc, c.bal, c.rate])(SUM.cards(null, s, 30)), [null, null, null]);
