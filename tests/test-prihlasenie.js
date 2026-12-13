@@ -98,7 +98,7 @@ const res = []; const ok = (n, c, i = '') => { res.push([n, !!c]); console.log((
   }
   await p.click('[data-ftab="1"]'); await p.waitForTimeout(600);
   const ftxt = await p.evaluate(() => $('fsum').innerText);
-  ok('Prehľad počíta príjem z výpisu', /Príjem z výpisu/.test(ftxt), ftxt.slice(0, 300));
+  ok('Prehľad počíta príjem z výpisu', /Prišlo ti/.test(ftxt), ftxt.slice(0, 300));
   ok('Prehľad nespomína smeny', !/smien|Smenách/.test(ftxt), ftxt.slice(0, 300));
   await p.screenshot({ path: require('os').tmpdir() + '/3-prehlad-vypis.png' });
   await p.click('[data-ftab="0"]'); await p.waitForTimeout(300); await p.click('[data-fset]'); await p.waitForTimeout(400);
