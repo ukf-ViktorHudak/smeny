@@ -8,9 +8,10 @@ const { chromium, devices } = require('playwright');
   await p.goto('http://localhost:8765/'); await p.waitForTimeout(600);
   if (await p.$('[data-hl=local]')) { await p.click('[data-hl=local]'); await p.waitForTimeout(400); }
   await p.evaluate(() => showPart('fin')); await p.waitForTimeout(500);
-  const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#fexp [data-fimp]')]);
+  await p.click('#fexp [data-fimp]'); await p.waitForTimeout(500);
+  const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#fimp [data-fpick]')]);
   await fc.setFiles('tests/vzor-pohyby-ofx.xml'); await p.waitForTimeout(600);
-  await p.click('#fresx'); await p.waitForTimeout(300);
+  await p.click('#fimp [data-idone]'); await p.waitForTimeout(500);
   const cdp = await c.newCDPSession(p);
   const swipe = async (x, y, dx) => {
     await cdp.send('Input.dispatchTouchEvent', { type:'touchStart', touchPoints:[{x,y}] });
@@ -22,7 +23,7 @@ const { chromium, devices } = require('playwright');
   const subNow = () => p.evaluate(() => document.querySelector('.ftab.on, #ftabs .on')?.textContent || '');
   const m0 = await mon('#fexp'); ok('štart November', /November/.test(m0), m0);
   ok('hlavička má Import a Nastavenia', await p.$('#fexp .hd .fhb [data-fimp]') && await p.$('#fexp .hd .fhb [data-fset]'));
-  ok('starý riadok nástrojov zmizol', !(await p.$('#fexp .ftools')));
+  ok('starý riadok nástrojov a výsledok importu vo Výdavkoch zmizli', !(await p.$('#fexp .ftools')) && !(await p.$('#fexp .fres')));
   await p.screenshot({ path:require('os').tmpdir() + '/mesiace-r1.png' });
   const bb = await (await p.$('#fexp .fbig')).boundingBox();
   await swipe(bb.x + bb.width*0.7, bb.y + bb.height/2, -200);

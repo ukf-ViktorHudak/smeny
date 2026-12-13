@@ -418,6 +418,42 @@ body:not([data-part=smeny]) .glow{opacity:0;transition:opacity .25s}
 .hd.c .ttl h1::after{content:" ▾";font-size:13px}
 .mp{display:flex;gap:2px;border-radius:22px;border:1px solid var(--glassB);background:var(--glass);box-shadow:inset 0 1px 0 var(--glassHi);padding:2px;flex:none}
 .mp .gb{width:40px;height:38px;border:0;background:none;box-shadow:none;color:var(--mut)}.mp .gb svg{width:16px;height:16px}
+/* Nastavenia a Import Financií */
+.fnext,.fsyc,.fres2,.fhow,.fcovc{padding:14px 16px}
+.flst .li{gap:12px;min-height:52px}.flst .li .f{padding:8px 0}.flst .li>svg:not(.chev){width:20px;height:20px;flex:none}
+.flst .sq,.fsech .sq{width:12px;height:12px;border-radius:4px}
+.fic{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;color:#fff;flex:none}.fic svg{width:17px;height:17px}
+.fwarn{color:var(--red);font-weight:600}
+.fsech{display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-size:14px}
+.fsrch{position:relative}.fsrch svg{position:absolute;left:12px;top:13px;width:18px;height:18px;color:var(--mut);pointer-events:none}.fsrch .inp{padding-left:38px}
+.fgen{display:flex;align-items:center;gap:10px;padding:12px 14px;border-color:rgba(255,105,97,.45)}.fgen b{color:var(--red)}.fgen span{flex:1;font-size:14px}.fgen .lnk{color:var(--red);font-weight:600;min-height:40px}
+.lnk.fx{color:var(--red);min-height:40px}
+.fpill{font-size:12px;font-weight:600;padding:2px 8px;border-radius:8px;background:var(--field);color:var(--mut);white-space:nowrap}
+.fpill.sav{background:rgba(48,209,88,.16);color:var(--green)}.fpill.inv{background:rgba(10,132,255,.18);color:#64a8ff}
+.fhow summary{cursor:pointer;color:var(--acc);font-weight:600;font-size:15px;list-style:none;min-height:24px}.fhow summary::-webkit-details-marker{display:none}
+.fhow p,.fhow ol{margin:10px 0 0;color:var(--mut);font-size:14px;line-height:1.5}.fhow ol{padding-left:20px;display:flex;flex-direction:column;gap:4px}.fhow b{color:var(--tx)}
+.fsyc,.fnext{display:flex;gap:12px;align-items:flex-start}.fsyc div,.fnext div{display:flex;flex-direction:column;gap:2px}.fsyc span,.fnext span{font-size:13.5px;color:var(--mut)}
+.flbl{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--mut)}.flbl .list{color:var(--tx)}
+.fhues{display:flex;flex-wrap:wrap;gap:10px}.fhues .sq{width:34px;height:34px;border-radius:50%;border:3px solid transparent;cursor:pointer;padding:0}.fhues .sq.on{border-color:var(--tx)}
+.fiban2{font-size:16px;color:var(--tx);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.btn.fdelb{background:none;border:1px solid var(--glassB);color:var(--red)}
+.btn.gray{background:var(--glass);border:1px solid var(--glassB);color:var(--tx)}
+.fct{font-size:15px}
+.fcovg{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-top:10px}
+.fcovg div{border-radius:10px;padding:7px 2px;text-align:center;font-size:13px;font-weight:600;background:var(--field);border:1px solid var(--line)}
+.fcovg small{display:block;font-size:10.5px;font-weight:500;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fcovg .ok{background:rgba(48,209,88,.14);border-color:rgba(48,209,88,.35)}.fcovg .wait{background:rgba(255,214,10,.12);border-color:rgba(255,214,10,.35)}.fcovg .bad{background:rgba(255,105,97,.1);border-color:rgba(255,105,97,.35)}
+.fleg{display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px;color:var(--mut);margin-top:10px}.fleg span{display:flex;align-items:center;gap:5px}.fleg i{width:8px;height:8px;border-radius:50%}
+.fleg .ok{background:var(--green)}.fleg .wait{background:#FFD60A}.fleg .bad{background:var(--red)}
+.fdrop{border:1.5px dashed var(--acc);border-radius:22px;padding:22px 16px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;background:var(--glass);color:var(--tx);cursor:pointer;width:100%;font:inherit}
+.fdrop svg{width:32px;height:32px;color:var(--acc)}.fdrop b{font-size:17px}.fdrop span{font-size:13.5px;color:var(--mut)}
+.push.fdrag .fdrop{background:var(--field);border-style:solid}
+.fres2 .k{font-size:14px;color:var(--mut)}.fres2 .v{font-size:34px;font-weight:700;letter-spacing:-.02em;line-height:1.15;margin:2px 0 4px}.fres2 .s{font-size:13.5px;color:var(--mut)}
+.fsteps{padding:0 14px}
+.fstep{display:flex;gap:12px;align-items:center;padding:12px 0;border:0;border-bottom:1px solid var(--line);width:100%;text-align:left;min-height:58px;background:none;color:var(--tx);font:inherit;cursor:pointer}
+div.fstep{cursor:default}.fstep:last-child{border-bottom:0}.fstep .f{flex:1;display:flex;flex-direction:column;gap:2px}.fstep .f span{font-size:13px;color:var(--mut)}.fstep .f b{font-weight:600;font-size:16px}
+.fstep .n{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:700;background:rgba(255,214,10,.18);color:#FFD60A;flex:none}
+.fstep .n.ok{background:rgba(48,209,88,.18);color:var(--green)}.fstep .n svg{width:15px;height:15px}
 .fhb{display:flex;gap:8px;flex:none}.fhb .gb{width:40px;height:40px;color:var(--acc)}.fhb .gb svg{width:19px;height:19px}
 .fmz{position:relative;will-change:transform}.fbig.fmz,.fcov.fmz{padding-left:26px;padding-right:26px}
 .fedge{background:none;border:0;cursor:pointer;position:absolute;top:50%;transform:translateY(-50%);width:26px;height:44px;display:grid;place-items:center;color:var(--mut2);z-index:1;padding:0}
@@ -1704,11 +1740,17 @@ $('set').addEventListener('change', e => {
 
 /* ---------- Podstránky (detail práce, odvody) ---------- */
 let pushOpen = null;
-function openPush(id) { pushOpen = id; const el = $(id); el.scrollTop = 0; el.style.transform = ''; el.classList.add('on'); $('pshade').classList.add('on'); }
+// stack = podstránka sa otvorí nad tou, ktorá je už otvorená; Späť sa potom vráti na ňu
+let pushStack = [];
+function openPush(id, stack) {
+  if (stack && pushOpen && pushOpen !== id) pushStack.push(pushOpen); else if (!stack) pushStack = [];
+  pushOpen = id; const el = $(id); el.scrollTop = 0; el.style.transform = ''; el.style.zIndex = pushStack.length ? 15 + pushStack.length : ''; el.classList.add('on'); $('pshade').classList.add('on');
+}
 function closePush() {
   if (!pushOpen) return; if (pushOpen === 'pJob') leaveJob();
-  const el = $(pushOpen); el.classList.remove('on', 'drag'); el.style.transform = ''; $('pshade').classList.remove('on'); $('pshade').style.opacity = '';
-  pushOpen = null; setTimeout(renderAll, 60);
+  const el = $(pushOpen); el.classList.remove('on', 'drag'); el.style.transform = ''; $('pshade').style.opacity = '';
+  if (pushStack.length) { pushOpen = pushStack.pop(); setTimeout(() => { if (!el.classList.contains('on')) el.style.zIndex = ''; }, 400); return; }
+  $('pshade').classList.remove('on'); pushOpen = null; setTimeout(renderAll, 60);
 }
 // gesto späť: potiahni prstom zľava doprava kdekoľvek na podstránke (ako v Nastaveniach iPhonu)
 function pushSwipe(el) {
