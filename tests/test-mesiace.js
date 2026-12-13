@@ -39,9 +39,16 @@ const { chromium, devices } = require('playwright');
   await p.click('#fexp .fstrip [data-fmi="2026-12"]'); await p.waitForTimeout(500);
   m = await mon('#fexp'); ok('ťuk na pás → December', /December/.test(m), m);
   ok('karta sa posunula s pásom', /December/.test(await mon('#fsum')) && /dec/.test(await p.textContent('#fexp .fstrip .on')));
-  { const sb = await (await p.$('#fexp .fstrip')).boundingBox(); await swipe(sb.x + 200, sb.y + sb.height / 2, 150); }
-  m = await mon('#fexp'); ok('posúvanie pásu nemení mesiac ani kartu', /December/.test(m) && await p.evaluate(() => document.getElementById('vFExp').getBoundingClientRect().left === 0), m);
+  ok('pás má všetky mesiace od januára minulého po december budúceho roka', await p.evaluate(() => { const y = new Date().getFullYear(), L = [...document.querySelectorAll('#fexp .fstrip [data-fmi]')].map(b => b.dataset.fmi); return L[0] === (y - 1) + '-01' && L[L.length - 1] === (y + 1) + '-12' && L.length === 36; }));
+  { const s0 = await p.evaluate(() => document.querySelector('#fexp .fstrip').scrollLeft);
+    const sb = await (await p.$('#fexp .fstrip')).boundingBox(); await swipe(sb.x + 100, sb.y + sb.height / 2, 200); await p.waitForTimeout(500);
+    const s1 = await p.evaluate(() => document.querySelector('#fexp .fstrip').scrollLeft);
+    ok('pás sa dá posunúť prstom', s1 < s0 - 50, s0 + ' → ' + s1); }
+  m = await mon('#fexp'); ok('posunutie pásu nemení mesiac', /December/.test(m), m);
+  ok('posunutie pásu neprepne na Prehľad', await p.evaluate(() => document.getElementById('vFExp').getBoundingClientRect().left === 0));
   await p.click('#fexp .fstrip [data-fmi="2026-11"]'); await p.waitForTimeout(500);
+  m = await mon('#fexp'); ok('ťuk na november → November', /November/.test(m), m);
+  ok('aj Prehľad má November', /November/.test(await mon('#fsum')));
   // inde = Prehľad
   await p.evaluate(() => document.getElementById('vFExp').scrollTo(0, 250)); await p.waitForTimeout(200);
   const lb = await p.evaluate(() => { const r = [...document.querySelectorAll('#flist .ftx')].map(e => e.getBoundingClientRect()).find(r => r.top > 80 && r.bottom < 560); return { y:r.top + r.height / 2 }; });
