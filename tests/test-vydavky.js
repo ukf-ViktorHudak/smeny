@@ -68,6 +68,15 @@ const { chromium, devices } = require('playwright');
   ok('zoradenie podľa sumy', am.length > 10 && am.every((v, i) => !i || am[i - 1] >= v), am.slice(0, 5).join(','));
   ok('filtre ukazujú sumy', /Všetko\s*[\d\s]+\s*€/.test(await p.evaluate(() => $('fchips').innerText)));
 
+  // ďalšie voľby vzhľadu
+  await p.evaluate(() => { const v = JSON.parse(localStorage.getItem('planovac-fin-vzhlad')); Object.assign(v, { ic:'dot', kind:false, sort:'n' }); localStorage.setItem('planovac-fin-vzhlad', JSON.stringify(v)); });
+  await p.reload(); await p.waitForTimeout(800); await p.click('#fexp .fstrip [data-fmi="2026-11"]'); await p.waitForTimeout(400);
+  ok('voľba bodka namiesto ikonky a bez typu platby', !(await p.$('#flist .ftx .fci')) && !!(await p.$('#flist .ftx .fdot')) && !(await p.$('#flist .ftx .s .fk')));
+  ok('predvolené zoradenie Obchod', /Obchod/.test(await p.evaluate(() => document.querySelector('[data-fsort]').textContent)) && !(await p.$('#flist .fday')));
+  await p.click('#fexp [data-fset]'); await p.waitForTimeout(400); await p.click('#fset [data-sp="vz"]'); await p.waitForTimeout(400);
+  await p.click('#fsub [data-vzi="icon"]'); await p.waitForTimeout(200);
+  ok('prepnutie späť na ikonky v nastaveniach', await p.evaluate(() => JSON.parse(localStorage.getItem('planovac-fin-vzhlad')).ic === 'icon' && !!document.querySelector('#flist .fci')));
+  await p.click('#fsub [data-back]'); await p.waitForTimeout(400); await p.click('#fset [data-back]'); await p.waitForTimeout(400);
   const fin1 = await p.evaluate(() => JSON.parse(localStorage.getItem('planovac-fin')));
   ok('dáta pohybov: zmenila sa len ručná kategória jednej platby', Object.keys(fin1.tx).length === Object.keys(JSON.parse(fin0)).length);
   ok('dáta smien nezmenené', (await p.evaluate(() => localStorage.getItem('planovac-m'))) === sm0);

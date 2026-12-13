@@ -166,7 +166,7 @@ const FIN = (() => {
   const sq = id => { const c = catOf(id); return c && c.h >= 0 ? `<span class="sq" style="--h:${c.h}"></span>` : '<span class="sq gray"></span>'; };
   const mkey = () => `${vy}-${String(vm + 1).padStart(2, '0')}`;
   const cnt = (n, a, b, c) => `${n} ${n === 1 ? a : n > 1 && n < 5 ? b : c}`;
-  let flt = { q:'', c:'', s:'d' };
+  let flt = { q:'', c:'', s:null };
   const ICO_SRT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg>';
 
   function covCard() {
@@ -260,7 +260,7 @@ const FIN = (() => {
 
   /* ---------- Zoznam platieb: vzhľad (nastavenie len v tomto zariadení, kľúč planovac-fin-vzhlad) ---------- */
   const VZK = 'planovac-fin-vzhlad';
-  const VZ = Object.assign({ zar:'tap', merge:true, clean:true, time:true }, (() => { try { return JSON.parse(localStorage.getItem(VZK)) || {}; } catch (e) { return {}; } })());
+  const VZ = Object.assign({ zar:'tap', merge:true, clean:true, time:true, ic:'icon', kind:true, sort:'d' }, (() => { try { return JSON.parse(localStorage.getItem(VZK)) || {}; } catch (e) { return {}; } })());
   const saveVZ = () => { try { localStorage.setItem(VZK, JSON.stringify(VZ)); } catch (e) {} };
   // zobrazený názov: prezývka účtu, inak čistý názov obchodu (pôvodný ostáva v dátach a v detaile)
   const shown = t => { const l = CAT.label(F, t) || ''; return VZ.clean && !(t.iban && F.nick && F.nick[t.iban]) ? CAT.cleanName(l) : l; };
@@ -278,6 +278,7 @@ const FIN = (() => {
     [/BYVAN|NAJOM|ENERG|DOMAC/, 'home'], [/ELEKTR|TECHN/, 'bolt'], [/DAR/, 'gift'], [/VZDELA|SKOL|KNIH/, 'book'], [/CEST|DOVOLEN|LET/, 'plane'], [/NEZARAD/, 'q'], [/INE|OSTATN/, 'dots']];
   // ikonka kategórie: podľa názvu kategórie, inak prvé písmeno
   function catIc(id) {
+    if (VZ.ic === 'dot') return `<span class="fdot">${sq(id)}</span>`;
     const c = catOf(id), n = CAT.nrm(c.name), k = (CIK.find(([r]) => r.test(n)) || [])[1];
     const g = id === NEZ ? CIC.q : k ? CIC[k] : `<b>${esc((c.name || '?').charAt(0).toUpperCase())}</b>`;
     return `<span class="fci${c.h >= 0 && id !== NEZ ? '' : ' gray'}"${c.h >= 0 ? ` style="--h:${c.h}"` : ''}>${g}</span>`;
@@ -286,7 +287,7 @@ const FIN = (() => {
     tr:LSV('<path d="M4 8h14l-3-3M20 16H6l3 3"/>'), oth:LSV('<path d="M5 12h14M13 6l6 6-6 6"/>') };
   const TYN = { card:'karta', web:'online', tr:'prevod', oth:'iný pohyb' };
   const kindOf = t => t.card ? (/E-?COMM|INTERNET/i.test(t.memo || '') ? 'web' : 'card') : t.iban || t.acct ? 'tr' : 'oth';
-  const kindIc = t => { const k = kindOf(t); return `<i class="fk" title="${TYN[k]}" aria-label="${TYN[k]}">${TYI[k]}</i>`; };
+  const kindIc = t => { if (!VZ.kind) return ''; const k = kindOf(t); return `<i class="fk" title="${TYN[k]}" aria-label="${TYN[k]}">${TYI[k]}</i>`; };
 
   let grpOpen = {}, sortOpen = false;
   const SRT = { d:'Dátum', a:'Suma', n:'Obchod' };
@@ -297,7 +298,7 @@ const FIN = (() => {
     if (kid) return `<button class="li ftx fkid${t.off ? ' off' : ''}" data-id="${id}"><div class="f"><div class="nm">${t.tm ? esc(t.tm) : dmy(txDay(t))}${t.note ? ' · ' + esc(t.note) : ''}</div></div>${am}</button>`;
     const lab = isC ? (c.ty === 'ref' ? `<span class="ty">Vrátenie</span> · ` : '') + esc(catOf(c.cat).name) : `<span class="ty${c.ty === 'pend' ? ' pend' : ''}">${TY[c.ty]}</span>`;
     const s = [VZ.time ? t.tm : '', t.note, t.fcur ? money(t.fa, t.fcur) : '', !t.card && kindOf(t) === 'tr' ? OFX.nocard(t.memo) : ''].filter(Boolean).map(esc);
-    return `<button class="li ftx${nc ? ' nc' : ''}${t.off ? ' off' : ''}" data-id="${id}">${isC ? catIc(c.cat) : `<span class="fci gray">${TYI[kindOf(t)]}</span>`}<div class="f"><div class="nm">${esc(shown(t))}</div><div class="s">${kindIc(t)}${[lab, ...s].join(' · ')}</div></div>${am}</button>`;
+    return `<button class="li ftx${nc ? ' nc' : ''}${t.off ? ' off' : ''}" data-id="${id}">${isC ? catIc(c.cat) : VZ.ic === 'dot' ? '<span class="fdot"><span class="sq gray"></span></span>' : `<span class="fci gray">${TYI[kindOf(t)]}</span>`}<div class="f"><div class="nm">${esc(shown(t))}</div><div class="s">${kindIc(t)}${[lab, ...s].join(' · ')}</div></div>${am}</button>`;
   }
   // nezaradené výdavky mesiaca: idú hore do „Na zaradenie“
   const isInbox = (id, t, mk) => { if (t.off) return false; const c = CAT.cls(P, id); return c.ty === 'exp' && c.cat === NEZ && c.catBy !== 'man' && c.mk === mk; };
@@ -342,7 +343,8 @@ const FIN = (() => {
   }
 
   function drawList() {
-    const mk = mkey(), q = CAT.nrm(flt.q), srt = flt.s || 'd';
+    if (!flt.s) flt.s = VZ.sort || 'd';
+    const mk = mkey(), q = CAT.nrm(flt.q), srt = flt.s;
     let list = all().filter(([id, t]) => CAT.cls(P, id).mk === mk || txDay(t).slice(0, 7) === mk);
     if (flt.c) list = list.filter(([id]) => { const c = CAT.cls(P, id); return flt.c[0] === 't' ? c.ty === flt.c.slice(2) : (c.ty === 'exp' || c.ty === 'ref') && c.cat === flt.c.slice(2); });
     if (q) list = list.filter(([, t]) => CAT.nrm([t.shop, CAT.label(F, t), shown(t), t.memo, t.note].join(' ')).includes(q));
@@ -445,6 +447,7 @@ const FIN = (() => {
       : `<div class="mp"><button class="gb" data-fmv="-1" aria-label="Predchádzajúci mesiac">${ICO.l}</button><button class="gb" data-fmv="1" aria-label="Ďalší mesiac">${ICO.r}</button></div>`}</div>`;
   const edges = `<button class="fedge l" data-fmv="-1" aria-label="Predchádzajúci mesiac">${ICO.l}</button><button class="fedge r" data-fmv="1" aria-label="Ďalší mesiac">${ICO.r}</button>`;
   function drawExp() {
+    if (!flt.s) flt.s = VZ.sort || 'd';
     const mk = mkey();
     const list = all().filter(([, t]) => txDay(t).slice(0, 7) === mk);
     let h = monthHd(true);
@@ -1009,7 +1012,10 @@ const FIN = (() => {
       const tg = (k, t, d) => `<label class="li" style="font-size:16px"><span class="f">${t}${sub2(d)}</span><input type="checkbox" class="sw" data-vzb="${k}"${VZ[k] ? ' checked' : ''}></label>`;
       h = `<div class="sec">Zaraďovanie nezaradených platieb</div><div class="seg fseg fvzs"><button data-vz="tap"${VZ.zar === 'tap' ? ' class="on"' : ''}>Jedno ťuknutie</button><button data-vz="swipe"${VZ.zar === 'swipe' ? ' class="on"' : ''}>Potiahnutie</button></div>
         <p class="note">${VZ.zar === 'swipe' ? 'V „Na zaradenie“ potiahni platbu doprava = navrhnutá kategória, doľava = vybrať inú.' : 'V „Na zaradenie“ sú pod platbou navrhnuté kategórie, stačí ťuknúť.'} Pri obchode sa uloží pravidlo, takže sa zaradia aj jeho ďalšie platby (zmeníš ho v Pravidlách).</p>
-        <div class="list flst">${tg('merge', 'Zlučovať opakované platby', 'rovnaký obchod v ten istý deň v jednom riadku')}${tg('clean', 'Čisté názvy obchodov', 'napr. „LIDL 0412 BRATISLAVA“ → „Lidl“, pôvodný názov je v detaile')}${tg('time', 'Čas platby v riadku', '')}</div>
+        <div class="sec">Riadok platby</div><div class="seg fseg fvzs"><button data-vzi="icon"${VZ.ic !== 'dot' ? ' class="on"' : ''}>Ikonka kategórie</button><button data-vzi="dot"${VZ.ic === 'dot' ? ' class="on"' : ''}>Farebná bodka</button></div>
+        <div class="sec">Predvolené zoradenie</div><div class="seg fseg fvzs">${Object.entries(SRT).map(([k, l]) => `<button data-vzs="${k}"${(VZ.sort || 'd') === k ? ' class="on"' : ''}>${l}</button>`).join('')}</div>
+        <div class="sec">Zobraziť</div>
+        <div class="list flst">${tg('kind', 'Ikonka typu platby', 'karta, online alebo prevod')}${tg('merge', 'Zlučovať opakované platby', 'rovnaký obchod v jeden deň v 1 riadku')}${tg('clean', 'Čisté názvy obchodov', '„LIDL 0412“ → „Lidl“, pôvodný v detaile')}${tg('time', 'Čas platby v riadku', '')}</div>
         <p class="note">Platí len v tomto zariadení. Dáta pohybov sa nemenia.</p>`;
     }
     else if (sp === 'kat') h = `<div class="list flst">${F.cats.map(c => { const nr = F.rules.filter(r => r.cat === c.id).length, x = [cnt(used[c.id] || 0, 'pohyb', 'pohyby', 'pohybov')];
@@ -1068,6 +1074,8 @@ const FIN = (() => {
     if ((b = t.closest('[data-nk]'))) { delete F.nick[b.dataset.nk]; save(); redraw(); return; }
     if ((b = t.closest('[data-nm]'))) { F.notMine = F.notMine.filter(x => x !== b.dataset.nm); save(); redraw(); toast('Appka sa znova opýta'); return; }
     if ((b = t.closest('[data-vz]'))) { VZ.zar = b.dataset.vz; saveVZ(); redraw(); return; }
+    if ((b = t.closest('[data-vzi]'))) { VZ.ic = b.dataset.vzi; saveVZ(); redraw(); return; }
+    if ((b = t.closest('[data-vzs]'))) { VZ.sort = flt.s = b.dataset.vzs; saveVZ(); redraw(); return; }
     if (t.closest('#fbexp')) { exportBk(); return; }
     if (t.closest('#fbimp')) { bi.click(); }
   });
