@@ -166,7 +166,8 @@ const FIN = (() => {
   const sq = id => { const c = catOf(id); return c && c.h >= 0 ? `<span class="sq" style="--h:${c.h}"></span>` : '<span class="sq gray"></span>'; };
   const mkey = () => `${vy}-${String(vm + 1).padStart(2, '0')}`;
   const cnt = (n, a, b, c) => `${n} ${n === 1 ? a : n > 1 && n < 5 ? b : c}`;
-  let flt = { q:'', c:'' };
+  let flt = { q:'', c:'', s:'d' };
+  const ICO_SRT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg>';
 
   function covCard() {
     const c = OFX.month(F.imp, vy, vm), M = vm + 1;
@@ -257,6 +258,76 @@ const FIN = (() => {
       <div class="ftb">${covBad ? covCard() : ''}${ownCard()}${pendCard()}${nez ? `<button class="lnk" data-fflt="c:${NEZ}">Ukázať ${cnt(nez, 'nezaradený výdavok', 'nezaradené výdavky', 'nezaradených výdavkov')}</button>` : ''}${zarBtn()}</div></details>`;
   }
 
+  /* ---------- Zoznam platieb: vzhľad (nastavenie len v tomto zariadení, kľúč planovac-fin-vzhlad) ---------- */
+  const VZK = 'planovac-fin-vzhlad';
+  const VZ = Object.assign({ zar:'tap', merge:true, clean:true, time:true }, (() => { try { return JSON.parse(localStorage.getItem(VZK)) || {}; } catch (e) { return {}; } })());
+  const saveVZ = () => { try { localStorage.setItem(VZK, JSON.stringify(VZ)); } catch (e) {} };
+  // zobrazený názov: prezývka účtu, inak čistý názov obchodu (pôvodný ostáva v dátach a v detaile)
+  const shown = t => { const l = CAT.label(F, t) || ''; return VZ.clean && !(t.iban && F.nick && F.nick[t.iban]) ? CAT.cleanName(l) : l; };
+  const LSV = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+  const CIC = { cart:LSV('<path d="M3 4h2l2.4 11h10.2l2-8H6.2"/><circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/>'), fork:LSV('<path d="M7 3v8M5 3v4a2 2 0 0 0 4 0V3M7 11v10M16 21V3c-2 1-3 4-3 7h3"/>'),
+    bus:LSV('<rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 11h14M8 21v-3M16 21v-3"/>'), med:LSV('<path d="M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z"/>'),
+    fuel:LSV('<path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M4 10h10M14 8l3 2v7a1.5 1.5 0 0 0 3 0V8l-3-3"/>'), rep:LSV('<path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4"/>'),
+    tick:LSV('<path d="M4 8a2 2 0 0 0 0 4v4h16v-4a2 2 0 0 0 0-4V4H4z"/><path d="M14 4v12"/>'), park:LSV('<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M10 16V8h3a2.5 2.5 0 0 1 0 5h-3"/>'),
+    sport:LSV('<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/>'), shirt:LSV('<path d="M8 3l-5 4 3 4 2-1v11h8V10l2 1 3-4-5-4a4 4 0 0 1-8 0z"/>'), drop:LSV('<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/>'),
+    home:LSV('<path d="M3 11l9-7 9 7M5 10v10h14V10"/>'), bolt:LSV('<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>'), gift:LSV('<rect x="3" y="8" width="18" height="13" rx="2"/><path d="M3 12h18M12 8v13M12 8S10 3 7.5 4.5 9 8 12 8zM12 8s2-5 4.5-3.5S15 8 12 8z"/>'),
+    book:LSV('<path d="M4 4h6a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4zM20 4h-6a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h6z"/>'), plane:LSV('<path d="M10 14L3 11l1-2 8 1 4-6h2l-2 7 5 1v2l-5 1 2 7h-2l-4-6-8 1-1-2 7-3"/>'),
+    q:LSV('<path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/>'), dots:LSV('<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>') };
+  const CIK = [[/JEDL|POTRAVIN|NAKUP/, 'cart'], [/RESTAUR|BISTRO|KAV|JEDALE|OBED/, 'fork'], [/DOPRAV|MHD|VLAK|TAXI/, 'bus'], [/ZDRAV|LEKAR|LIEK/, 'med'], [/BENZIN|PALIV|NAFT|AUTO/, 'fuel'],
+    [/PREDPLAT|STREAM/, 'rep'], [/ZABAV|KINO|KULT/, 'tick'], [/PARKOV/, 'park'], [/SPORT|FIT/, 'sport'], [/OBLEC|MODA|TOPAN/, 'shirt'], [/DROGER|KOZMET|HYGIEN/, 'drop'],
+    [/BYVAN|NAJOM|ENERG|DOMAC/, 'home'], [/ELEKTR|TECHN/, 'bolt'], [/DAR/, 'gift'], [/VZDELA|SKOL|KNIH/, 'book'], [/CEST|DOVOLEN|LET/, 'plane'], [/NEZARAD/, 'q'], [/INE|OSTATN/, 'dots']];
+  // ikonka kategórie: podľa názvu kategórie, inak prvé písmeno
+  function catIc(id) {
+    const c = catOf(id), n = CAT.nrm(c.name), k = (CIK.find(([r]) => r.test(n)) || [])[1];
+    const g = id === NEZ ? CIC.q : k ? CIC[k] : `<b>${esc((c.name || '?').charAt(0).toUpperCase())}</b>`;
+    return `<span class="fci${c.h >= 0 && id !== NEZ ? '' : ' gray'}"${c.h >= 0 ? ` style="--h:${c.h}"` : ''}>${g}</span>`;
+  }
+  const TYI = { card:LSV('<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19"/>'), web:LSV('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'),
+    tr:LSV('<path d="M4 8h14l-3-3M20 16H6l3 3"/>'), oth:LSV('<path d="M5 12h14M13 6l6 6-6 6"/>') };
+  const TYN = { card:'karta', web:'online', tr:'prevod', oth:'iný pohyb' };
+  const kindOf = t => t.card ? (/E-?COMM|INTERNET/i.test(t.memo || '') ? 'web' : 'card') : t.iban || t.acct ? 'tr' : 'oth';
+  const kindIc = t => { const k = kindOf(t); return `<i class="fk" title="${TYN[k]}" aria-label="${TYN[k]}">${TYI[k]}</i>`; };
+
+  let grpOpen = {}, sortOpen = false;
+  const SRT = { d:'Dátum', a:'Suma', n:'Obchod' };
+  // jeden riadok pohybu (riadok C: ikonka kategórie, názov, typ platby · kategória · čas)
+  function txRowE(id, t, kid) {
+    const c = CAT.cls(P, id), isC = c.ty === 'exp' || c.ty === 'ref', nc = !(isC || c.ty === 'pend');
+    const am = `<div class="r am${t.t === 'C' ? ' in' : ''}">${t.t === 'C' ? '+' : '−'}${money(t.a, t.cur)}</div>`;
+    if (kid) return `<button class="li ftx fkid${t.off ? ' off' : ''}" data-id="${id}"><div class="f"><div class="nm">${t.tm ? esc(t.tm) : dmy(txDay(t))}${t.note ? ' · ' + esc(t.note) : ''}</div></div>${am}</button>`;
+    const lab = isC ? (c.ty === 'ref' ? `<span class="ty">Vrátenie</span> · ` : '') + esc(catOf(c.cat).name) : `<span class="ty${c.ty === 'pend' ? ' pend' : ''}">${TY[c.ty]}</span>`;
+    const s = [VZ.time ? t.tm : '', t.note, t.fcur ? money(t.fa, t.fcur) : '', !t.card && kindOf(t) === 'tr' ? OFX.nocard(t.memo) : ''].filter(Boolean).map(esc);
+    return `<button class="li ftx${nc ? ' nc' : ''}${t.off ? ' off' : ''}" data-id="${id}">${isC ? catIc(c.cat) : `<span class="fci gray">${TYI[kindOf(t)]}</span>`}<div class="f"><div class="nm">${esc(shown(t))}</div><div class="s">${kindIc(t)}${[lab, ...s].join(' · ')}</div></div>${am}</button>`;
+  }
+  // nezaradené výdavky mesiaca: idú hore do „Na zaradenie“
+  const isInbox = (id, t, mk) => { if (t.off) return false; const c = CAT.cls(P, id); return c.ty === 'exp' && c.cat === NEZ && c.catBy !== 'man' && c.mk === mk; };
+  // návrhy kategórií: podobný obchod (ak je), potom najčastejšie kategórie mesiaca
+  function sugCats(t, mk) {
+    const sg = CAT.similar(P, t), best = sg && P.cats[sg.cat] ? sg.cat : null;
+    const s = CAT.month(P, mk), L = F.cats.filter(c => c.id !== NEZ && c.id !== best).sort((a, b) => (s.byCat[b.id] || 0) - (s.byCat[a.id] || 0)).map(c => c.id);
+    return { best, L:(best ? [best] : []).concat(L).slice(0, 3) };
+  }
+  function inboxHtml(L, mk) {
+    const sw = VZ.zar === 'swipe';
+    let h = `<div class="sec finbh"><span>Na zaradenie <b class="fcnt">${L.length}</b></span><span>${sw ? '→ návrh · ← iná' : 'ťukni na kategóriu'}</span></div><div class="list finb">`;
+    for (const [id, t] of L) {
+      const g = sugCats(t, mk), r = txRowE(id, t);
+      if (sw) { const c0 = g.L[0];
+        h += `<div class="fsw" data-sw="${id}" data-c="${c0 || ''}"><div class="fsa"><div class="l">${ICO_OK}${c0 ? esc(P.cats[c0].name) : 'Vybrať'}</div><div class="r">Iná kategória</div></div>${r}</div>`; }
+      else h += `<div class="fib">${r}<div class="fsugc">${g.L.map((c, i) => `<button class="chip${i === 0 && g.best ? ' best' : ' gray'}" data-qc="${id}" data-c="${c}">${sq(c)}${esc(P.cats[c].name)}</button>`).join('')}<button class="chip gray" data-id="${id}">Iná…</button></div></div>`;
+    }
+    return h + '</div>';
+  }
+  const ICO_OK = LSV('<path d="M5 12l5 5 9-10"/>');
+  // rýchle zaradenie: pri obchode pravidlo (platí aj pre ďalšie platby, ako „Zaradiť podľa obchodu“), inak len táto platba
+  function quickCat(id, cat) {
+    const t = F.tx[id]; if (!t || !P.cats[cat] || cat === NEZ) return;
+    const nm = shown(t); let all2 = false;
+    if (t.card || !t.iban) { const q = CAT.suggest(t); if (q && !CAT.generic(q) && CAT.addRule(F, q, cat)) { delete t.cat; all2 = true; } }
+    if (!all2) t.cat = cat;
+    save(); redraw(); toast(`${nm} → ${P.cats[cat].name}${all2 ? ' (aj ďalšie platby)' : ''}`);
+  }
+
   // filter ako posuvné čipy: kategórie a typy, ktoré sa v mesiaci vyskytujú
   function chips() {
     const mk = mkey(), s = CAT.month(P, mk), ty = {};
@@ -266,38 +337,73 @@ const FIN = (() => {
     for (const c of F.cats.filter(c => s.byCat[c.id] > 0).sort((a, b) => s.byCat[b.id] - s.byCat[a.id])) L.push(['c:' + c.id, c.name, c.id]);
     for (const k of ['sav', 'wd', 'inc', 'ref', 'own', 'ign']) if (ty[k]) L.push(['t:' + k, TY[k], null]);
     if (flt.c && !L.some(x => x[0] === flt.c)) L.push([flt.c, flt.c[0] === 'c' ? catOf(flt.c.slice(2)).name : TY[flt.c.slice(2)] || flt.c, flt.c[0] === 'c' ? flt.c.slice(2) : null]);
-    return `<div class="fchips" id="fchips">${L.map(([v, l, cid]) => `<button class="chip gray${flt.c === v ? ' fon' : ''}" data-fflt="${esc(v)}">${cid ? sq(cid) : ''}${esc(l)}</button>`).join('')}</div>`;
+    const am = v => v === '' ? s.net : v.slice(0, 2) === 'c:' ? s.byCat[v.slice(2)] : 0;
+    return `<div class="fchips" id="fchips">${L.map(([v, l, cid]) => `<button class="chip gray${flt.c === v ? ' fon' : ''}" data-fflt="${esc(v)}">${cid ? sq(cid) : ''}${esc(l)}${am(v) > 0 ? ` <small>${eur0(am(v))}</small>` : ''}</button>`).join('')}</div>`;
   }
 
   function drawList() {
-    const mk = mkey(), q = CAT.nrm(flt.q);
+    const mk = mkey(), q = CAT.nrm(flt.q), srt = flt.s || 'd';
     let list = all().filter(([id, t]) => CAT.cls(P, id).mk === mk || txDay(t).slice(0, 7) === mk);
     if (flt.c) list = list.filter(([id]) => { const c = CAT.cls(P, id); return flt.c[0] === 't' ? c.ty === flt.c.slice(2) : (c.ty === 'exp' || c.ty === 'ref') && c.cat === flt.c.slice(2); });
-    if (q) list = list.filter(([, t]) => CAT.nrm([t.shop, CAT.label(F, t), t.memo, t.note].join(' ')).includes(q));
-    list.sort((a, b) => (txDay(b[1]) + (b[1].tm || '')).localeCompare(txDay(a[1]) + (a[1].tm || '')));
-    // súčet výdavkov dňa (len výdavky − vrátenia zo zobrazených pohybov)
-    const dsum = {};
-    for (const [id, t] of list) { const c = CAT.cls(P, id); if (t.off) continue; if (c.ty === 'exp') dsum[txDay(t)] = (dsum[txDay(t)] || 0) + t.a; else if (c.ty === 'ref') dsum[txDay(t)] = (dsum[txDay(t)] || 0) - t.a; }
-    let h = '', day = '', rows = '';
+    if (q) list = list.filter(([, t]) => CAT.nrm([t.shop, CAT.label(F, t), shown(t), t.memo, t.note].join(' ')).includes(q));
+    const tk = t => txDay(t) + (t.tm || '');
+    list.sort(srt === 'a' ? (a, b) => b[1].a - a[1].a : srt === 'n' ? (a, b) => shown(a[1]).localeCompare(shown(b[1]), 'sk') || tk(b[1]).localeCompare(tk(a[1])) : (a, b) => tk(b[1]).localeCompare(tk(a[1])));
+    let h = '';
     if (flt.c && flt.c[0] === 'c') { const v = CAT.month(P, mk).byCat[flt.c.slice(2)]; if (v) h += `<div class="note">${esc(catOf(flt.c.slice(2)).name)}: spolu ${eur(v)} v tomto mesiaci</div>`; }
     if (flt.c === 'c:' + NEZ) h += zarBtn();
-    const flush = () => { if (rows) h += `<div class="list">${rows}</div>`; rows = ''; };
-    for (const [id, t] of list) {
-      const d = txDay(t), c = CAT.cls(P, id);
-      if (d !== day) {
-        flush(); day = d; const w = new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)).getDay(), ds = Math.round((dsum[d] || 0) * 100) / 100;
-        h += `<div class="sec fday"><span>${DW[w]} ${dmy(d)}${d.slice(0, 7) !== mk ? ' ' + d.slice(0, 4) : ''}</span>${ds > 0 ? `<span>−${eur(ds)}</span>` : ''}</div>`;
+    // nezaradené výdavky mesiaca hore, so zaradením jedným ťuknutím / potiahnutím
+    if (!flt.c && !q) { const L = list.filter(([id, t]) => isInbox(id, t, mk)); if (L.length) { h += inboxHtml(L, mk); list = list.filter(([id, t]) => !isInbox(id, t, mk)); } }
+    if (srt !== 'd') { if (list.length) h += `<div class="list">${list.map(([id, t]) => txRowE(id, t)).join('')}</div>`; }
+    else {
+      // súčet výdavkov dňa (len výdavky − vrátenia zo zobrazených pohybov, aj tých hore v „Na zaradenie“)
+      const dsum = {};
+      for (const [id, t] of all()) { if (t.off || txDay(t).slice(0, 7) !== mk && CAT.cls(P, id).mk !== mk) continue; const c = CAT.cls(P, id);
+        if (flt.c && !list.some(x => x[0] === id)) continue; if (q && !list.some(x => x[0] === id)) continue;
+        if (c.ty === 'exp') dsum[txDay(t)] = (dsum[txDay(t)] || 0) + t.a; else if (c.ty === 'ref') dsum[txDay(t)] = (dsum[txDay(t)] || 0) - t.a; }
+      const td = new Date(), dk = x => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`, today = dk(td), yest = dk(new Date(td.getFullYear(), td.getMonth(), td.getDate() - 1));
+      const days = [...new Set(list.map(([, t]) => txDay(t)))];
+      for (const d of days) {
+        const w = new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)).getDay(), ds = Math.round((dsum[d] || 0) * 100) / 100;
+        h += `<div class="sec fday"><span>${d === today ? 'Dnes · ' : d === yest ? 'Včera · ' : DW[w] + ' '}${dmy(d)}${d.slice(0, 7) !== mk ? ' ' + d.slice(0, 4) : ''}</span>${ds > 0 ? `<span>−${eur(ds)}</span>` : ''}</div><div class="list">`;
+        const D = list.filter(([, t]) => txDay(t) === d), done = new Set();
+        for (const [id, t] of D) {
+          if (done.has(id)) continue;
+          const c = CAT.cls(P, id), key = `${d}|${shown(t)}|${c.ty}|${c.cat}`;
+          const G = VZ.merge && c.ty === 'exp' && !t.off && !t.fcur && t.t === 'D' ? D.filter(([i2, x]) => !done.has(i2) && !x.off && !x.fcur && x.t === 'D' && `${d}|${shown(x)}|${CAT.cls(P, i2).ty}|${CAT.cls(P, i2).cat}` === key) : [];
+          if (G.length > 1) {
+            G.forEach(([i2]) => done.add(i2));
+            const sum = Math.round(G.reduce((a, [, x]) => a + x.a, 0) * 100) / 100, same = G.every(([, x]) => x.a === t.a), op = !!grpOpen[key];
+            h += `<div class="fgrp${op ? ' open' : ''}"><button class="li ftx" data-grp="${esc(key)}" aria-expanded="${op}">${catIc(c.cat)}<div class="f"><div class="nm">${esc(shown(t))}<b class="fcnt">${G.length}×</b></div>
+              <div class="s">${kindIc(t)}${esc(catOf(c.cat).name)} · ${same ? `${G.length} × ${money(t.a, t.cur)}` : cnt(G.length, 'platba', 'platby', 'platieb')}</div></div><div class="r am">−${eur(sum)}</div><span class="fchv">${ICO.r}</span></button>
+              ${op ? `<div class="fkids">${G.map(([i2, x]) => txRowE(i2, x, true)).join('')}</div>` : ''}</div>`;
+          } else { done.add(id); h += txRowE(id, t); }
+        }
+        h += '</div>';
       }
-      const isC = c.ty === 'exp' || c.ty === 'ref';
-      const lab = isC ? (c.ty === 'ref' ? `<span class="ty">Vrátenie</span> · ` : '') + esc(catOf(c.cat).name) : `<span class="ty${c.ty === 'pend' ? ' pend' : ''}">${TY[c.ty]}</span>`;
-      const s = [t.note, OFX.nocard(t.memo), t.tm, t.fcur ? money(t.fa, t.fcur) : '', t.pd && t.pd !== t.d ? 'zaúčt. ' + dmy(t.d) : ''].filter(Boolean).map(esc);
-      const nc = !(c.ty === 'exp' || c.ty === 'ref' || c.ty === 'pend');
-      rows += `<button class="li ftx${nc ? ' nc' : ''}${t.off ? ' off' : ''}" data-id="${id}">${isC ? sq(c.cat) : '<span class="sq gray"></span>'}<div class="f"><div class="nm">${esc(CAT.label(F, t))}</div><div class="s">${[lab, ...s].join(' · ')}</div></div>
-        <div class="r am${t.t === 'C' ? ' in' : ''}">${t.t === 'C' ? '+' : '−'}${money(t.a, t.cur)}</div></button>`;
     }
-    flush();
-    if (!list.length) h = `<div class="note" style="text-align:center;margin:14px 4px">${flt.q || flt.c ? 'Nič sa nenašlo.' : 'V tomto mesiaci nie sú žiadne pohyby.'}</div>`;
+    if (!list.length && !h.includes('finb')) h = `<div class="note" style="text-align:center;margin:14px 4px">${flt.q || flt.c ? 'Nič sa nenašlo.' : 'V tomto mesiaci nie sú žiadne pohyby.'}</div>`;
     $('flist').innerHTML = h;
+    bindSw();
+  }
+  // potiahnutie riadku v „Na zaradenie“: doprava = navrhnutá kategória, doľava = vybrať inú (detail)
+  let swUsed = 0;
+  function bindSw() {
+    for (const w of $('flist').querySelectorAll('.fsw')) {
+      const r = w.querySelector('.ftx'); let g = null;
+      r.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button) return; g = { x:e.clientX, y:e.clientY, on:false, dx:0 }; });
+      r.addEventListener('pointermove', e => {
+        if (!g) return; const dx = e.clientX - g.x, dy = e.clientY - g.y;
+        if (!g.on) { if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { g = null; return; } if (Math.abs(dx) > 10) { g.on = true; r.setPointerCapture && r.setPointerCapture(e.pointerId); r.style.transition = 'none'; } else return; }
+        g.dx = dx; r.style.transform = `translate3d(${dx}px,0,0)`; w.classList.toggle('lt', dx < 0);
+      });
+      const end = () => {
+        if (!g) return; const on = g.on, dx = g.dx; g = null; r.style.transition = ''; if (!on) return;
+        swUsed = Date.now();
+        if (dx > 90 && w.dataset.c) { r.style.transform = 'translate3d(110%,0,0)'; setTimeout(() => quickCat(w.dataset.sw, w.dataset.c), 200); }
+        else { r.style.transform = ''; if (dx < -90 || (dx > 90 && !w.dataset.c)) openTx(w.dataset.sw); }
+      };
+      r.addEventListener('pointerup', end); r.addEventListener('pointercancel', end);
+    }
   }
 
   // horná karta Výdavkov pre mesiac o d vedľa zobrazeného (susedné karty idú pri potiahnutí za prstom)
@@ -351,7 +457,8 @@ const FIN = (() => {
     }
     h += strip() + `<div class="fcar fmz" id="fcar"><div class="ftrk" id="ftrk">${[-1, 0, 1].map(topCard).join('')}</div>${edges}</div>`;
     h += todoCard();
-    h += `<input class="inp" id="fq" type="search" placeholder="Hľadať obchod alebo popis" value="${esc(flt.q)}" autocomplete="off">` + chips();
+    h += `<div class="fsq"><input class="inp" id="fq" type="search" placeholder="Hľadať obchod alebo popis" value="${esc(flt.q)}" autocomplete="off"><button class="fsortb" data-fsort aria-expanded="${sortOpen}">${ICO_SRT}${SRT[flt.s || 'd']}</button></div>`
+      + (sortOpen ? `<div class="list fsortm">${Object.entries({ d:'Dátum (najnovšie hore)', a:'Suma (najvyššie hore)', n:'Obchod (A – Z)' }).map(([k, l]) => `<button class="li${(flt.s || 'd') === k ? ' on' : ''}" data-fso="${k}"><span class="f">${l}</span>${(flt.s || 'd') === k ? ICO_OK : ''}</button>`).join('')}</div>` : '') + chips();
     h += `<div class="stack" id="flist"></div>`;
     const sl = $('fexp').querySelector('.fstrip'), sx = sl ? sl.scrollLeft : null;
     $('fexp').innerHTML = h; centerStrip($('fexp'), sx);
@@ -469,7 +576,7 @@ const FIN = (() => {
   const dm = ds => `${+ds.slice(8, 10)}. ${+ds.slice(5, 7)}.`;
   // riadok platby (najväčšie platby, report)
   const txRow = id => { const t = F.tx[id], c = CAT.cls(P, id);
-    return `<button class="li ftx" data-open="${id}">${sq(c.cat)}<div class="f"><div class="nm">${esc(CAT.label(F, t))}</div><div class="s">${esc(catOf(c.cat).name)} · ${dm(txDay(t))}</div></div><div class="r am">−${money(t.a, t.cur)}</div></button>`; };
+    return `<button class="li ftx" data-open="${id}">${sq(c.cat)}<div class="f"><div class="nm">${esc(shown(t))}</div><div class="s">${esc(catOf(c.cat).name)} · ${dm(txDay(t))}</div></div><div class="r am">−${money(t.a, t.cur)}</div></button>`; };
   // zmena kategórie oproti priemeru – len pri výraznej odchýlke (≥ 15 % a ≥ 10 €)
   function catDelta(v, av) {
     if (!av) return null; const df = v - av, pc = Math.round(df / av * 100);
@@ -685,7 +792,7 @@ const FIN = (() => {
       return;
     }
     const go = t.closest('[data-fgo]');
-    if (go) { flt = { q:'', c:go.dataset.fgo }; drawExp(); setSub(0); $('vFExp').scrollTo({ top:0 }); return; }
+    if (go) { flt = { q:'', c:go.dataset.fgo, s:flt.s }; drawExp(); setSub(0); $('vFExp').scrollTo({ top:0 }); return; }
     const dy = t.closest('[data-fday]');
     if (dy) { selDay = selDay === dy.dataset.fday ? null : dy.dataset.fday; const y = $('vFSum').scrollTop; drawSum(); $('vFSum').scrollTop = y; return; }
     const op = t.closest('[data-open]'); if (op) openTx(op.dataset.open);
@@ -753,12 +860,12 @@ const FIN = (() => {
   function drawTx() {
     const t = F.tx[txId]; if (!t) { txId = null; return; }
     const c = CAT.cls(P, txId), isC = c.ty === 'exp' || c.ty === 'ref';
-    $('ftxh').textContent = CAT.label(F, t);
+    $('ftxh').textContent = shown(t);
     const det = (l, v) => v ? `<div class="li"><span class="f">${l}</span><span class="r">${esc(v)}</span></div>` : '';
     const tys = (t.t === 'D' ? CAT.TY_D : CAT.TY_C);
     const src = { acct:'podľa Moje účty', rule:'podľa pravidla pre účet', auto:'automaticky', man:'ručne' }[c.src];
     let h = `<div class="fam"><b class="${t.t === 'C' ? 'in' : ''}">${t.t === 'C' ? '+' : '−'}${money(t.a, t.cur)}</b><span>${dmy(txDay(t), true)}${t.tm ? ' · ' + t.tm : ''}</span></div>
-      <div class="list fdet">${det('Popis', OFX.nocard(t.memo))}${det('Zaúčtované', t.pd && t.pd !== t.d ? dmy(t.d, true) : '')}${det('Pôvodná suma', t.fcur ? money(t.fa, t.fcur) : '')}${det('Protiúčet', t.iban || t.acct)}</div>
+      <div class="list fdet">${shown(t) !== CAT.label(F, t) ? det('Názov z banky', CAT.label(F, t)) : ''}${det('Popis', OFX.nocard(t.memo))}${det('Zaúčtované', t.pd && t.pd !== t.d ? dmy(t.d, true) : '')}${det('Pôvodná suma', t.fcur ? money(t.fa, t.fcur) : '')}${det('Protiúčet', t.iban || t.acct)}</div>
       ${t.iban && !P.acc[t.iban] ? `<div><div class="fl">Kto je to? (prezývka účtu)</div><input class="inp" id="fnick" placeholder="napr. Peter – ukáže sa pri všetkých platbách z tohto účtu" value="${esc(F.nick[t.iban] || '')}" autocomplete="off"></div>` : ''}
       <div><div class="fl">Typ · ${src}</div><div class="dchips">${c.ty === 'pend' ? `<button class="chip on" disabled style="--h:35">${TY.pend}</button>` : ''}
         ${tys.map(k => `<button class="chip${c.ty === k ? ' on' : ' gray'}" data-sty="${k}"${c.ty === k ? ' style="--h:210"' : ''}>${TY[k]}</button>`).join('')}</div></div>`;
@@ -829,6 +936,7 @@ const FIN = (() => {
   const SV = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
   const IC = {
     me: SV('<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>'),
+    lst: SV('<path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>'),
     tag: SV('<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="7.5" r="1.5"/>'),
     rule: SV('<path d="M4 6h10M4 12h16M4 18h7"/><path d="M17 4l3 2-3 2"/>'),
     lim: SV('<path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-5"/>'),
@@ -861,6 +969,8 @@ const FIN = (() => {
         <button class="li" data-sp="pra">${fic(IC.rule, '#5E5CE6')}<span class="f">Pravidlá${sub2(gen ? `<b class="fwarn">${cnt(gen, 'príliš všeobecné', 'príliš všeobecné', 'príliš všeobecných')}</b>` : 'obchod → kategória')}</span><span class="r">${F.rules.length}</span>${ICO.chev}</button>
         <button class="li" data-sp="lim">${fic(IC.lim, '#FF9F0A')}<span class="f">Limity</span><span class="r">${nL ? nL + (nL === 1 ? ' nastavený' : nL < 5 ? ' nastavené' : ' nastavených') : 'žiadne'}</span>${ICO.chev}</button>
       </div>
+      <div class="sec">Vzhľad</div>
+      <div class="list flst"><button class="li" data-sp="vz">${fic(IC.lst, '#FF375F')}<span class="f">Zoznam platieb${sub2(`zaraďovanie ${VZ.zar === 'swipe' ? 'potiahnutím' : 'ťuknutím'}${VZ.merge ? ' · zlúčené platby' : ''}${VZ.clean ? ' · čisté názvy' : ''}`)}</span>${ICO.chev}</button></div>
       <div class="sec">Účty</div>
       <div class="list flst">
         <button class="li" data-sp="uct">${fic(IC.bank, '#0A84FF')}<span class="f">Moje účty${sub2('sporenie a investície nie sú výdavky')}</span><span class="r">${F.accts.length}</span>${ICO.chev}</button>
@@ -875,7 +985,7 @@ const FIN = (() => {
       ${all().length ? `<div class="list flst"><button class="li red" id="fdel">${fic(IC.del, '#FF453A')}<span class="f">Vymazať všetky importované pohyby</span></button></div>
       <p class="note">Kategórie, pravidlá a účty pri vymazaní pohybov ostanú. Dáta smien sa nezmenia.</p>` : ''}`;
   }
-  const SPT = { me:'Moje meno', kat:'Kategórie', pra:'Pravidlá', uct:'Moje účty', nick:'Prezývky účtov', nm:'Účty, ktoré nie sú moje', zal:'Záloha a synchronizácia' };
+  const SPT = { vz:'Zoznam platieb', me:'Moje meno', kat:'Kategórie', pra:'Pravidlá', uct:'Moje účty', nick:'Prezývky účtov', nm:'Účty, ktoré nie sú moje', zal:'Záloha a synchronizácia' };
   function rulesList(rh) {
     const q = CAT.nrm(rq), L = F.rules.map((r, i) => [r, i]).filter(([r]) => !CAT.generic(r.q) && (!q || CAT.nrm(r.q).includes(q)));
     let h = '';
@@ -895,6 +1005,13 @@ const FIN = (() => {
     let h = '';
     if (sp === 'me') h = `<div class="list"><div class="frow" style="grid-template-columns:1fr"><input class="inp" id="fme" placeholder="Meno a priezvisko ako vo výpise" value="${esc(F.me)}" autocomplete="off" enterkeyhint="done"></div></div>
       <p class="note">Napíš ho presne ako vo výpise. Podľa mena appka spozná prevody z tvojich iných účtov a opýta sa, či je účet tvoj. Uloží sa len v dátach appky.</p>`;
+    else if (sp === 'vz') {
+      const tg = (k, t, d) => `<label class="li" style="font-size:16px"><span class="f">${t}${sub2(d)}</span><input type="checkbox" class="sw" data-vzb="${k}"${VZ[k] ? ' checked' : ''}></label>`;
+      h = `<div class="sec">Zaraďovanie nezaradených platieb</div><div class="seg fseg fvzs"><button data-vz="tap"${VZ.zar === 'tap' ? ' class="on"' : ''}>Jedno ťuknutie</button><button data-vz="swipe"${VZ.zar === 'swipe' ? ' class="on"' : ''}>Potiahnutie</button></div>
+        <p class="note">${VZ.zar === 'swipe' ? 'V „Na zaradenie“ potiahni platbu doprava = navrhnutá kategória, doľava = vybrať inú.' : 'V „Na zaradenie“ sú pod platbou navrhnuté kategórie, stačí ťuknúť.'} Pri obchode sa uloží pravidlo, takže sa zaradia aj jeho ďalšie platby (zmeníš ho v Pravidlách).</p>
+        <div class="list flst">${tg('merge', 'Zlučovať opakované platby', 'rovnaký obchod v ten istý deň v jednom riadku')}${tg('clean', 'Čisté názvy obchodov', 'napr. „LIDL 0412 BRATISLAVA“ → „Lidl“, pôvodný názov je v detaile')}${tg('time', 'Čas platby v riadku', '')}</div>
+        <p class="note">Platí len v tomto zariadení. Dáta pohybov sa nemenia.</p>`;
+    }
     else if (sp === 'kat') h = `<div class="list flst">${F.cats.map(c => { const nr = F.rules.filter(r => r.cat === c.id).length, x = [cnt(used[c.id] || 0, 'pohyb', 'pohyby', 'pohybov')];
         if (L[c.id] && L[c.id].a > 0) x.push('limit ' + eur0(L[c.id].a)); if (nr) x.push(cnt(nr, 'pravidlo', 'pravidlá', 'pravidiel'));
         return c.id === NEZ ? `<div class="li" style="cursor:default">${sq(c.id)}<span class="f">${esc(c.name)}${sub2(x[0] + ' · nedá sa zmazať')}</span></div>`
@@ -950,11 +1067,13 @@ const FIN = (() => {
     if ((b = t.closest('[data-tx]'))) { delete F.trules[b.dataset.tx]; save(); redraw(); return; }
     if ((b = t.closest('[data-nk]'))) { delete F.nick[b.dataset.nk]; save(); redraw(); return; }
     if ((b = t.closest('[data-nm]'))) { F.notMine = F.notMine.filter(x => x !== b.dataset.nm); save(); redraw(); toast('Appka sa znova opýta'); return; }
+    if ((b = t.closest('[data-vz]'))) { VZ.zar = b.dataset.vz; saveVZ(); redraw(); return; }
     if (t.closest('#fbexp')) { exportBk(); return; }
     if (t.closest('#fbimp')) { bi.click(); }
   });
   $('fsub').addEventListener('input', e => { if (e.target.id === 'frq') { rq = e.target.value; $('frl').innerHTML = rulesList(setStats().rhit); } });
   $('fsub').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'fme') e.target.blur(); });
+  $('fsub').addEventListener('change', e => { const k = e.target.dataset && e.target.dataset.vzb; if (k) { VZ[k] = e.target.checked; saveVZ(); redraw(); } });
   $('fsub').addEventListener('change', e => { if (e.target.id === 'fme') { F.me = e.target.value.trim().slice(0, 80); save(); redraw(); } });
 
   /* úprava kategórie / pravidla / účtu vo vysúvacom paneli; uloží sa až tlačidlom Uložiť */
@@ -1049,7 +1168,7 @@ const FIN = (() => {
     if ((b = t.closest('[data-igo]'))) {
       leave();
       if (b.dataset.igo === 'todo') { todoOpen = true; drawExp(); $('vFExp').scrollTo({ top:0 }); }
-      else { flt = { q:'', c:b.dataset.igo }; drawExp(); setTimeout(() => $('flist').scrollIntoView({ behavior:'smooth', block:'start' }), 400); }
+      else { flt = { q:'', c:b.dataset.igo, s:flt.s }; drawExp(); setTimeout(() => $('flist').scrollIntoView({ behavior:'smooth', block:'start' }), 400); }
     }
   });
   // na PC sa dá súbor pretiahnuť myšou
@@ -1082,8 +1201,13 @@ const FIN = (() => {
       if (x.ty === 'ref') openTx(pd.dataset.pd); else toast(x.ty === 'inc' ? 'Zaradené ako iný príjem' : 'Pohyb sa nezapočíta');
       return;
     }
+    if (t.closest('[data-fsort]')) { sortOpen = !sortOpen; const y = $('vFExp').scrollTop; drawExp(); $('vFExp').scrollTop = y; return; }
+    const so = t.closest('[data-fso]'); if (so) { flt.s = so.dataset.fso; sortOpen = false; const y = $('vFExp').scrollTop; drawExp(); $('vFExp').scrollTop = y; return; }
+    const gr = t.closest('[data-grp]'); if (gr) { const k = gr.dataset.grp, y = $('vFExp').scrollTop; grpOpen[k] = !grpOpen[k]; drawList(); $('vFExp').scrollTop = y; return; }
+    const qc = t.closest('[data-qc]'); if (qc) { quickCat(qc.dataset.qc, qc.dataset.c); return; }
+    if (Date.now() - swUsed < 400) return;                          // po potiahnutí riadku neotvárať detail
     const op = t.closest('[data-open]'); if (op) { openTx(op.dataset.open); return; }
-    const row = t.closest('.ftx'); if (row) { openTx(row.dataset.id); return; }
+    const row = t.closest('[data-id]'); if (row) { openTx(row.dataset.id); return; }
   });
   $('fexp').addEventListener('input', e => { if (e.target.id === 'fq') { flt.q = e.target.value; drawList(); } });
   $('fexp').addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('ftodo')) todoOpen = e.target.open; }, true);
@@ -1235,7 +1359,7 @@ const FIN = (() => {
     FV.addEventListener('pointerdown', e => {
       g = null;
       if (PART !== 'fin' || openSh || pushOpen || fAnim || pAnim || mAnim || (e.pointerType === 'mouse' && e.button)) return;
-      if (e.target.closest('#ftabs,input,select,textarea,.sw,.fchips,.fstrip')) return;   // vodorovne posúvateľné časti nechať tak
+      if (e.target.closest('#ftabs,input,select,textarea,.sw,.fchips,.fstrip,.fsw')) return;   // vodorovne posúvateľné časti nechať tak
       g = { x:e.clientX, y:e.clientY, t:performance.now(), on:false, dx:0, mode:null, mz:!!e.target.closest('.fmz') };
     });
     FV.addEventListener('pointermove', e => {

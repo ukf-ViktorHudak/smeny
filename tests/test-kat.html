@@ -212,6 +212,8 @@ const NOV = '2026-11';
     const SP = CAT.prep(SI), simc = sh => { const r = CAT.similar(SP, { t:'D', card:1, shop:sh }); return r ? r.cat : null; };
     eq('Podobnosť: „aplikacia“ ani „E-COMM“ nič nenavrhnú, meno podniku áno', [simc('MOBILNA APLIKACIA X'), simc('TEST, aplikacia'), simc('Napoli Trattoria')], [null, null, 'rest']);
     eq('Návrh pravidla bez sumy na začiatku („.55EUR IDS BK“)', CAT.suggest({ shop:'.55EUR IDS BK, aplikacia' }), 'IDS BK, aplikacia');
+    const CN = ['BILLA 113', 'LIDL 0412 BRATISLAVA', 'IDS BK, aplikacia', '.50EUR ParkDots EUR 2', 'PAYU *ESHOP-SPORT', 'FITPARK *ZAKAZKA 8812', 'ZSSK.SK', 'STREAMIO.COM/BILL', 'DR.MAX', 'BOHEMA BAR', 'OMV', '365 Fit&Co', "McDonald's - Triblavin", 'MAM Vietnamske bistro', 'DM DROGERIE MARKT', 'Tesco Bratislava Vien', '', '1234'].map(CAT.cleanName);
+    eq('Čisté názvy obchodov (len na zobrazenie)', CN, ['Billa', 'Lidl', 'IDS BK', 'ParkDots', 'Eshop-Sport', 'Fitpark', 'Zssk.sk', 'Streamio.com', 'Dr.Max', 'Bohema Bar', 'OMV', '365 Fit&Co', "McDonald's", 'MAM Vietnamske bistro', 'DM Drogerie Markt', 'Tesco', '', '1234']);
     ok('V dátach nie sú maskované karty', !/\*{3}/.test(JSON.stringify(F)));
   } catch (e) { ok('Test spadol', false, e.stack || e.message); }
 
