@@ -314,19 +314,24 @@ const FIN = (() => {
     for (const i of F.imp) { if (!lo || i.from.slice(0, 7) < lo) lo = i.from.slice(0, 7); if (i.to.slice(0, 7) > hi) hi = i.to.slice(0, 7); }
     if (!lo) return '';
     const now = new Date(), cur = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`, mk = mkey();
-    if (cur > hi) hi = cur; if (mk > hi) hi = mk; if (mk < lo) lo = mk;
+    // ako v kalendári: všetky mesiace od januára minulého roka po december budúceho (aj bez výpisu)
+    const a0 = `${now.getFullYear() - 1}-01`, b0 = `${now.getFullYear() + 1}-12`;
+    if (a0 < lo) lo = a0; if (b0 > hi) hi = b0; if (mk > hi) hi = mk; if (mk < lo) lo = mk;
     const L = []; let y = +lo.slice(0, 4), m = +lo.slice(5, 7) - 1;
-    while (L.length < 60) { const k = `${y}-${String(m + 1).padStart(2, '0')}`; L.push([y, m, k]); if (k >= hi) break; if (++m > 11) { m = 0; y++; } }
+    while (L.length < 120) { const k = `${y}-${String(m + 1).padStart(2, '0')}`; L.push([y, m, k]); if (k >= hi) break; if (++m > 11) { m = 0; y++; } }
     const ny = now.getFullYear();
     return `<div class="fstrip">${L.map(([y, m, k]) => { const st = OFX.month(F.imp, y, m).st, v = CAT.month(P, k).net;
-      return `<button data-fmi="${k}"${k === mk ? ' class="on" aria-current="true"' : ''}>${MN[m].slice(0, 3).toLowerCase()}${y !== ny ? ` <i>’${String(y).slice(2)}</i>` : ''}
-        <small><span class="fdt ${st === 'full' ? 'ok' : st === 'none' ? 'bad' : 'wait'}"></span>${st === 'none' && !v ? '—' : eur0(v)}</small></button>`; }).join('')}</div>`;
+      const fut = k > cur, dt = st === 'full' ? 'ok' : st !== 'none' ? 'wait' : fut ? 'off' : 'bad';
+      return `<button data-fmi="${k}" class="${[k === mk ? 'on' : '', k === cur ? 'now' : '', fut ? 'fut' : ''].join(' ').trim()}"${k === mk ? ' aria-current="true"' : ''}>${MN[m].slice(0, 3).toLowerCase()}${y !== ny ? ` <i>’${String(y).slice(2)}</i>` : ''}
+        <small><span class="fdt ${dt}"></span>${st === 'none' && !v ? '—' : eur0(v)}</small></button>`; }).join('')}</div>`;
   }
+  // pás sa dá voľne posúvať prstom, mesiac sa vyberie až ťuknutím; vybraný mesiac sa posunie do stredu
   function centerStrip(root, sx) {
     const s = root.querySelector('.fstrip'), b = s && s.querySelector('.on'); if (!b) return;
-    const to = Math.max(0, b.offsetLeft - s.clientWidth / 2 + b.offsetWidth / 2);
-    if (sx == null || matchMedia('(prefers-reduced-motion: reduce)').matches) { s.scrollLeft = to; return; }
-    s.scrollLeft = sx; s.scrollTo({ left:to, behavior:'smooth' });
+    if (sx != null) s.scrollLeft = sx;
+    const sr = s.getBoundingClientRect(), br = b.getBoundingClientRect();
+    const to = Math.max(0, s.scrollLeft + br.left + br.width / 2 - (sr.left + sr.width / 2));
+    if (sx == null || matchMedia('(prefers-reduced-motion: reduce)').matches) s.scrollLeft = to; else s.scrollTo({ left:to, behavior:'smooth' });
   }
   // potiahnutie po hlavičke mesiaca a po hornej karte (.fmz) prepína mesiac, inde Výdavky ↔ Prehľad
   const monthHd = exp => abar + `<div class="hd c fmz"><h1>${MN[vm]} <small>${vy}</small></h1>${exp
