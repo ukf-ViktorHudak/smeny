@@ -455,7 +455,7 @@ const FIN = (() => {
     if (X.s.nez) w.push(cnt(X.s.nez, 'výdavok je nezaradený', 'výdavky sú nezaradené', 'výdavkov je nezaradených'));
     if (!w.length) return '';
     const go = X.s.pend ? 't:pend' : X.s.nez ? 'c:' + NEZ : '';
-    return `<div class="fstat${c.st === 'gap' ? ' bad' : ''}"><i></i><span>${w.join(', ').replace(/^./, m => m.toUpperCase())}.${go ? ` <button class="lnk" data-fgo="${go}">Zaradiť</button>` : ''}</span></div>`;
+    return `<div class="fstat${c.st === 'gap' ? ' bad' : ''}"><i></i><span>${w.join(', ').replace(/^./, m => m.toUpperCase()).replace(/\.?$/, '.')}${go ? ` <button class="lnk" data-fgo="${go}">Zaradiť</button>` : ''}</span></div>`;
   }
 
   /* --- Mesiac: jedno číslo + jedna veta, zvyšok po ťuknutí --- */
