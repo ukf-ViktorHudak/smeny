@@ -77,6 +77,34 @@ const wrap = (from, to, body) => `<?xml version="1.0" encoding="UTF-8"?><OFX><ST
     eq('Pokrytie do 3. 1.: december úplný', OFX.month(G.imp, 2026, 11).st, 'full');
     eq('Mesiac bez výpisu', OFX.month(G.imp, 2026, 5).st, 'none');
 
+    // rezervácia → zaúčtovaná platba: banka pošle tú istú platbu kartou s iným DTPOSTED/MEMO/TRNTYPE (vymyslené)
+    const RN = (s, d, tm) => `400000******0000 BRATISLAVA 2026120${d} ${tm} ${s}`;
+    const H = { tx:{}, imp:[] };
+    const h1 = OFX.merge(H, OFX.parse(wrap('20261201', '20261205', STT({ d:5, a:'4.20', n:RN('BILLA 1', 5, '16:02:11'), m:'Rezervacia' }) + STT({ d:5, a:'4.20', n:RN('BILLA 1', 5, '16:02:11'), m:'Rezervacia' }) + STT({ d:5, a:'2.99', n:RN('APPLE.COM/BILL', 5, '12:58:03') }))), 1);
+    eq('Rezervácie: prvý import', h1.n, 3);
+    const h2 = OFX.merge(H, OFX.parse(wrap('20261203', '20261207', STT({ d:7, a:'4.20', n:RN('BILLA 1', 5, '16:02:11'), m:'Platba kartou' }) + STT({ d:7, a:'4.20', n:RN('BILLA 1', 5, '16:02:11'), m:'Platba kartou' }) + STT({ d:7, a:'2.99', n:RN('APPLE.COM/BILL', 5, '12:58:03'), m:'Platba kartou' }) + STT({ d:7, a:'4.20', n:RN('BILLA 1', 5, '16:02:50'), m:'Platba kartou' }) + STT({ d:6, a:'5.00', n:RN('BILLA 1', 5, '16:02:30'), m:'Platba kartou' }))), 2);
+    eq('Zaúčtovaná platba s iným dátumom zaúčtovania a popisom = duplicita', [h2.n, h2.dup], [2, 3]);
+    eq('Po druhom importe je každá platba raz (2× rovnaká v tej istej minúte z banky ostáva 3×, iná suma 1×)', Object.keys(H.tx).length, 5);
+    eq('Tretia platba v tej istej minúte z neskoršieho súboru je pre hľadanie len kandidát (uložený čas je na minúty), preto čistenie potvrdzuje používateľ', OFX.twins(H).flatMap(g => g.extra).length, 1);
+    const h3 = OFX.merge(H, OFX.parse(wrap('20261203', '20261207', STT({ d:7, a:'4.20', n:RN('BILLA 1', 5, '16:02:11'), m:'Platba kartou' }) + STT({ d:7, a:'4.20', n:RN('BILLA 1', 5, '16:02:11'), m:'Platba kartou' }) + STT({ d:7, a:'2.99', n:RN('APPLE.COM/BILL', 5, '12:58:03'), m:'Platba kartou' }) + STT({ d:7, a:'4.20', n:RN('BILLA 1', 5, '16:02:50'), m:'Platba kartou' }) + STT({ d:6, a:'5.00', n:RN('BILLA 1', 5, '16:02:30'), m:'Platba kartou' }))), 3);
+    eq('Ten istý súbor znova: nič nové', [h3.n, h3.dup], [0, 5]);
+
+    // už uložené zdvojenia zo starej verzie appky (vymyslené): hľadanie nič nemení
+    const O = { tx:{}, imp:[] }, put = (i, at, d, extra) => { O.tx[i] = Object.assign({ d, t:'D', a:4.2, cur:'EUR', shop:'BILLA 1', memo:'', cat:null, card:1, pd:'2026-12-05', tm:'16:02', at }, extra); };
+    put('a1', 1, '2026-12-05'); put('a2', 1, '2026-12-05'); put('b1', 2, '2026-12-07'); put('b2', 2, '2026-12-07'); put('b3', 2, '2026-12-07');
+    put('c1', 1, '2026-12-05', { a:2.99, shop:'APPLE.COM/BILL', tm:'12:58' }); put('c2', 2, '2026-12-07', { a:2.99, shop:'APPLE.COM/BILL', tm:'12:58' });
+    put('d1', 1, '2026-12-05', { a:9, shop:'KAVA', tm:'08:00' }); put('d2', 1, '2026-12-05', { a:9, shop:'KAVA', tm:'08:00' });
+    const before = JSON.stringify(O), tw = OFX.twins(O);
+    eq('Nájde staré zdvojenia: ponechá súbor s najviac kusmi, inak staršiu kópiu', tw.map(g => [g.keep, g.extra]), [[['b1', 'b2', 'b3'], ['a1', 'a2']], [['c1'], ['c2']]]);
+    eq('Navyše spolu', tw.flatMap(g => g.extra).sort(), ['a1', 'a2', 'c2']);
+    ok('Hľadanie zdvojení nemení dáta', JSON.stringify(O) === before);
+    O.tx.c2.cat = 'jedlo'; O.tx.c2.note = 'pozn'; O.tx.a1.off = 1; O.tx.a2.cat = 'jedlo'; O.tx.r = { d:'2026-12-08', t:'C', a:2.99, cur:'EUR', shop:'APPLE', memo:'', cat:null, ty:'ref', rtx:'c2', at:2 };
+    const un = OFX.untwin(O, tw);
+    eq('Čistenie: zmaže len novšie kópie', [un, Object.keys(O.tx).sort()], [3, ['b1', 'b2', 'b3', 'c1', 'd1', 'd2', 'r']]);
+    eq('Ručné zaradenie a poznámka z kópie prejdú na staršiu, Nezapočítavať nie', [O.tx.c1.cat, O.tx.c1.note, O.tx.b1.off, O.tx.b2.cat], ['jedlo', 'pozn', undefined, 'jedlo']);
+    eq('Vrátenie naviazané na zmazanú kópiu ukazuje na staršiu', O.tx.r.rtx, 'c1');
+    eq('Po čistení nič zdvojené', OFX.twins(O).length, 0);
+
     const sg = 'OFXHEADER:100\nDATA:OFXSGML\nCHARSET:1252\n\n<OFX><STMTRS><BANKTRANLIST><DTSTART>20261201<DTEND>20261202\n<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261201120000<TRNAMT>-3.20<NAME>Obchod &amp; syn<MEMO>Platba</STMTTRN></BANKTRANLIST></STMTRS></OFX>';
     const sp = OFX.parse(sg), st = OFX.toTx(sp.tx[0], 'EUR');
     eq('Starý formát OFX (SGML bez uzatváracích značiek)', [sp.from, sp.to, st.d, st.t, st.a, st.shop], ['2026-12-01', '2026-12-02', '2026-12-01', 'D', 3.2, 'Obchod & syn']);
