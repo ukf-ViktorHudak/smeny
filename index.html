@@ -245,6 +245,28 @@ body[data-part=home] #home,body[data-part=fin] #fin{opacity:1;visibility:visible
 .ftx{cursor:pointer}.ftx .sq{width:10px;height:10px;border-radius:5px}.sq.gray{background:var(--mut2)}
 .ftx.nc .am{color:var(--mut);font-weight:500}.ftx.off .nm,.ftx.off .am{text-decoration:line-through;opacity:.55}
 .ftx .s .ty{color:var(--acc)}.ftx .s .ty.pend{color:#ffb340}
+.fci{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;flex:none;background:hsla(var(--h),70%,55%,.2);color:hsl(var(--h),75%,66%);font-size:15px}.fci svg{width:19px;height:19px}.fci b{font-weight:700}
+.fci.gray{background:rgba(142,142,147,.22);color:#c7c7cc}body.light .fci{background:hsla(var(--h),70%,50%,.14);color:hsl(var(--h),65%,40%)}body.light .fci.gray{background:rgba(142,142,147,.16);color:#636366}
+.ftx:has(.fci){min-height:58px}
+.ftx .s .fk{display:inline-block;width:13px;height:13px;margin-right:5px;vertical-align:-2px;color:var(--mut2);font-style:normal}.ftx .s .fk svg{width:13px;height:13px;display:block}
+.fcnt{display:inline-grid;place-items:center;min-width:22px;height:20px;padding:0 6px;border-radius:10px;background:var(--field);font-size:12px;font-weight:700;color:var(--tx);margin-left:6px;vertical-align:1px}
+.fgrp{border-bottom:1px solid var(--line)}.list>.fgrp:last-child{border-bottom:0}.fgrp>.ftx{border-bottom:0}
+.fchv{width:14px;height:14px;color:var(--mut2);flex:none;margin-left:-4px}.fchv svg{width:14px;height:14px;display:block;transition:transform .2s}.fgrp.open .fchv svg{transform:rotate(90deg)}
+.fkids{margin:0 -16px;padding:0 16px 0 64px;background:rgba(127,127,127,.06)}.fkid{min-height:44px}.fkid .nm{font-size:14.5px;color:var(--mut)}.fkids .li:last-child{border-bottom:0}
+.finbh{display:flex;justify-content:space-between;align-items:center}.finbh>span:last-child{font-weight:500;text-transform:none;letter-spacing:0}
+.finb{border-color:rgba(255,214,10,.3)}
+.fib{border-bottom:1px solid var(--line)}.fib:last-child{border-bottom:0}.fib>.ftx{border-bottom:0}
+.fsugc{display:flex;flex-wrap:wrap;gap:6px;padding:0 0 12px 48px}.fsugc .chip{min-height:34px;display:flex;align-items:center;gap:6px}.fsugc .chip.best{background:color-mix(in srgb,var(--acc) 22%,transparent);border-color:color-mix(in srgb,var(--acc) 55%,transparent);color:var(--tx)}
+.fsw{position:relative;overflow:hidden;margin:0 -16px;border-bottom:1px solid var(--line)}.fsw:last-child{border-bottom:0}
+.fsw>.ftx{position:relative;z-index:1;background:var(--bg);padding:0 16px;border-bottom:0;touch-action:pan-y;transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+.fsa{position:absolute;inset:0;display:flex}.fsa div{display:flex;align-items:center;gap:6px;padding:0 18px;font-weight:700;font-size:14.5px;color:#fff;flex:1}.fsa svg{width:16px;height:16px}
+.fsa .l{background:#30A46C}.fsa .r{background:#5E5CE6;justify-content:flex-end;display:none}.fsw.lt .fsa .l{display:none}.fsw.lt .fsa .r{display:flex}
+.fsq{display:flex;gap:8px;align-items:center}.fsq .inp{flex:1;min-width:0}
+.fsugc .sq{width:9px;height:9px;border-radius:3px}
+.fsortb{height:44px;padding:0 12px;border-radius:12px;background:var(--field);border:1px solid var(--fieldB);color:var(--tx);font:inherit;font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}.fsortb svg{width:16px;height:16px;color:var(--acc)}
+.fsortm .li{font-size:16px}.fsortm .li.on{color:var(--acc);font-weight:600}.fsortm svg{width:16px;height:16px;color:var(--acc)}
+.fchips .chip small{font-weight:500;opacity:.7;margin-left:2px}
+.fvzs{margin:0}
 .ftools{display:flex;gap:16px;align-items:center}.ftools .lnk{white-space:nowrap;display:flex;align-items:center;gap:6px}.ftools svg{width:18px;height:18px}.row2 .fcnt{white-space:nowrap;font-size:14px}
 #fin .chip.gray,#sFTx .chip.gray{--cb:var(--field);--cbd:var(--fieldB);--ct:var(--tx)}#ftxb>*{flex-shrink:0}
 .fask{padding:12px 16px;display:flex;flex-direction:column;gap:8px}.fask b{font-size:15px}.fask>span{font-size:13px;color:var(--mut);line-height:1.4}
@@ -1049,7 +1071,7 @@ async function loginPw(pass, remember) {
 async function logout() {
   if (SY) { await waitIdle(); if (syDirty || fiDirty) await sync(); }
   if (SY && (syDirty || fiDirty) && !confirm('Niektoré zmeny sa ešte neodoslali (asi nie je internet). Ak sa odhlásiš teraz, stratia sa. Odhlásiť aj tak?')) return;
-  try { [TMPK, KEY, SKEY, 'planovac-fin', PKEY].forEach(k => { sessionStorage.removeItem(k); localStorage.removeItem(k); }); } catch (e) {}
+  try { [TMPK, KEY, SKEY, 'planovac-fin', 'planovac-fin-vzhlad', PKEY].forEach(k => { sessionStorage.removeItem(k); localStorage.removeItem(k); }); } catch (e) {}
   if (UI.local) { delete UI.local; saveUI(); }
   location.reload();
 }

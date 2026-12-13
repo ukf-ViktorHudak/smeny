@@ -90,6 +90,30 @@ const CAT = (() => {
   const desc = t => nrm(t.shop + ' ' + (t.card ? '' : t.memo || '') + ' ' + (t._nick || ''));
   // zobrazovaný názov: prezývka účtu, inak obchod / protistrana
   const label = (F, t) => (t.iban && F.nick && F.nick[t.iban]) || t.shop;
+  // čitateľný názov obchodu len na zobrazenie (uložené dáta sa nemenia):
+  // „LIDL 0412 BRATISLAVA“ → „Lidl Bratislava“, „BIEDRONKA S110“ → „Biedronka“, „IDS BK, aplikacia“ → „IDS BK“,
+  // „PAYU *ESHOP“ → „Eshop“, „ParkDots EUR 2“ → „ParkDots“, „ZSSK.SK“ → „zssk.sk“. Krátke skratky (IDS, OMV) ostanú.
+  const PROC = /^(?:PAYU|PAYPAL|PP|SUMUP|SUM UP|SQ|ZETTLE|IZ|GOPAY|STRIPE|COMGATE|GP|DL|SP)\s*\*\s*/i;
+  const CITY = new Set('BRATISLAVA BA KOSICE KE ZILINA ZA NITRA NR TRNAVA TT PRESOV PO TRENCIN TN MARTIN POPRAD PIESTANY SENEC PEZINOK MALACKY'.split(' '));
+  function cleanName(s) {
+    const o = String(s || '').trim(); if (!o) return o;
+    let x = o.replace(/^\d*[.,]?\d+ ?[A-Z]{3}\s+(?=\S)/, '').replace(PROC, '');   // „.50EUR ParkDots“ → „ParkDots“
+    x = x.replace(/\s*\*.*$/, '').replace(/\s+[-–]\s+.*$/, '').replace(/,.*$/, '').replace(/\s+EUR\s*\d*$/i, '').trim();
+    let W = x.split(/\s+/).filter((w, i) => i === 0 || !/\d/.test(w));
+    const ci = W.findIndex((w, i) => i > 0 && CITY.has(nrm(w)));                // mesto a všetko za ním preč
+    if (ci > 0) W = W.slice(0, ci);
+    if (W.length > 1 && /^\d+$/.test(W[W.length - 1])) W.pop();
+    const up = w => w === w.toUpperCase() && /[A-ZÁ-Ž]/.test(w);
+    const big = W.some(w => up(w) && w.replace(/[^A-Za-zÀ-ž]/g, '').length >= 4);
+    W = W.map(w => {
+      if (!up(w)) return w;
+      if (/\.(SK|CZ|COM|EU|CO|IO|NET|ORG|DE|AT|HU|PL|APP|ME|TV)(\/|$)/.test(w)) { const d = w.toLowerCase().replace(/\/.*$/, ''); return d.charAt(0).toUpperCase() + d.slice(1); }   // doména bez cesty
+      const n = w.replace(/[^A-Za-zÀ-ž]/g, '').length;
+      return n >= 4 || (n === 3 && big) ? w.toLowerCase().replace(/(^|[-&/.])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()) : w;
+    });
+    x = W.join(' ').trim();
+    return x || o;
+  }
   // kategória zo slovníka (len ak kategória v appke ešte existuje). Hľadá sa len v názve obchodu / protistrany:
   // popis (MEMO) je pri karte len „AP nakup POS“, pri prevode text od človeka, a prezývky („teta“) sú moje
   // Vyhráva najdlhšia zhoda zo všetkých kategórií („TESCO MOBILE“ → Predplatné, nie „TESCO“ → Jedlo).
@@ -290,6 +314,6 @@ const CAT = (() => {
     return true;
   }
 
-  return { label, SCHEMA, TYPES, TY_D, TY_C, KINDS, NEZ, nrm, ibanN, upgrade, prep, typeOf, cls, month, askOwn, isMe, suggest, addRule, addCat, delCat, setAcct, ruleCat, ruleHit, generic, dictCat, groups, setGroup, similar };
+  return { label, cleanName, SCHEMA, TYPES, TY_D, TY_C, KINDS, NEZ, nrm, ibanN, upgrade, prep, typeOf, cls, month, askOwn, isMe, suggest, addRule, addCat, delCat, setAcct, ruleCat, ruleHit, generic, dictCat, groups, setGroup, similar };
 })();
 if (typeof module !== 'undefined') module.exports = CAT;
