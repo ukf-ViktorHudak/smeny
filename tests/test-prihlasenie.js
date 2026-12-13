@@ -80,10 +80,11 @@ const res = []; const ok = (n, c, i = '') => { res.push([n, !!c]); console.log((
   ok('Bez prihlásenia sa Úvod ukáže s widgetmi', !!(await p.$('#hm .wg.s')));
   ok('Nastavenia Smien už nemajú synchronizáciu ani vzhľad', await p.evaluate(() => { renderSet(); return !$('set').querySelector('[data-push=pSync], #theme'); }));
   await p.click('.wg.f'); await p.waitForTimeout(500);
-  const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('[data-fimp]')]);
+  await p.click('#fexp [data-fimp]'); await p.waitForTimeout(400);
+  const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#fimp [data-fpick]')]);
   ok('Našiel som import výpisu', fc);
   await fc.setFiles(require('path').join(__dirname, 'vzor-pohyby-ofx.xml')); await p.waitForTimeout(1500);
-  await p.evaluate(() => { if (typeof openSh !== 'undefined' && openSh) closeSheet(); });
+  await p.evaluate(() => { if (typeof openSh !== 'undefined' && openSh) closeSheet(); while (pushOpen) closePush(); });
   await p.evaluate(() => showPart('home')); await p.waitForTimeout(300); await p.click('#appb'); await p.waitForTimeout(400);
   await Promise.all([p.waitForNavigation(), p.click('#afonly')]); await p.waitForTimeout(1200);
   st = await p.evaluate(() => ({ only: document.body.dataset.only, part: document.body.dataset.part, prof: localStorage.getItem('planovac-prof') }));
