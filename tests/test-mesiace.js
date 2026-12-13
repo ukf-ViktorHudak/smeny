@@ -25,22 +25,31 @@ const { chromium, devices } = require('playwright');
   ok('hlavička má Import a Nastavenia', await p.$('#fexp .hd .fhb [data-fimp]') && await p.$('#fexp .hd .fhb [data-fset]'));
   ok('starý riadok nástrojov a výsledok importu vo Výdavkoch zmizli', !(await p.$('#fexp .ftools')) && !(await p.$('#fexp .fres')));
   await p.screenshot({ path:require('os').tmpdir() + '/mesiace-r1.png' });
-  const bb = await (await p.$('#fexp .fbig')).boundingBox();
+  const bb = await (await p.$('#fcar')).boundingBox();
   await swipe(bb.x + bb.width*0.7, bb.y + bb.height/2, -200);
   let m = await mon('#fexp'); ok('karta doľava → December', /December/.test(m), m);
-  { const b2 = await (await p.$('#fexp .fmz.card')).boundingBox(); await swipe(b2.x + b2.width*0.3, b2.y + b2.height/2, 200); }
+  { const b2 = await (await p.$('#fcar')).boundingBox(); await swipe(b2.x + b2.width*0.3, b2.y + b2.height/2, 200); }
   m = await mon('#fexp'); ok('karta doprava → November', /November/.test(m), m);
   const hb = await (await p.$('#fexp .hd')).boundingBox();
   await swipe(hb.x + 60, hb.y + hb.height/2, 200);
   m = await mon('#fexp'); ok('hlavička doprava → Október', /Október/.test(m), m);
-  await p.click('#fexp .fedge.r'); await p.waitForTimeout(300);
+  await p.click('#fcar .fedge.r'); await p.waitForTimeout(300);
   m = await mon('#fexp'); ok('šípka na karte → November', /November/.test(m), m);
+  ok('pás mesiacov je vo Výdavkoch a zvýraznený je november', /nov/.test(await p.textContent('#fexp .fstrip .on')));
+  await p.click('#fexp .fstrip [data-fmi="2026-12"]'); await p.waitForTimeout(500);
+  m = await mon('#fexp'); ok('ťuk na pás → December', /December/.test(m), m);
+  ok('karta sa posunula s pásom', /December/.test(await mon('#fsum')) && /dec/.test(await p.textContent('#fexp .fstrip .on')));
+  { const sb = await (await p.$('#fexp .fstrip')).boundingBox(); await swipe(sb.x + 200, sb.y + sb.height / 2, 150); }
+  m = await mon('#fexp'); ok('posúvanie pásu nemení mesiac ani kartu', /December/.test(m) && await p.evaluate(() => document.getElementById('vFExp').getBoundingClientRect().left === 0), m);
+  await p.click('#fexp .fstrip [data-fmi="2026-11"]'); await p.waitForTimeout(500);
   // inde = Prehľad
-  const lb = await (await p.$('#flist')).boundingBox();
-  await swipe(300, Math.min(lb.y + 40, 500), -220);
+  await p.evaluate(() => document.getElementById('vFExp').scrollTo(0, 250)); await p.waitForTimeout(200);
+  const lb = await p.evaluate(() => { const r = [...document.querySelectorAll('#flist .ftx')].map(e => e.getBoundingClientRect()).find(r => r.top > 80 && r.bottom < 560); return { y:r.top + r.height / 2 }; });
+  await swipe(300, lb.y, -220);
   const t1 = await p.evaluate(() => document.getElementById('vFSum').getBoundingClientRect().left);
   ok('zoznam doľava → Prehľad', Math.abs(t1) < 5, t1);
   ok('Prehľad má November', /November/.test(await mon('#fsum')));
+  ok('pás mesiacov je aj v Prehľade', /nov/.test(await p.textContent('#fsum .fstrip .on')));
   await p.screenshot({ path:require('os').tmpdir() + '/mesiace-r2.png' });
   const hh = await (await p.$('#fsum .fhero.fmz')).boundingBox();
   await swipe(hh.x + hh.width*0.7, hh.y + 30, -200);

@@ -212,7 +212,7 @@ const FIN = (() => {
     if (s.inc) x.push(`ostatné príjmy +${eur(s.inc)}`);
     if (s.own) x.push(`vlastné prevody ${eur(s.own)} (nerátajú sa)`);
     const ok = OFX.month(F.imp, vy, vm).st === 'full';
-    return `<div class="card fbig fmz">${edges}<div class="k">Minuté</div><div class="v">${eur(s.net)}</div>
+    return `<div class="card fbig"><div class="k">Minuté</div><div class="v">${eur(s.net)}</div>
       <div class="s">${cnt(n, 'pohyb', 'pohyby', 'pohybov')}${ok ? ' · <span class="fok">celý mesiac</span>' : ''}</div>${x.length ? `<div class="s2">${esc(x.join(' · '))}</div>` : ''}</div>`;
   }
 
@@ -300,6 +300,34 @@ const FIN = (() => {
     $('flist').innerHTML = h;
   }
 
+  // horná karta Výdavkov pre mesiac o d vedľa zobrazeného (susedné karty idú pri potiahnutí za prstom)
+  function topCard(d) {
+    const y0 = vy, m0 = vm, x = new Date(vy, vm + d, 1); vy = x.getFullYear(); vm = x.getMonth();
+    const mk = mkey(), n = all().filter(([, t]) => txDay(t).slice(0, 7) === mk).length;
+    const h = n ? spentCard(n) : `<div class="card fcov bad"><i></i><div><b>${d ? `${MN[vm]} ${vy}: ` : ''}V tomto mesiaci nie sú žiadne pohyby</b>${OFX.month(F.imp, vy, vm).st === 'none' ? '<span>Za tento mesiac nie je importovaný výpis.</span>' : ''}</div></div>`;
+    vy = y0; vm = m0; return h;
+  }
+  // pás mesiacov pod hlavičkou: suma a pokrytie výpisom, ťuknutím sa vyberie mesiac
+  function strip() {
+    let lo = '', hi = '';
+    for (const [, t] of all()) { const d = txDay(t).slice(0, 7); if (!lo || d < lo) lo = d; if (d > hi) hi = d; }
+    for (const i of F.imp) { if (!lo || i.from.slice(0, 7) < lo) lo = i.from.slice(0, 7); if (i.to.slice(0, 7) > hi) hi = i.to.slice(0, 7); }
+    if (!lo) return '';
+    const now = new Date(), cur = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`, mk = mkey();
+    if (cur > hi) hi = cur; if (mk > hi) hi = mk; if (mk < lo) lo = mk;
+    const L = []; let y = +lo.slice(0, 4), m = +lo.slice(5, 7) - 1;
+    while (L.length < 60) { const k = `${y}-${String(m + 1).padStart(2, '0')}`; L.push([y, m, k]); if (k >= hi) break; if (++m > 11) { m = 0; y++; } }
+    const ny = now.getFullYear();
+    return `<div class="fstrip">${L.map(([y, m, k]) => { const st = OFX.month(F.imp, y, m).st, v = CAT.month(P, k).net;
+      return `<button data-fmi="${k}"${k === mk ? ' class="on" aria-current="true"' : ''}>${MN[m].slice(0, 3).toLowerCase()}${y !== ny ? ` <i>’${String(y).slice(2)}</i>` : ''}
+        <small><span class="fdt ${st === 'full' ? 'ok' : st === 'none' ? 'bad' : 'wait'}"></span>${st === 'none' && !v ? '—' : eur0(v)}</small></button>`; }).join('')}</div>`;
+  }
+  function centerStrip(root, sx) {
+    const s = root.querySelector('.fstrip'), b = s && s.querySelector('.on'); if (!b) return;
+    const to = Math.max(0, b.offsetLeft - s.clientWidth / 2 + b.offsetWidth / 2);
+    if (sx == null || matchMedia('(prefers-reduced-motion: reduce)').matches) { s.scrollLeft = to; return; }
+    s.scrollLeft = sx; s.scrollTo({ left:to, behavior:'smooth' });
+  }
   // potiahnutie po hlavičke mesiaca a po hornej karte (.fmz) prepína mesiac, inde Výdavky ↔ Prehľad
   const monthHd = exp => abar + `<div class="hd c fmz"><h1>${MN[vm]} <small>${vy}</small></h1>${exp
       ? `<div class="fhb"><button class="gb" data-fimp aria-label="Import výpisu">${ICO_IN}</button><button class="gb" data-fset aria-label="Nastavenia Financií">${ICO.set}</button></div>`
@@ -316,11 +344,13 @@ const FIN = (() => {
         + `<button class="lnk" data-fset style="align-self:center">Nastavenia Financií</button>`;
       return;
     }
-    h += list.length ? spentCard(list.length) : `<div class="card fcov bad fmz">${edges}<i></i><div><b>V tomto mesiaci nie sú žiadne pohyby</b>${OFX.month(F.imp, vy, vm).st === 'none' ? '<span>Za tento mesiac nie je importovaný výpis.</span>' : ''}</div></div>`;
+    h += strip() + `<div class="fcar fmz" id="fcar"><div class="ftrk" id="ftrk">${[-1, 0, 1].map(topCard).join('')}</div>${edges}</div>`;
     h += todoCard();
     h += `<input class="inp" id="fq" type="search" placeholder="Hľadať obchod alebo popis" value="${esc(flt.q)}" autocomplete="off">` + chips();
     h += `<div class="stack" id="flist"></div>`;
-    $('fexp').innerHTML = h;
+    const sl = $('fexp').querySelector('.fstrip'), sx = sl ? sl.scrollLeft : null;
+    $('fexp').innerHTML = h; centerStrip($('fexp'), sx);
+    const cc = $('ftrk').children[1]; $('fcar').style.height = cc.offsetHeight + 'px';
     const fc = $('fchips').querySelector('.fon'); if (fc && fc.offsetLeft > $('fchips').clientWidth - 40) $('fchips').scrollLeft = fc.offsetLeft - 16;
     drawList();
   }
@@ -406,9 +436,10 @@ const FIN = (() => {
       return;
     }
     const X = ctx();
-    let h = monthHd(false) + `<div class="seg fseg">${PTABS.map((l, i) => `<button data-ptab="${i}"${i === ptab ? ' class="on"' : ''}>${l}</button>`).join('')}</div>`;
+    let h = monthHd(false) + strip() + `<div class="seg fseg">${PTABS.map((l, i) => `<button data-ptab="${i}"${i === ptab ? ' class="on"' : ''}>${l}</button>`).join('')}</div>`;
     h += `<div class="stack" id="fpb">${[tabMonth, tabCats, tabTrend][ptab](X)}</div>`;
-    $('fsum').innerHTML = h;
+    const sl = $('fsum').querySelector('.fstrip'), sx = sl ? sl.scrollLeft : null;
+    $('fsum').innerHTML = h; centerStrip($('fsum'), sx);
     const hc = ptab === 0 && $('fpb').querySelector('.fhero'); if (hc) hc.classList.add('fmz');   // v záložke Mesiac aj horná karta
   }
   // upozornenie, že čísla ešte nie sú presné (neúplný výpis, nezaradené, čakajúce)
@@ -556,6 +587,7 @@ const FIN = (() => {
     const t = e.target;
     const mv = t.closest('[data-fmv]');
     if (mv) { moveMonth(+mv.dataset.fmv); return; }
+    const fm = t.closest('[data-fmi]'); if (fm) { pickMonth(fm.dataset.fmi); return; }
     const pt = t.closest('[data-ptab]');
     if (pt) { ptab = +pt.dataset.ptab; drawSum(); return; }
     if (t.closest('[data-flim]')) { drawLim('Prehľad'); openPush('pFLim'); return; }
@@ -956,6 +988,7 @@ const FIN = (() => {
     if (t.closest('[data-fzar]')) { drawZar('Výdavky'); openPush('pFZar'); return; }
     const mv = t.closest('[data-fmv]');
     if (mv) { moveMonth(+mv.dataset.fmv); return; }
+    const fm = t.closest('[data-fmi]'); if (fm) { pickMonth(fm.dataset.fmi); return; }
     const ff = t.closest('[data-fflt]');
     if (ff) { flt.c = ff.dataset.fflt; const y = $('vFExp').scrollTop; drawExp(); $('vFExp').scrollTop = y; if (ff.closest('.ftodo')) $('flist').scrollIntoView({ behavior:'smooth', block:'start' }); return; }
     const own = t.closest('[data-own]');
@@ -1089,6 +1122,7 @@ const FIN = (() => {
     });
   }
 
+  function pickMonth(k) { const y = +k.slice(0, 4), m = +k.slice(5, 7) - 1; if (y === vy && m === vm) return; vy = y; vm = m; last = null; drawExp(); drawSum(); }
   function moveMonth(d) { const x = new Date(vy, vm + d, 1); vy = x.getFullYear(); vm = x.getMonth(); last = null; drawExp(); drawSum(); }
   // zóna mesiaca ide za prstom; po pustení odíde a nový mesiac priletí z druhej strany
   let mAnim = false;
@@ -1096,6 +1130,16 @@ const FIN = (() => {
   function setMZ(d, tr) {
     const W = innerWidth;
     for (const el of mzEls()) { el.style.transition = tr || 'none'; el.style.transform = d ? `translate3d(${d}px,0,0)` : ''; el.style.opacity = d ? Math.max(0, 1 - Math.abs(d) / W * 1.4) : ''; }
+  }
+  // Výdavky: karty mesiacov sa posúvajú ako v kalendári, susedná karta ide za prstom
+  function setCar(d, tr) { const t = $('ftrk'); if (!t) return; t.style.transition = tr || 'none'; t.style.transform = `translate3d(calc(-100% - 10px + ${d}px),0,0)`; }
+  function swipeCar(dir, ok) {
+    const rm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!ok) { setCar(0, rm ? 'none' : 'transform .25s cubic-bezier(.2,.8,.2,1)'); return; }
+    if (rm) { moveMonth(dir); return; }
+    mAnim = true; const W = $('fcar').clientWidth + 10;
+    setCar(-dir * W, 'transform .26s cubic-bezier(.2,.8,.2,1)');
+    setTimeout(() => { moveMonth(dir); mAnim = false; }, 260);
   }
   function swipeMonth(dir, ok) {   // dir +1 = ďalší mesiac
     if (!ok || matchMedia('(prefers-reduced-motion: reduce)').matches) { setMZ(0, ok ? 'none' : 'transform .25s ease-out, opacity .25s'); if (ok) moveMonth(dir); return; }
@@ -1114,7 +1158,7 @@ const FIN = (() => {
     FV.addEventListener('pointerdown', e => {
       g = null;
       if (PART !== 'fin' || openSh || pushOpen || fAnim || pAnim || mAnim || (e.pointerType === 'mouse' && e.button)) return;
-      if (e.target.closest('#ftabs,input,select,textarea,.sw,.fchips')) return;   // vodorovne posúvateľné časti nechať tak
+      if (e.target.closest('#ftabs,input,select,textarea,.sw,.fchips,.fstrip')) return;   // vodorovne posúvateľné časti nechať tak
       g = { x:e.clientX, y:e.clientY, t:performance.now(), on:false, dx:0, mode:null, mz:!!e.target.closest('.fmz') };
     });
     FV.addEventListener('pointermove', e => {
@@ -1129,7 +1173,7 @@ const FIN = (() => {
         } else return;
       }
       g.dx = dx; const W = innerWidth;
-      if (g.mode === 'mon') { setMZ(dx); return; }
+      if (g.mode === 'mon') { if (sub === 0 && $('ftrk')) setCar(dx); else setMZ(dx); return; }
       if (g.mode === 'p') {
         let d = dx;
         if ((d > 0 && ptab === 0) || (d < 0 && ptab === PTABS.length - 1)) d *= .25;   // pri okraji len jemne pruží
@@ -1146,7 +1190,7 @@ const FIN = (() => {
       swiped = Date.now(); $('fcap').classList.remove('drag');
       const W = innerWidth, v = st.dx / Math.max(1, performance.now() - st.t), dir = st.dx < 0 ? 1 : -1;
       const far = Math.abs(st.dx) > W * .25 || Math.abs(v) > .4;
-      if (st.mode === 'mon') { swipeMonth(dir, far); return; }
+      if (st.mode === 'mon') { if (sub === 0 && $('ftrk')) swipeCar(dir, far); else swipeMonth(dir, far); return; }
       if (st.mode === 'p') {
         const nb = ptab + dir;
         if (far && nb >= 0 && nb < PTABS.length) swipePtab(dir, st.dx);
