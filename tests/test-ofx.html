@@ -95,9 +95,15 @@ const wrap = (from, to, body) => `<?xml version="1.0" encoding="UTF-8"?><OFX><ST
     put('c1', 1, '2026-12-05', { a:2.99, shop:'APPLE.COM/BILL', tm:'12:58' }); put('c2', 2, '2026-12-07', { a:2.99, shop:'APPLE.COM/BILL', tm:'12:58' });
     put('d1', 1, '2026-12-05', { a:9, shop:'KAVA', tm:'08:00' }); put('d2', 1, '2026-12-05', { a:9, shop:'KAVA', tm:'08:00' });
     const before = JSON.stringify(O), tw = OFX.twins(O);
-    eq('Nájde staré zdvojenia: ponechá najviac toľko, koľko prišlo v jednom súbore', tw.map(g => [g.keep, g.extra]), [[['a1', 'a2', 'b1'], ['b2', 'b3']], [['c1'], ['c2']]]);
-    eq('Navyše spolu', tw.flatMap(g => g.extra).sort(), ['b2', 'b3', 'c2']);
+    eq('Nájde staré zdvojenia: ponechá súbor s najviac kusmi, inak staršiu kópiu', tw.map(g => [g.keep, g.extra]), [[['b1', 'b2', 'b3'], ['a1', 'a2']], [['c1'], ['c2']]]);
+    eq('Navyše spolu', tw.flatMap(g => g.extra).sort(), ['a1', 'a2', 'c2']);
     ok('Hľadanie zdvojení nemení dáta', JSON.stringify(O) === before);
+    O.tx.c2.cat = 'jedlo'; O.tx.c2.note = 'pozn'; O.tx.a1.off = 1; O.tx.a2.cat = 'jedlo'; O.tx.r = { d:'2026-12-08', t:'C', a:2.99, cur:'EUR', shop:'APPLE', memo:'', cat:null, ty:'ref', rtx:'c2', at:2 };
+    const un = OFX.untwin(O, tw);
+    eq('Čistenie: zmaže len novšie kópie', [un, Object.keys(O.tx).sort()], [3, ['b1', 'b2', 'b3', 'c1', 'd1', 'd2', 'r']]);
+    eq('Ručné zaradenie a poznámka z kópie prejdú na staršiu, Nezapočítavať nie', [O.tx.c1.cat, O.tx.c1.note, O.tx.b1.off, O.tx.b2.cat], ['jedlo', 'pozn', undefined, 'jedlo']);
+    eq('Vrátenie naviazané na zmazanú kópiu ukazuje na staršiu', O.tx.r.rtx, 'c1');
+    eq('Po čistení nič zdvojené', OFX.twins(O).length, 0);
 
     const sg = 'OFXHEADER:100\nDATA:OFXSGML\nCHARSET:1252\n\n<OFX><STMTRS><BANKTRANLIST><DTSTART>20261201<DTEND>20261202\n<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261201120000<TRNAMT>-3.20<NAME>Obchod &amp; syn<MEMO>Platba</STMTTRN></BANKTRANLIST></STMTRS></OFX>';
     const sp = OFX.parse(sg), st = OFX.toTx(sp.tx[0], 'EUR');

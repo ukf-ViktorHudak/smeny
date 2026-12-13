@@ -116,7 +116,7 @@ const FIN = (() => {
     const grid = C.mx ? `<div class="card fcovc"><b class="fct">Posledných 6 mesiacov</b><div class="fcovg">${C.M.map(o => `<div class="${covC(o)}">${MN[o.m].slice(0, 3).toLowerCase()}<small>${covL(o)}</small></div>`).join('')}</div>
       <div class="fleg"><span><i class="ok"></i>úplný</span><span><i class="wait"></i>neúplný</span><span><i class="bad"></i>chýba</span></div></div>` : '';
     const H = F.imp.slice().sort((a, b) => b.at - a.at).slice(0, 8);
-    $('fimp').innerHTML = top + lead + grid + `
+    $('fimp').innerHTML = top + lead + dupCard() + grid + `
       <button class="fdrop" data-fpick>${ICO_IN}<b>Vybrať súbor XML (OFX)</b><span>${matchMedia('(hover: hover)').matches ? 'Súbor sem môžeš aj pretiahnuť myšou. ' : ''}Spracuje sa len v tomto zariadení.</span></button>
       <details class="card fhow"${C.mx ? '' : ' open'}><summary>Ako stiahnuť výpis z Tatra banky</summary><ol>
         <li>V mobile otvor appku Tatra banky a choď na <b>Pohyby</b>.</li>
@@ -125,6 +125,15 @@ const FIN = (() => {
         <li>Súbor ulož do <b>Súborov</b>.</li>
         <li>Tu ťukni <b>Vybrať súbor</b> a nájdi ho v Súboroch.</li></ol></details>
       ${H.length ? `<div class="sec">Posledné importy</div><div class="list flst">${H.map(i => `<div class="li" style="cursor:default"><span class="f">${dmy(i.from, i.from.slice(0, 4) !== i.to.slice(0, 4))} – ${dmy(i.to, true)}${sub2(`importované ${new Date(i.at).toLocaleDateString('sk-SK')} · ${cnt(i.n, 'nový', 'nové', 'nových')}${i.dup ? `, ${cnt(i.dup, 'duplicita', 'duplicity', 'duplicít')}` : ''}`)}</span></div>`).join('')}</div>` : ''}`;
+  }
+  // platby kartou uložené dvakrát zo starších prekrývajúcich sa importov: zoznam na kontrolu + zmazanie novších kópií
+  function dupCard() {
+    const X = OFX.twins(F).flatMap(g => g.extra).map(i => [i, F.tx[i]]).sort((a, b) => txDay(b[1]).localeCompare(txDay(a[1])) || (b[1].tm || '').localeCompare(a[1].tm || ''));
+    if (!X.length) return '';
+    return `<div class="card fnext fdup">${fic(IC.del, '#FF9F0A')}<div><b>${cnt(X.length, 'platba je uložená dvakrát', 'platby sú uložené dvakrát', 'platieb je uložených dvakrát')}</b>
+      <span>Prišli z prekrývajúcich sa výpisov. Zmaže sa novšia kópia, staršia ostane aj so zaradením.</span>
+      <details><summary>Zobraziť zoznam</summary><div class="fdupl">${X.map(([, t]) => `<div><span>${dmy(txDay(t))} ${esc(t.tm || '')} · ${esc(shown(t))}</span><b>${money(t.a, t.cur)}</b></div>`).join('')}</div></details>
+      <button class="btn blue" data-fdedup>Zmazať ${cnt(X.length, 'kópiu', 'kópie', 'kópií')}</button></div></div>`;
   }
   // výsledok importu: číslo a očíslované kroky, čo treba dokončiť
   function impResult() {
@@ -1171,6 +1180,14 @@ const FIN = (() => {
     if (t.closest('[data-fpick]')) { fi.click(); return; }
     if (t.closest('[data-iagain]')) { impRes = false; drawImp(); $('pFImp').scrollTop = 0; return; }
     if (t.closest('[data-fzar]')) { drawZar('Import'); openPush('pFZar', true); return; }
+    if (t.closest('[data-fdedup]')) {
+      const G = OFX.twins(F), n = G.reduce((s, g) => s + g.extra.length, 0);
+      if (!n || !confirm(`Zmazať ${cnt(n, 'novšiu kópiu', 'novšie kópie', 'novších kópií')} zdvojených platieb? Staršie ostanú. Zmazanie sa nedá vrátiť, pre istotu si najprv urob zálohu Financií v Nastaveniach.`)) return;
+      const bak = JSON.stringify(F.tx);
+      OFX.untwin(F, G);
+      if (!save()) { F.tx = JSON.parse(bak); re(); return; }
+      drawImp(); drawExp(); drawSum(); return;
+    }
     const leave = () => { while (pushOpen) closePush(); setSub(0); };
     if (t.closest('[data-idone]')) { leave(); $('vFExp').scrollTo({ top:0 }); return; }
     if ((b = t.closest('[data-igo]'))) {

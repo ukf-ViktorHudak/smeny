@@ -167,18 +167,35 @@ const OFX = (() => {
 
   // Už uložené zdvojené platby kartou: rovnaký druhý kľúč, ale z rôznych importov. Dve rovnaké platby
   // v tej istej minúte z jedného súboru sú skutočné dve platby, tie sa nerátajú.
-  // Vráti [{ keep:[id…], extra:[id…] }], extra = novšie kópie navyše. Nič nemení – len hľadá.
+  // Vráti [{ keep:[id…], extra:[id…] }], extra = kópie navyše (bežne tie novšie). Nič nemení – len hľadá.
   function twins(fin) {
     const G = {}, out = [];
     for (const i in fin.tx) { const k = twin(fin.tx[i]); if (k) (G[k] = G[k] || []).push(i); }
     for (const g of Object.values(G)) {
       if (g.length < 2) continue;
       g.sort((a, b) => (fin.tx[a].at || 0) - (fin.tx[b].at || 0) || (a < b ? -1 : 1));
-      const per = {}; for (const i of g) per[fin.tx[i].at || 0] = (per[fin.tx[i].at || 0] || 0) + 1;
-      const n = Math.max(...Object.values(per));
-      if (g.length > n) out.push({ keep:g.slice(0, n), extra:g.slice(n) });
+      const per = {}; for (const i of g) (per[fin.tx[i].at || 0] = per[fin.tx[i].at || 0] || []).push(i);
+      // ponechá sa import s najviac kusmi (pri zhode najstarší), takže po čistení už nič nezostane na zmazanie
+      const keep = Object.keys(per).sort((a, b) => per[b].length - per[a].length || a - b).map(k => per[k])[0];
+      if (g.length > keep.length) out.push({ keep, extra:g.filter(i => !keep.includes(i)) });
     }
     return out;
+  }
+
+  // Zmaže novšie kópie z twins(). Ručné zaradenie novšej kópie sa prenesie na staršiu, len ak staršia
+  // žiadne nemá (Nezapočítavať sa neprenáša – mohla to byť ručne skrytá kópia); odkaz vrátenia (rtx) na zmazanú kópiu sa presmeruje na staršiu. Vráti počet zmazaných.
+  const MAN = ['ty', 'cat', 'rtx'];
+  function untwin(fin, groups) {
+    let n = 0; const to = {};
+    for (const g of groups) g.extra.forEach((x, j) => { if (fin.tx[x] && fin.tx[g.keep[j % g.keep.length]]) to[x] = g.keep[j % g.keep.length]; });
+    for (const x in to) {
+      const o = fin.tx[x], k = fin.tx[to[x]];
+      if (!MAN.some(f => k[f] != null) && MAN.some(f => o[f] != null)) for (const f of MAN) if (o[f] != null) k[f] = o[f];
+      if (o.note && !k.note) k.note = o.note;
+    }
+    for (const x in to) { delete fin.tx[x]; n++; }
+    for (const i in fin.tx) { const t = fin.tx[i]; if (t.rtx && to[t.rtx]) t.rtx = to[t.rtx]; if (t.rtx === i) delete t.rtx; }
+    return n;
   }
 
   /* ---------- Pokrytie ---------- */
@@ -209,6 +226,6 @@ const OFX = (() => {
     return { st:'gap', miss, to:last };
   }
 
-  return { decode, parse, card, key, id, toTx, merge, twins, ranges, month, nocard };
+  return { decode, parse, card, key, id, toTx, merge, twins, untwin, ranges, month, nocard };
 })();
 if (typeof module !== 'undefined') module.exports = OFX;
