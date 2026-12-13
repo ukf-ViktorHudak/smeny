@@ -65,7 +65,7 @@ const { chromium, devices } = require('playwright');
   ok('Výdavky sa tiež prepli', /December/.test(await mon('#fexp')));
   const hero2 = await (await p.$('#fsum .fhero')).boundingBox();
   await swipe(300, hero2.y + hero2.height + 60, -220);
-  ok('Prehľad mimo karty → Kategórie', await p.evaluate(() => document.querySelector('[data-ptab="1"]').classList.contains('on')));
+  ok('Prehľad mimo karty → Trendy', await p.evaluate(() => document.querySelector('[data-ptab="1"]').classList.contains('on')));
   ok('mesiac sa nezmenil', /December/.test(await mon('#fsum')));
   await p.screenshot({ path:require('os').tmpdir() + '/mesiace-r3.png' });
   ok('bez chýb v konzole', !errs.length, errs.join('; '));
