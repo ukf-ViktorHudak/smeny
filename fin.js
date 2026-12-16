@@ -486,7 +486,7 @@ const FIN = (() => {
   function smInc(y, m) {
     if (FO) { const v = SUM.totals(P, `${y}-${String(m + 1).padStart(2, '0')}`).inc; return v > 0 ? { v, vyp:true, net:true, tips:0 } : null; }
     if (typeof stats !== 'function' || typeof S === 'undefined') return null;
-    const R = stats(y, m); if (!S.cats.some(c => R.P[c.id] && R.P[c.id].d)) return null;
+    const R = stats(y, m); if (!S.cats.some(c => R.P[c.id] && R.P[c.id].d) && !R.bon && !R.adj) return null;
     return { v:Math.round((S.tax.on ? R.net : R.earn) * 100) / 100, net:!!S.tax.on, tips:R.tips };
   }
   // súhrn aktuálneho mesiaca pre widget na Úvode (len čítanie)
