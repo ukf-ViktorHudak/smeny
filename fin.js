@@ -499,7 +499,7 @@ const FIN = (() => {
     return { spent:s.net, left:I ? Math.round((I.v - s.net) * 100) / 100 : null, top:top ? catOf(top[0]).name : '' };
   }
   let ptab = 0, selDay = null, opn = {};   // opn = rozbalené časti Prehľadu (len v pamäti)
-  const PTABS = ['Mesiac', 'Trendy'];
+  const PTABS = ['Mesiac', 'Trendy', 'Obdobie'];
   const MS = ['jan', 'feb', 'mar', 'apr', 'máj', 'jún', 'júl', 'aug', 'sep', 'okt', 'nov', 'dec'];
   const DWS = ['Po', 'Ut', 'St', 'Št', 'Pi', 'So', 'Ne'];
   const eur0 = v => Math.round(v).toLocaleString('sk-SK') + ' €';
@@ -560,8 +560,9 @@ const FIN = (() => {
       return;
     }
     const X = ctx();
-    let h = monthHd(false) + strip() + `<div class="seg fseg">${PTABS.map((l, i) => `<button data-ptab="${i}"${i === ptab ? ' class="on"' : ''}>${l}</button>`).join('')}</div>`;
-    h += `<div class="stack" id="fpb">${[tabMonth, tabTrend][ptab](X)}</div>`;
+    // Obdobie nepatrí k mesiacu: bez hlavičky mesiaca a bez pásu mesiacov
+    let h = (ptab === 2 ? abar + `<div class="hd c"><h1>Za obdobie</h1></div>` : monthHd(false) + strip()) + `<div class="seg fseg">${PTABS.map((l, i) => `<button data-ptab="${i}"${i === ptab ? ' class="on"' : ''}>${l}</button>`).join('')}</div>`;
+    h += `<div class="stack" id="fpb">${[tabMonth, tabTrend, tabRange][ptab](X)}</div>`;
     const sl = $('fsum').querySelector('.fstrip'), sx = sl ? sl.scrollLeft : null;
     $('fsum').innerHTML = h; centerStrip($('fsum'), sx);
     const hc = ptab === 0 && $('fpb').querySelector('.fhero'); if (hc) hc.classList.add('fmz');   // v záložke Mesiac aj horná karta
@@ -581,7 +582,7 @@ const FIN = (() => {
   const PSV = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
   const PIC = { bulb:PSV('<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>'), line:PSV('<path d="M3 17l6-6 4 4 8-8"/>'),
     cal:PSV('<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>'), clock:PSV('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
-    shop:PSV('<path d="M5 8h14l-1 12H6zM9 8a3 3 0 0 1 6 0"/>'), rep:PSV('<path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4"/>'), r:PSV('<path d="M9 5l7 7-7 7"/>'), l:PSV('<path d="M15 5l-7 7 7 7"/>') };
+    shop:PSV('<path d="M5 8h14l-1 12H6zM9 8a3 3 0 0 1 6 0"/>'), rep:PSV('<path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4"/>'), info:PSV('<circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/>'), r:PSV('<path d="M9 5l7 7-7 7"/>'), l:PSV('<path d="M15 5l-7 7 7 7"/>') };
   const chev = `<span class="fchev">${PIC.r}</span>`;
   const more = (k, t) => `<button class="fmore${opn[k] ? ' open' : ''}" data-fop="${k}" aria-expanded="${!!opn[k]}">${PIC.r}${t}</button>`;
   const acc = (k, ic, col, t, s, body) => `<button class="${opn[k] ? 'open' : ''}" data-fop="${k}" id="fa-${k}" aria-expanded="${!!opn[k]}"><span class="ic" style="background:${col}">${ic}</span><span class="f">${esc(t)}<small>${esc(s)}</small></span>${chev}</button><div class="pane${opn[k] ? ' on' : ''}">${opn[k] ? body() : ''}</div>`;
@@ -735,6 +736,53 @@ const FIN = (() => {
     return h;
   }
 
+  /* --- Obdobie: kde míňaš najviac za vybrané obdobie (nezávisle od mesiaca) --- */
+  // voľba obdobia sa pamätá len v tomto zariadení (kľúč planovac-fin-obdobie), dáta Financií sa nemenia
+  const OBK = 'planovac-fin-obdobie';
+  const OB = Object.assign({ p:'all', od:'', do:'', noRec:false, by:'shop' }, (() => { try { return JSON.parse(localStorage.getItem(OBK)) || {}; } catch (e) { return {}; } })());
+  const saveOB = () => { try { localStorage.setItem(OBK, JSON.stringify(OB)); } catch (e) {} };
+  let obOpen = null, obAll = false, obMore = false;   // rozbalený riadok, všetky riadky, všetky platby riadku (len v pamäti)
+  const isoD = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const OBP = [['all', 'Všetko'], ['year', 'Tento rok'], ['3m', '3 mesiace'], ['own', 'Vlastné']];
+  function firstDay() {
+    const R = OFX.ranges(F.imp); let f = R.length ? isoD(new Date(R[0][0] * 864e5 + 432e5)) : '';
+    for (const [, t] of all()) if (!f || txDay(t) < f) f = txDay(t);
+    return f || isoD(new Date());
+  }
+  function obRange() {
+    const n = new Date(), to = isoD(n);
+    if (OB.p === 'year') return [`${n.getFullYear()}-01-01`, to];
+    if (OB.p === '3m') { const d = new Date(n.getFullYear(), n.getMonth() - 3, n.getDate() + 1); return [isoD(d), to]; }
+    if (OB.p === 'own') { const a = OB.od || firstDay(), b = OB.do || to; return a <= b ? [a, b] : [b, a]; }
+    return [firstDay(), to];
+  }
+  function tabRange() {
+    const [od, to] = obRange(), cv = SUM.rangeCov(F.imp, od, to), X = SUM.range(P, od, to, { by:OB.by, noRec:OB.noRec, big:5 });
+    let h = `<div class="fnote">${PIC.info}<span>Nepatrí k jednému mesiacu. Ráta všetky výpisy vo vybranom období.</span></div>
+      <div class="seg fseg fobp">${OBP.map(([k, l]) => `<button data-fobp="${k}"${OB.p === k ? ' class="on" aria-pressed="true"' : ''}>${l}</button>`).join('')}</div>`;
+    if (OB.p === 'own') h += `<div class="fobd"><label>Od<input type="date" id="fobod" value="${od}" max="${isoD(new Date())}"></label><span>–</span><label>Do<input type="date" id="fobdo" value="${to}"></label></div>`;
+    if (cv.none) return h + `<div class="card fempty" style="padding:18px"><span>Za toto obdobie nemáš žiadny výpis.</span></div>`;
+    const w = [];
+    if (cv.from > od) w.push(`Výpisy máš až od ${dmy(cv.from, true)}.`);
+    if (cv.gap) w.push(`Vo výpisoch chýba ${cnt(cv.gap, 'deň', 'dni', 'dní')}, súčet môže byť nižší.`);
+    h += `<p class="fsub fobi">${dmy(cv.from, true)} – ${dmy(cv.to, true)} · ${cnt(cv.days + cv.gap, 'deň', 'dni', 'dní')}</p>`;
+    if (w.length) h += `<div class="fstat"><i></i><span>${w.join(' ')}</span></div>`;
+    const span = cv.days + cv.gap, mon = span / 30.44, pm = v => span >= 28 ? `≈ ${eur0(v / mon)}/mes.` : '';
+    h += `<div class="card fhero"><div class="k">Minuté za obdobie${OB.noRec ? ' (bez pravidelných platieb)' : ''}</div><div class="v">${eur(X.net)}</div>
+      <div class="s">${span >= 28 ? `Priemerne <b>${eur0(X.net / mon)}</b> mesačne · ` : ''}${cnt(X.n, 'platba', 'platby', 'platieb')}</div></div>`;
+    h += `<div class="fh2">Kde míňaš najviac</div><div class="seg fseg"><button data-fob="shop"${OB.by !== 'cat' ? ' class="on"' : ''}>Obchody</button><button data-fob="cat"${OB.by === 'cat' ? ' class="on"' : ''}>Kategórie</button></div>
+      <div class="list"><label class="li fobr"><span class="f">Bez pravidelných platieb<small>skryje nájom, predplatné a pod.</small></span><input type="checkbox" class="sw" id="fobrec"${OB.noRec ? ' checked' : ''}></label></div>`;
+    if (!X.rows.length) return h + `<div class="card fempty" style="padding:18px"><span>V tomto období nie sú žiadne výdavky.</span></div>`;
+    const mx = X.rows[0].a, N = obAll ? X.rows.length : 8;
+    h += `<div class="card list fcats fobl">${X.rows.slice(0, N).map((r, i) => {
+      const nm = OB.by === 'cat' ? catOf(r.cat).name : r.name, op = obOpen === r.key, c = catOf(r.cat), M = obMore && op ? r.ids : r.ids.slice(0, 5);
+      return `<button class="fcb" data-fok="${esc(r.key)}" aria-expanded="${op}"><div class="top"><span class="fobn">${i + 1}</span>${sq(r.cat)}<span class="f">${esc(nm)}<small>${cnt(r.n, 'platba', 'platby', 'platieb')} · ${Math.round(r.a / X.net * 100)} %</small></span><span class="a">${eur(r.a)}${pm(r.a) ? `<small>${pm(r.a)}</small>` : ''}</span></div>
+        <div class="tr"><i class="${c.h >= 0 ? '' : 'gray'}" style="width:${(r.a / mx * 100).toFixed(1)}%;--h:${c.h}"></i></div></button>${op ? `<div class="fdl2 fobx">${M.map(txRow).join('')}${r.ids.length > 5 && !obMore ? `<button class="lnk" data-fomore>Všetky platby (${r.ids.length})</button>` : ''}</div>` : ''}`;
+    }).join('')}${X.rows.length > 8 ? `<button class="fmore${obAll ? ' open' : ''}" data-foall aria-expanded="${obAll}">${PIC.r}${obAll ? 'Menej' : `Všetky ${OB.by === 'cat' ? 'kategórie' : 'obchody'} (${X.rows.length})`}</button>` : ''}</div>`;
+    if (X.big.length) h += `<div class="fh2">Najväčšie platby</div><div class="list">${X.big.map(txRow).join('')}</div>`;
+    return h;
+  }
+
   /* --- Report mesiaca (podstránka) --- */
   let repMk = null;
   function drawRep(x) {
@@ -781,6 +829,13 @@ const FIN = (() => {
     const fm = t.closest('[data-fmi]'); if (fm) { pickMonth(fm.dataset.fmi); return; }
     const pt = t.closest('[data-ptab]');
     if (pt) { ptab = +pt.dataset.ptab; drawSum(); return; }
+    const kp = () => { const y = $('vFSum').scrollTop; drawSum(); $('vFSum').scrollTop = y; };
+    let ob;
+    if ((ob = t.closest('[data-fobp]'))) { OB.p = ob.dataset.fobp; obOpen = null; obAll = obMore = false; saveOB(); kp(); return; }
+    if ((ob = t.closest('[data-fob]'))) { OB.by = ob.dataset.fob; obOpen = null; obAll = obMore = false; saveOB(); kp(); return; }
+    if ((ob = t.closest('[data-fok]'))) { obOpen = obOpen === ob.dataset.fok ? null : ob.dataset.fok; obMore = false; kp(); return; }
+    if (t.closest('[data-fomore]')) { obMore = true; kp(); return; }
+    if (t.closest('[data-foall]')) { obAll = !obAll; kp(); return; }
     if (t.closest('[data-flim]')) { drawLim('Prehľad'); openPush('pFLim'); return; }
     const op2 = t.closest('[data-fop]'); if (op2) { const k = op2.dataset.fop, y = $('vFSum').scrollTop; opn[k] = !opn[k]; drawSum(); $('vFSum').scrollTop = y; return; }
     const rp = t.closest('[data-frep]'); if (rp) { openRep(rp.dataset.frep); return; }
@@ -808,6 +863,14 @@ const FIN = (() => {
     const dy = t.closest('[data-fday]');
     if (dy) { selDay = selDay === dy.dataset.fday ? null : dy.dataset.fday; const y = $('vFSum').scrollTop; drawSum(); $('vFSum').scrollTop = y; return; }
     const op = t.closest('[data-open]'); if (op) openTx(op.dataset.open);
+  });
+
+  $('fsum').addEventListener('change', e => {
+    const t = e.target, y = $('vFSum').scrollTop;
+    if (t.id === 'fobrec') { OB.noRec = t.checked; obOpen = null; obMore = false; }
+    else if (t.id === 'fobod' || t.id === 'fobdo') { const [a, b] = obRange(); OB.od = t.id === 'fobod' ? t.value || a : a; OB.do = t.id === 'fobdo' ? t.value || b : b; obOpen = null; }
+    else return;
+    saveOB(); drawSum(); $('vFSum').scrollTop = y;
   });
 
   /* ---------- Detail pohybu (vysúvací panel) ---------- */

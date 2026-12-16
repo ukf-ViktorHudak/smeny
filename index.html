@@ -341,6 +341,14 @@ body.light .fheat .hx{background:rgba(215,0,21,calc(var(--a) * .7))}
 .fmore{display:flex;align-items:center;gap:4px;background:none;border:0;padding:0;color:var(--acc);font:inherit;font-size:14px;font-weight:600;margin-top:10px;min-height:36px;cursor:pointer}
 .fmore svg{width:14px;height:14px;transition:transform .2s}.fmore.open svg{transform:rotate(90deg)}
 .fcats .fmore{margin:2px 0 6px}
+.fnote{display:flex;gap:8px;align-items:flex-start;font-size:13.5px;color:var(--mut);line-height:1.4;background:color-mix(in srgb,var(--acc) 9%,transparent);border:1px solid color-mix(in srgb,var(--acc) 30%,transparent);border-radius:14px;padding:9px 12px}.fnote svg{width:16px;height:16px;color:var(--acc);flex:none;margin-top:1px}
+.fobd{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:end}.fobd label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut)}.fobd>span{padding-bottom:12px;color:var(--mut)}
+.fobd input{min-height:44px;width:100%;border-radius:12px;border:1px solid var(--fieldB);background:var(--field);color:var(--tx);font:inherit;font-size:16px;padding:0 10px;color-scheme:dark}body.light .fobd input{color-scheme:light}
+.fobp button{font-size:14px;padding:0 2px;white-space:nowrap}
+.fobi{margin:-4px 4px 0}.fobr{font-size:16px}.fobr .f{flex:1;display:flex;flex-direction:column}.fobr small{font-size:13px;color:var(--mut)}
+.fobl .fcb .top .f small{display:block;font-size:12.5px;color:var(--mut);font-weight:500}.fobl .fcb .top .a{text-align:right}.fobl .fcb .top .a small{display:block;font-size:12px;color:var(--mut)}
+.fobn{width:18px;font-size:13px;font-weight:700;color:var(--mut2);text-align:center;flex:none}
+.fobx{padding:0 0 8px 26px;border-bottom:1px solid var(--line)}.fobx .lnk{align-self:flex-start;min-height:36px;font-size:14px}
 .fhdet{display:flex;flex-direction:column;gap:8px;margin-top:4px;font-size:14px;color:var(--mut)}
 .fhdet div{display:flex;justify-content:space-between;gap:10px}.fhdet b{color:var(--tx);font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}.fhdet p{margin:2px 0 0;font-size:13px;line-height:1.4}
 .fchev{width:14px;height:14px;color:var(--mut2);flex:none;display:block}.fchev svg{width:14px;height:14px;display:block;transition:transform .2s}
@@ -1131,7 +1139,7 @@ async function loginPw(pass, remember) {
 async function logout() {
   if (SY) { await waitIdle(); if (syDirty || fiDirty) await sync(); }
   if (SY && (syDirty || fiDirty) && !confirm('Niektoré zmeny sa ešte neodoslali (asi nie je internet). Ak sa odhlásiš teraz, stratia sa. Odhlásiť aj tak?')) return;
-  try { [TMPK, KEY, SKEY, 'planovac-fin', 'planovac-fin-vzhlad', PKEY, BKEY].forEach(k => { sessionStorage.removeItem(k); localStorage.removeItem(k); }); } catch (e) {}
+  try { [TMPK, KEY, SKEY, 'planovac-fin', 'planovac-fin-vzhlad', 'planovac-fin-obdobie', PKEY, BKEY].forEach(k => { sessionStorage.removeItem(k); localStorage.removeItem(k); }); } catch (e) {}
   if (UI.local) { delete UI.local; saveUI(); }
   location.reload();
 }
