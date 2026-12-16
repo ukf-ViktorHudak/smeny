@@ -25,7 +25,7 @@ const { chromium, devices } = require('playwright');
   await p.click('#fexp .fstrip [data-fmi="2026-11"]'); await p.waitForTimeout(300);
   await p.click('[data-ftab="1"]'); await p.waitForTimeout(600);
 
-  ok('len 2 záložky: Mesiac a Trendy', (await p.$$eval('#fsum [data-ptab]', L => L.map(x => x.textContent).join(','))) === 'Mesiac,Trendy');
+  ok('3 záložky: Mesiac, Trendy, Obdobie', (await p.$$eval('#fsum [data-ptab]', L => L.map(x => x.textContent).join(','))) === 'Mesiac,Trendy,Obdobie');
   let t = await txt('#fpb');
   ok('hero: jedna veta Zarobil/minul', /Zarobil si [\d\s\u202f]+€ a minul [\d\s\u202f]+€\./.test(t), t.slice(0, 200));
   ok('Detail je zbalený', !(await p.$('#fpb .fhdet')));

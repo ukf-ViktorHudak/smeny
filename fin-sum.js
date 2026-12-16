@@ -92,6 +92,36 @@ const SUM = (() => {
     return L.sort((x, y) => y[1] - x[1]).slice(0, n).map(x => x[0]);
   }
 
+  /* ---------- Prehľad za obdobie (od–do, nezávisle od mesiaca) ---------- */
+  // od, to = 'YYYY-MM-DD'; o.by = 'shop' | 'cat'; o.noRec = vynechať pravidelné platby (recKeys)
+  // rovnaké pravidlá ako mesiac: výdavky − vrátenia (vrátenie patrí k dátumu nákupu), off sa nepočíta
+  function range(P, od, to, o) {
+    o = o || {}; const by = o.by === 'cat' ? 'cat' : 'shop', rk = o.noRec ? recKeys(P) : null;
+    const m = {}, B = []; let exp = 0, ref = 0, n = 0;
+    for (const id in P.F.tx) {
+      const t = P.F.tx[id], c = CAT.cls(P, id); if (t.off || (c.ty !== 'exp' && c.ty !== 'ref')) continue;
+      const lt = c.link && P.F.tx[c.link], d = day(lt || t); if (d < od || d > to) continue;
+      const src = lt || t, nm = shopName(P.F, src), sk = CAT.nrm(nm);
+      if (rk && rk.has(sk)) continue;
+      const key = by === 'cat' ? c.cat : sk;
+      const g = m[key] || (m[key] = { key, name:by === 'cat' ? null : nm, cat:c.cat, a:0, n:0, ids:[] });
+      if (c.ty === 'exp') { g.a += t.a; g.n++; exp += t.a; n++; B.push([id, t.a]); } else { g.a -= t.a; ref += t.a; }
+      g.ids.push(id);
+    }
+    const rows = Object.values(m).map(g => Object.assign(g, { a:r2(g.a), ids:g.ids.sort((x, y) => day(P.F.tx[y]) < day(P.F.tx[x]) ? -1 : 1) }))
+      .filter(g => g.a > 0).sort((x, y) => y.a - x.a || y.n - x.n);
+    return { exp:r2(exp), ref:r2(ref), net:r2(exp - ref), n, rows, big:B.sort((x, y) => y[1] - x[1]).slice(0, o.big || 5).map(x => x[0]) };
+  }
+  // pokrytie výpismi v rozsahu: prvý a posledný pokrytý deň, počet pokrytých dní a chýbajúcich dní medzi nimi
+  function rangeCov(imp, od, to) {
+    const dn = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 864e5;
+    const ds = n => new Date(n * 864e5).toISOString().slice(0, 10);
+    const a = dn(od), b = dn(to); let lo = null, hi = null, days = 0;
+    for (const [x, y] of OFX.ranges(imp)) { const p = Math.max(a, x), q = Math.min(b, y); if (p > q) continue; days += q - p + 1; if (lo == null || p < lo) lo = p; if (hi == null || q > hi) hi = q; }
+    if (lo == null) return { none:true, days:0 };
+    return { from:ds(lo), to:ds(hi), days, gap:hi - lo + 1 - days };
+  }
+
   /* ---------- Grafy (SVG) ---------- */
   // prstencový graf; seg = [{h, a}] (h = odtieň kategórie, -1 = sivá)
   function donut(seg, center, sub) {
@@ -158,20 +188,32 @@ const SUM = (() => {
 
   // pravidelné platby: ten istý obchod / účet s podobnou sumou aspoň v 2 mesiacoch
   // z posledných 6 (do mesiaca mk), posledná platba najviac mesiac pred mk
-  function recurring(P, mk) {
-    const win = new Set(lastMks(mk, 6)), g = {};
+  // výdavky zoskupené podľa obchodu; win = množina mesiacov 'YYYY-MM' (null = všetky)
+  function recGroups(P, win) {
+    const g = {};
     for (const id in P.F.tx) {
       const t = P.F.tx[id], c = CAT.cls(P, id), m = day(t).slice(0, 7);
-      if (t.off || c.ty !== 'exp' || !win.has(m)) continue;
+      if (t.off || c.ty !== 'exp' || (win && !win.has(m))) continue;
       const k = shopName(P.F, t), key = CAT.nrm(k);
-      (g[key] = g[key] || { name:k, cat:c.cat, p:[] }).p.push({ a:t.a, m, d:day(t), id });
+      (g[key] = g[key] || { key, name:k, cat:c.cat, p:[] }).p.push({ a:t.a, m, d:day(t), id });
     }
+    return Object.values(g);
+  }
+  // pravidelná platba: aspoň 2 mesiace, podobná suma (±15 %), najviac 2× mesačne
+  function recOf(o) {
+    const ms = new Set(o.p.map(x => x.m)); if (ms.size < 2) return null;
+    const am = o.p.map(x => x.a).sort((a, b) => a - b), med = am[Math.floor(am.length / 2)];
+    if (!o.p.every(x => Math.abs(x.a - med) <= Math.max(1, med * 0.15))) return null;   // podobná suma
+    const per = o.p.length / ms.size; if (per > 2) return null;                         // nie bežné nákupy
+    return { ms, med, per };
+  }
+  // kľúče obchodov (CAT.nrm), ktoré sú pravidelné platby kdekoľvek vo výpisoch
+  function recKeys(P) { return new Set(recGroups(P, null).filter(recOf).map(o => o.key)); }
+  function recurring(P, mk) {
     const out = [];
-    for (const o of Object.values(g)) {
-      const ms = new Set(o.p.map(x => x.m)); if (ms.size < 2) continue;
-      const am = o.p.map(x => x.a).sort((a, b) => a - b), med = am[Math.floor(am.length / 2)];
-      if (!o.p.every(x => Math.abs(x.a - med) <= Math.max(1, med * 0.15))) continue;   // podobná suma
-      const per = o.p.length / ms.size; if (per > 2) continue;                          // nie bežné nákupy
+    for (const o of recGroups(P, new Set(lastMks(mk, 6)))) {
+      const R = recOf(o); if (!R) continue;
+      const { ms, med, per } = R;
       const last = o.p.reduce((a, x) => x.d > a ? x.d : a, '');
       if (last.slice(0, 7) < addMk(mk, -1)) continue;                                    // už sa neplatí
       const mon = r2(med * per);
@@ -266,6 +308,6 @@ const SUM = (() => {
     return out.slice(0, 5);
   }
 
-  return { catAvg, insights, workTxt, addMk, lastMks, daily, dayTx, dow, recurring, workCost, bars, totals, cards, covDays, delta, cum, shops, biggest, shopName, donut, line, nice, dim, prevMk };
+  return { range, rangeCov, recKeys, catAvg, insights, workTxt, addMk, lastMks, daily, dayTx, dow, recurring, workCost, bars, totals, cards, covDays, delta, cum, shops, biggest, shopName, donut, line, nice, dim, prevMk };
 })();
 if (typeof module !== 'undefined') module.exports = SUM;
