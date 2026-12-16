@@ -649,6 +649,12 @@ body[data-part=home] #homeb,body.multi #homeb{opacity:0;pointer-events:none;tran
   <div class="shd" data-grab><button class="gb" id="py0" aria-label="Predchádzajúci rok"></button><h2 id="pyt"></h2><button class="gb" id="py1" aria-label="Ďalší rok"></button></div>
   <div class="mgrid" id="mg"></div>
 </div>
+<div class="sheet" id="sBon" role="dialog" aria-label="Úprava mesiaca podľa faktúry a bonus">
+  <div class="grab" data-grab><i></i></div>
+  <div class="shd" data-grab><span></span><h2 id="bt"></h2><span></span></div>
+  <div class="sbody" id="bb"></div>
+  <div class="sfoot"><button class="btn red" id="bclr">Vymazať</button><button class="btn blue" id="bok">Uložiť</button></div>
+</div>
 <div id="toast" role="status"></div>
 <input type="file" id="fi" style="display:none">
 
@@ -917,6 +923,7 @@ async function sync() {
       if (await ghPut(await encDoc(buildDoc()))) break;
       syDirty = true; syEtag = null;
     }
+    await syncBon();
     try { await syncFin(); fiErr = ''; } catch (e) { fiErr = navigator.onLine ? (e && e.message) || String(e) : ''; if (!navigator.onLine) throw e; }
     syLast = Date.now(); syErr = ''; if (TEMP()) try { sessionStorage.setItem(TMPK, String(syLast)); } catch (e) {}
   } catch (e) {
@@ -967,6 +974,55 @@ async function syncFin() {
     fiDirty = true; fiEtag = null;
   }
 }
+/* ---------- Bonusy: samostatný súbor bonusy.json (rovnaké šifrovanie, pri každom mesiaci vyhráva novšia zmena) ---------- */
+const BFILE = 'bonusy.json';
+let bnEtag = null, bnSha = null, bnDirty = false;
+function bonChanged() { if (!SY) return; bnDirty = true; clearTimeout(syT); syT = setTimeout(sync, 1200); }
+function bonDoc() {
+  const items = {}; for (const mk of new Set([...Object.keys(BON.b), ...Object.keys(BON.mod)])) items[mk] = { ts:BON.mod[mk] || 0, v:BON.b[mk] || null };
+  return { v:1, kind:'bonus', items };
+}
+// vráti { changed, newer }; pri prvom spojení (first) majú lokálne bonusy bez času prednosť pred „prázdnom“ na GitHube
+function bonMerge(doc, first) {
+  const it = doc && doc.items || {}; let changed = false, newer = false;
+  for (const mk of new Set([...Object.keys(BON.b), ...Object.keys(BON.mod), ...Object.keys(it)])) {
+    if (!isMk(mk)) continue;
+    const has = mk in BON.b || mk in BON.mod, lt = !has ? -1 : mk in BON.mod ? BON.mod[mk] : first ? -0.5 : 0;
+    const rt = mk in it ? +it[mk].ts || 0 : -1;
+    if (rt > lt) {
+      const v = normBonMonth(it[mk].v);
+      if (JSON.stringify(v) !== JSON.stringify(BON.b[mk] || null)) changed = true;
+      if (v) BON.b[mk] = v; else delete BON.b[mk]; if (rt > 0) BON.mod[mk] = rt;
+    } else if (lt > rt) newer = true;
+  }
+  if (changed) saveBon();
+  return { changed, newer };
+}
+async function ghPutB(txt) {
+  const body = { message:'sync bonusy', content:btoa(txt) }; if (bnSha) body.sha = bnSha;
+  const r = await fetch(ghURL(SY.repo, BFILE), { method:'PUT', headers:Object.assign(ghH(SY.token), { 'Content-Type':'application/json' }), body:JSON.stringify(body), cache:'no-store' });
+  if (r.status === 409 || r.status === 422) return false;
+  if (!r.ok) throw new Error(ghErr(r.status));
+  const j = await r.json(); bnSha = j.content && j.content.sha; bnEtag = null; return true;
+}
+async function syncBon() {
+  if (FINONLY) return;
+  for (let i = 0; i < 4; i++) {
+    const g = await ghGet(SY.repo, SY.token, i === 0 ? bnEtag : null, BFILE);
+    let push = bnDirty;
+    if (g.st === 200) {
+      bnSha = g.sha; bnEtag = g.tag; let doc = null;
+      try { doc = await decDoc(g.txt); } catch (e) { if (CK_OLD) try { doc = await decDoc(g.txt, CK_OLD); push = true; } catch (e2) {} }
+      if (!doc) throw new Error('Bonusy na GitHube sú zašifrované iným heslom.');
+      if (doc.kind !== 'bonus' || !doc.items) throw new Error('Súbor bonusy.json na GitHube nemá správny tvar.');
+      const r = bonMerge(doc, !BON.done); if (r.changed) onRemote(); push = push || r.newer;
+    } else if (g.st === 404) { bnSha = null; bnEtag = null; push = push || Object.keys(BON.b).length > 0 || Object.keys(BON.mod).length > 0; }
+    if (!push) break;
+    bnDirty = false;
+    if (await ghPutB(await encDoc(bonDoc()))) break;
+    bnDirty = true; bnEtag = null;
+  }
+}
 function onRemote() { renderAll(); if (openSh && typeof dKey !== 'undefined' && dKey && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#sDay'))) drawDay(); }
 async function syncConnect(repo, tok, pass) {
   repo = repo.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/\/+$/, '');
@@ -983,11 +1039,11 @@ async function syncConnect(repo, tok, pass) {
   const salt = g.st === 200 ? JSON.parse(g.txt).salt : b64e(crypto.getRandomValues(new Uint8Array(16)));
   const key = await deriveKey(pass, b64d(salt));
   if (g.st === 200) { try { await decDoc(g.txt, key); } catch (e) { throw new Error('Nesprávne heslo – nesedí s dátami, ktoré už sú na GitHube.'); } }
-  CK = key; syEtag = null; sySha = null; syErr = ''; fiEtag = null; fiSha = null; fiErr = ''; fiKey = false;
+  CK = key; syEtag = null; sySha = null; syErr = ''; fiEtag = null; fiSha = null; fiErr = ''; fiKey = false; bnEtag = null; bnSha = null;
   SY = { repo, token:tok, salt, key:b64e(await crypto.subtle.exportKey('raw', key)), done:false }; saveSY();
   await sync();
 }
-function syncOff() { SY = null; CK = null; syErr = ''; syLast = 0; syEtag = null; sySha = null; syPw = false; fiEtag = null; fiSha = null; fiErr = ''; fiKey = false; fiDirty = false; saveSY(); updSync(); }
+function syncOff() { SY = null; CK = null; syErr = ''; syLast = 0; syEtag = null; sySha = null; syPw = false; fiEtag = null; fiSha = null; fiErr = ''; fiKey = false; fiDirty = false; bnEtag = null; bnSha = null; bnDirty = false; saveSY(); updSync(); }
 const waitIdle = async () => { for (let i = 0; i < 100 && syBusy; i++) await new Promise(r => setTimeout(r, 100)); };
 
 /* ---------- Prihlásenie heslom z iného zariadenia ----------
@@ -1075,7 +1131,7 @@ async function loginPw(pass, remember) {
 async function logout() {
   if (SY) { await waitIdle(); if (syDirty || fiDirty) await sync(); }
   if (SY && (syDirty || fiDirty) && !confirm('Niektoré zmeny sa ešte neodoslali (asi nie je internet). Ak sa odhlásiš teraz, stratia sa. Odhlásiť aj tak?')) return;
-  try { [TMPK, KEY, SKEY, 'planovac-fin', 'planovac-fin-vzhlad', PKEY].forEach(k => { sessionStorage.removeItem(k); localStorage.removeItem(k); }); } catch (e) {}
+  try { [TMPK, KEY, SKEY, 'planovac-fin', 'planovac-fin-vzhlad', PKEY, BKEY].forEach(k => { sessionStorage.removeItem(k); localStorage.removeItem(k); }); } catch (e) {}
   if (UI.local) { delete UI.local; saveUI(); }
   location.reload();
 }
@@ -1232,6 +1288,34 @@ const cv = (c, mk) => byFrom(c.rh, mk) || { rate:0, soloB:0, fond:0 };   // sumy
 const odv = mk => byFrom(S.tax.hist, mk) || { zp:0, sp:0 };              // odvody platné v mesiaci
 const toM = s => { if (!s) return null; const [a, b] = s.split(':'); return +a * 60 + +b; };
 // null = čas nevyplnený, -1 = chybný čas, inak počet hodín
+/* ---------- Bonusy k mesiacu (nový kľúč planovac-bonus, dáta smien planovac-m sa nemenia) ----------
+   { b:{ 'YYYY-MM':{ <id práce>:{ a:bonus, n:poznámka, f:suma za odpracované podľa faktúry } } }, mod:{ 'YYYY-MM':čas zmeny } }
+   f (ak je) nahradí vypočítaný zárobok práce v mesiaci, bonus a sa pripočíta navrch. Platí všade, kde sa ráta zárobok
+   (Zárobok, Úvod, Prehľad vo Financiách, text na faktúru).
+   Synchronizuje sa do samostatného súboru bonusy.json – smeny.json ostáva bez zmeny. */
+const BKEY = 'planovac-bonus';
+function normBon(o) {
+  const n = { b:{}, mod:{} }; o = o && typeof o === 'object' ? o : {};
+  if (o.b && typeof o.b === 'object') for (const mk in o.b) { const r = normBonMonth(o.b[mk]); if (isMk(mk) && r) n.b[mk] = r; }
+  if (o.mod && typeof o.mod === 'object') for (const mk in o.mod) if (isMk(mk) && +o.mod[mk] > 0) n.mod[mk] = +o.mod[mk];
+  return n;
+}
+function normBonMonth(v) {
+  if (!v || typeof v !== 'object') return null; const r = {};
+  const r2 = x => Math.round(Math.min(999999, num(x)) * 100) / 100;
+  for (const id in v) {
+    const x = v[id]; if (!x || typeof x !== 'object') continue; const a = r2(x.a), f = r2(x.f);
+    if (a > 0 || f > 0) { const o = { a, n:String(x.n || '').slice(0, 80) }; if (f > 0) o.f = f; r[String(id).slice(0, 40)] = o; }
+  }
+  return Object.keys(r).length ? r : null;
+}
+let BON; try { BON = normBon(JSON.parse(ST.getItem(BKEY) || 'null')); } catch (e) { BON = normBon(null); }
+function saveBon(mk) {
+  if (mk) BON.mod[mk] = Date.now();
+  try { if (Object.keys(BON.b).length || Object.keys(BON.mod).length) ST.setItem(BKEY, JSON.stringify(BON)); else ST.removeItem(BKEY); } catch (e) { toast('Uloženie zlyhalo!'); }
+  if (mk) bonChanged();
+}
+const bonOf = mk => BON.b[mk] || {};
 function dayH(key) {
   const t = S.t[key]; if (!t) return null;
   const s = toM(t.s), e = toM(t.e); if (s == null || e == null) return null;
@@ -1254,6 +1338,13 @@ function stats(y, m, cutoff) {
     const tp = c.tips && t ? +t.tip || 0 : 0; if (tp) { p.tip += tp; R.tips += tp; }
   }
   S.cats.forEach(c => { const p = R.P[c.id], f = cv(c, mk).fond; if (f && p.d) { p.fd = f; p.m -= f; R.earn -= f; } });
+  // úprava podľa faktúry (len pre celý mesiac, nie „k dnešku“) a bonus navrch (patrí celému mesiacu)
+  R.bon = 0; R.adj = 0; const B = bonOf(mk);
+  for (const id in B) {
+    const x = B[id], p = R.P[id];
+    if (x.f && !cutoff) { const d = x.f - (p ? p.m : 0); if (p) { p.calc = p.m; p.fak = x.f; p.m = x.f; p.adj = d; } R.earn += d; R.adj += d; }
+    if (x.a) { if (p) { p.bon = x.a; p.m += x.a; } R.bon += x.a; R.earn += x.a; }
+  }
   const o = odv(mk); R.zp = o.zp; R.sp = o.sp; R.rz = Math.round(Math.max(0, R.earn) * S.tax.res) / 100; R.net = R.earn - o.zp - o.sp - R.rz;
   return R;
 }
@@ -1704,34 +1795,39 @@ function renderSum() {
       <div class="prog">${segs}</div></div>`;
   }
   h += `<div class="box3"><div class="card box"><div class="l">Prac. dni</div><b>${R.w}</b></div><div class="card box"><div class="l">Hodiny</div><b>${fmtH(R.hrs)} h</b></div><div class="card box"><div class="l">Tringelty</div><b>${R.tips ? '+ ' : ''}${fmt(R.tips)}</b></div></div>`;
-  h += `<div class="card lines"><div><span>Hrubý zárobok</span><span>${fmt(R.earn)}</span></div>` +
+  h += `<div class="card lines"><div><span>Hrubý zárobok${R.adj ? `<small class="mut" style="display:block;font-size:13px">úprava podľa faktúry ${R.adj > 0 ? '+' : '−'}${fmt(Math.abs(R.adj))}</small>` : ''}${R.bon ? `<small class="mut" style="display:block;font-size:13px">z toho bonus ${fmt(R.bon)}</small>` : ''}</span><span>${fmt(R.earn)}</span></div>` +
     (S.tax.on ? `<div class="minus"><span>Zdravotné + sociálne</span><span>−${fmt(R.zp + R.sp)}</span></div>${S.tax.res ? `<div class="minus"><span>Rezerva na daň ${fmtH(S.tax.res)} %</span><span>−${fmt(R.rz)}</span></div>` : ''}<div class="tot"><span>Čistý odhad</span><span${R.net < 0 ? ' style="color:var(--red)"' : ''}>${fmt(R.net)}</span></div>` : '') + '</div>';
   // priemer na odpracovaný deň: len práce (nie voľno/dovolenka), v aktuálnom mesiaci len dni do dneška,
   // hodinové dni bez vyplneného času sa nepočítajú (zárobok z nich ešte nie je známy); bez tringeltov
   {
     const fut = !cur && !past, B = cur ? stats(y, m, tk) : R; let ad = 0, ae = 0;
-    S.cats.forEach(c => { if (!c.work) return; const p = B.P[c.id]; ad += p.d - p.miss; ae += p.m; });
+    S.cats.forEach(c => { if (!c.work) return; const p = B.P[c.id]; ad += p.d - p.miss; ae += p.m - (p.bon || 0) - (p.adj || 0); });
     if (ad > 0) h += `<div class="card lines"><div><span>Priemer na odpracovaný deň${fut ? ' (plán)' : ''}</span><span>${fmt(ae / ad)}</span></div></div>`;
   }
-  const paid = S.cats.filter(c => R.P[c.id].d && (cv(c, mk).rate > 0 || R.P[c.id].tip > 0 || c.work));
+  const paid = S.cats.filter(c => (R.P[c.id].d && (cv(c, mk).rate > 0 || R.P[c.id].tip > 0 || c.work)) || R.P[c.id].bon || R.P[c.id].fak);
   paid.forEach(c => {
     const p = R.P[c.id], v = cv(c, mk), parts = [];
-    parts.push(c.pay === 'hour' ? `${p.d} ${dniW(p.d)} · ${fmtH(p.h)} h × ${fmt(v.rate)}` : `${p.d} × ${fmt(v.rate)}${tracks(c) ? ` · ${fmtH(p.h)} h` : ''}`);
+    if (p.d) parts.push(c.pay === 'hour' ? `${p.d} ${dniW(p.d)} · ${fmtH(p.h)} h × ${fmt(v.rate)}` : `${p.d} × ${fmt(v.rate)}${tracks(c) ? ` · ${fmtH(p.h)} h` : ''}`);
     if (p.solo) parts.push(`sám ${p.solo}×`); if (p.fd) parts.push(`fond −${fmt(p.fd)}`);
-    h += `<div class="jc" style="--h:${c.h}"><div style="min-width:0"><div class="nm">${esc(c.name)}</div><small>${parts.join(' · ')}</small>${p.tip ? `<small>tringelty navyše ${fmt(p.tip)}</small>` : ''}${p.miss ? `<small style="color:#ffb340">⚠ ${p.miss} ${dniW(p.miss)} bez času</small>` : ''}</div><div class="am">${fmt(p.m)}</div></div>`;
+    h += `<div class="jc" style="--h:${c.h}"><div style="min-width:0"><div class="nm">${esc(c.name)}</div><small>${parts.join(' · ')}</small>${p.fak ? `<small data-bon="${esc(c.id)}" style="cursor:pointer">podľa faktúry ${fmt(p.fak)} (vypočítané ${fmt(p.calc)}) ›</small>` : ''}${p.bon ? `<small data-bon="${esc(c.id)}" style="cursor:pointer">+ bonus ${fmt(p.bon)}${bonOf(mk)[c.id].n ? ' · ' + esc(bonOf(mk)[c.id].n) : ''} ›</small>` : ''}${p.tip ? `<small>tringelty navyše ${fmt(p.tip)}</small>` : ''}${p.miss ? `<small style="color:#ffb340">⚠ ${p.miss} ${dniW(p.miss)} bez času</small>` : ''}</div><div class="am">${fmt(p.m)}</div></div>`;
   });
-  const cp = S.cats.filter(c => R.P[c.id].d && c.work);
+  { const lost = Object.keys(bonOf(mk)).filter(id => !cat(id));   // bonus práce, ktorá bola medzitým zmazaná
+    lost.forEach(id => { const x = bonOf(mk)[id]; h += `<div class="card lines"><div data-bon="${esc(id)}" style="cursor:pointer"><span>Zmazaná práca${x.n ? ' · ' + esc(x.n) : ''}</span><span>${fmt((x.f || 0) + x.a)}</span></div></div>`; }); }
+  if (S.cats.some(c => c.work)) h += `<button class="lnk" data-bon="" style="align-self:flex-start;padding:0 4px">Upraviť podľa faktúry / pridať bonus</button>`;
+  const cp = S.cats.filter(c => (R.P[c.id].d || R.P[c.id].bon || R.P[c.id].fak) && c.work);
   if (cp.length) h += `<div class="sec">Kopírovať mesiac</div><div class="cpy">${cp.map(c => `<button class="chip" style="--h:${c.h}" data-mcp="${c.id}">${ICO.copy}${esc(c.name)}</button>`).join('')}</div>`;
   h += `<p class="note">${S.tax.on ? 'Odhad. Daň sa reálne platí raz ročne v daňovom priznaní.' : 'Hrubý odhad, bez daní a odvodov.'}</p>`;
   $('sum').innerHTML = h;
 }
 $('sum').addEventListener('click', e => {
   const b = e.target.closest('[data-mcp]'); if (b) { copyRich(monthText(b.dataset.mcp)); return; }
+  const bn = e.target.closest('[data-bon]'); if (bn) { openBon(bn.dataset.bon); return; }
   const mv = e.target.closest('[data-smv]'); if (mv) { V = new Date(V.getFullYear(), V.getMonth() + +mv.dataset.smv, 1); renderCal(); refreshSum(); }
 });
 function monthText(cid) {
   const y = V.getFullYear(), m = V.getMonth(), mk = mkOf(y, m), dim = new Date(y, m + 1, 0).getDate(), c = cat(cid), v = cv(c, mk), L = [MN[m]];
   let d0 = 0, h = 0, tip = 0, so = 0;
+  const bo = bonOf(mk)[cid] || {}, bonLine = bo.a ? 'Bonus' + (bo.n ? ' (' + bo.n + ')' : '') + ' = ' + eur(bo.a) : '', fakLine = bo.f ? 'Podľa faktúry = ' + eur(bo.f) : '';
   for (let d = 1; d <= dim; d++) {
     const key = k(y, m, d); if (S.days[key] !== cid) continue; d0++; L.push(copyText(key, true));
     const x = dayH(key); if (tracks(c) && x > 0) h += x;
@@ -1741,10 +1837,47 @@ function monthText(cid) {
     const e = c.pay === 'hour' ? v.rate * h : v.rate * d0, sb = so * v.soloB, fd = d0 && v.fond ? v.fond : 0;
     L.push('', (c.pay === 'hour' ? fmtH(h) + ' h' : d0 + ' ' + dniW(d0)) + ' = ' + eur(e) + (fd ? ' - ' + eur(fd) + '(fond)' : ''));
     if (sb) L.push('Sám ' + so + '× = ' + eur(sb));
-    L.push('Tringelt = ' + eur(tip), 'Celkovo = ' + eur(e + sb + tip - fd));
-  }
+    if (fakLine) L.push(fakLine);
+    L.push('Tringelt = ' + eur(tip));
+    if (bonLine) L.push(bonLine);
+    L.push('Celkovo = ' + eur((bo.f || e + sb - fd) + tip + (bo.a || 0)));
+  } else if (fakLine || bonLine) L.push('', ...[fakLine, bonLine].filter(Boolean));
   return L.join('\n');
 }
+
+/* ---------- Bonus k mesiacu: panel na pridanie / úpravu ---------- */
+let bMk = '', bId = '';
+function openBon(id) {
+  const y = V.getFullYear(), m = V.getMonth(), R = stats(y, m), jobs = S.cats.filter(c => c.work || c.id === id);
+  bMk = mkOf(y, m);
+  if (!id) id = (jobs.slice().sort((a, b) => R.P[b.id].d - R.P[a.id].d)[0] || {}).id || '';   // predvolene práca s najviac dňami
+  bId = id; const x = bonOf(bMk)[id] || { a:0, n:'' };
+  $('bt').textContent = MN[m] + ' ' + y;
+  const opts = jobs.map(c => `<option value="${esc(c.id)}"${c.id === id ? ' selected' : ''}>${esc(c.name)}${bonOf(bMk)[c.id] && c.id !== id ? ' (už upravená)' : ''}</option>`).join('')
+    + (cat(id) ? '' : `<option value="${esc(id)}" selected>Zmazaná práca</option>`);
+  const sv = v => v ? String(v).replace('.', ',') : '';
+  $('bb').innerHTML = `${jobs.length > 1 || !cat(id) ? `<div><div class="fl">Práca</div><select class="inp" id="bj">${opts}</select></div>` : ''}
+    <div><div class="fl">Suma za odpracované podľa faktúry (€)</div><input class="inp" id="bf" inputmode="decimal" placeholder="${R.P[id] ? fmtH(R.P[id].calc != null ? R.P[id].calc : R.P[id].m - (R.P[id].bon || 0)) : '0'}" value="${sv(x.f)}">
+      <p class="note" id="bfn" style="margin:6px 2px 0">Prázdne = počíta sa z dní a hodín${R.P[id] ? ' (' + fmt(R.P[id].calc != null ? R.P[id].calc : R.P[id].m - (R.P[id].bon || 0)) + ')' : ''}.</p></div>
+    <div><div class="fl">Bonus (€)</div><input class="inp" id="ba" inputmode="decimal" placeholder="0" value="${sv(x.a)}"></div>
+    <div><div class="fl">Poznámka k bonusu</div><input class="inp" id="bn" maxlength="80" placeholder="napr. koncoročný bonus" value="${esc(x.n)}"></div>
+    <p class="note" style="margin:0">Konečná suma = faktúra (alebo vypočítaná suma) + bonus. Platí v Zárobku, na Úvode, v Prehľade Financií aj v texte na faktúru.</p>`;
+  $('bclr').style.visibility = bonOf(bMk)[id] ? '' : 'hidden';
+  openSheet('sBon');
+}
+function setBon(mk, id, v) {
+  const r = Object.assign({}, bonOf(mk)); if (v) r[id] = v; else delete r[id];
+  if (Object.keys(r).length) BON.b[mk] = r; else delete BON.b[mk];
+}
+$('bb').addEventListener('change', e => { if (e.target.id === 'bj') openBon(e.target.value); });   // výber práce = úprava jej sumy
+$('bok').onclick = () => {
+  const r2 = v => Math.round(Math.min(999999, num(v)) * 100) / 100;
+  const a = r2($('ba').value), f = r2($('bf').value), n = $('bn').value.trim().slice(0, 80), to = $('bj') ? $('bj').value : bId;
+  if (!a && !f && !bonOf(bMk)[bId] && !bonOf(bMk)[to]) { closeSheet(); return; }
+  const v = a > 0 || f > 0 ? Object.assign({ a, n:a > 0 ? n : '' }, f > 0 ? { f } : {}) : null;
+  setBon(bMk, to, v); saveBon(bMk); closeSheet(); renderAll(); toast(v ? 'Uložené' : 'Úprava vymazaná');
+};
+$('bclr').onclick = () => { setBon(bMk, $('bj') ? $('bj').value : bId, null); saveBon(bMk); closeSheet(); renderAll(); toast('Úprava vymazaná'); };
 
 /* ---------- Kopírovanie ---------- */
 async function doCopy(tx) {
@@ -1970,7 +2103,7 @@ $('odv').addEventListener('change', e => {
 
 /* ---------- Záloha ---------- */
 async function exportData() {
-  const name = `planovac-zaloha-${todayKey()}.json`, txt = JSON.stringify(Object.assign({}, S, { lastExport:Date.now() }), null, 1);
+  const name = `planovac-zaloha-${todayKey()}.json`, txt = JSON.stringify(Object.assign({}, S, { lastExport:Date.now() }, Object.keys(BON.b).length ? { bonus:BON.b } : {}), null, 1);
   const done = () => { S.lastExport = Date.now(); save(); renderSet(); toast('Záloha vytvorená'); };
   try {
     const file = new File([txt], name, { type:'application/json' });
@@ -1986,6 +2119,11 @@ $('fi').onchange = async e => {
     if (!o || !Array.isArray(o.cats) || !o.days || typeof o.days !== 'object') throw new Error('Toto nie je záloha Plánovača smien.');
     if (!confirm(`Načítať zálohu (${o.cats.length} prác, ${Object.keys(o.days).length} označených dní)? Všetky súčasné dáta v tomto zariadení sa nahradia.`)) return;
     const keep = S.lastExport; S = normalize(o); if (!S.lastExport) S.lastExport = keep;
+    if (o.bonus && typeof o.bonus === 'object') {   // bonusy zo zálohy nahradia súčasné (staršie zálohy ich nemajú – vtedy ostanú)
+      const nb = normBon({ b:o.bonus }).b;
+      for (const mk of new Set([...Object.keys(BON.b), ...Object.keys(nb)])) { if (nb[mk]) BON.b[mk] = nb[mk]; else delete BON.b[mk]; BON.mod[mk] = Date.now(); }
+      saveBon(); bonChanged();
+    }
     save(); applyTheme(); renderAll(); toast('Záloha načítaná');
   } catch (err) { alert('Import zlyhal: ' + (err.message || err)); }
 };
