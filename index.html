@@ -2434,7 +2434,7 @@ function renderHome() {
   let h = `<div class="hmt"><div class="lt">${esc(date)}</div><button id="appb" aria-label="Nastavenia appky">${ICO_GEAR}</button></div><h1>${hi}</h1>`;
   if (!FINONLY) h += hmCar('s');
   h += hmCar('f');
-  if (!FINONLY && typeof VYL !== 'undefined') h += VYL.wg();
+  if (typeof VYL !== 'undefined') h += VYL.wg();
   if ((!FINONLY && HMO.s) || HMO.f) h += `<button class="hmnow" data-hmnow>Späť na ${MN[n.getMonth()].toLowerCase()}</button>`;
   $('hm').innerHTML = h;
 }
@@ -2532,7 +2532,7 @@ $('app').addEventListener('change', e => {
 pushSwipe($('pApp'));
 function showPart(p) {
   if (!PARTS.includes(p)) p = 'home';
-  if (FINONLY && (p === 'smeny' || p === 'vyl')) p = 'fin';
+  if (FINONLY && p === 'smeny') p = 'fin';
   if (p !== 'home' && needLogin()) p = 'home';
   if (p !== 'smeny') { if (openSh) closeSheet(); if (pushOpen) closePush(); if (multi) setMulti(false); }
   PART = p; document.body.dataset.part = p;
