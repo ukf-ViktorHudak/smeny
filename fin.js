@@ -1309,7 +1309,8 @@ const FIN = (() => {
   /* ---------- Záloha Financií do súboru ---------- */
   async function exportBk() {
     const d = new Date(), ds = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const ok = await shareFile(`financie-zaloha-${ds}.json`, JSON.stringify(FSYNC.backup(F), null, 1));
+    const bk = FSYNC.backup(F); if (typeof VYL !== 'undefined' && VYL.count()) bk.vylety = VYL.backup();   // výlety idú do tej istej zálohy
+    const ok = await shareFile(`financie-zaloha-${ds}.json`, JSON.stringify(bk, null, 1));
     if (!ok) return;
     F.lastExport = Date.now(); persist(); redraw(); toast('Záloha Financií vytvorená');
   }
@@ -1319,15 +1320,17 @@ const FIN = (() => {
   bi.onchange = async () => {
     const f = bi.files[0]; bi.value = ''; if (!f) return;
     try {
-      const o = FSYNC.restore(JSON.parse(await f.text()));
+      const o = FSYNC.restore(JSON.parse(await f.text())), vy = o.vylety; delete o.vylety;   // výlety (ak sú v zálohe) patria do planovac-vylety
       if (+o.schema > SCHEMA) throw new Error('Zálohu vytvorila novšia verzia appky. Zavri appku a otvor ju znova, aby sa aktualizovala.');
       const n = Object.keys(o.tx).length;
-      if (!confirm(`Načítať zálohu Financií (${cnt(n, 'pohyb', 'pohyby', 'pohybov')}, ${cnt(o.imp.length, 'import', 'importy', 'importov')})? Všetky súčasné Financie ${SY ? 'v tomto zariadení aj (cez synchronizáciu) v ostatných zariadeniach' : 'v tomto zariadení'} sa nahradia. Dáta smien sa nezmenia.`)) return;
+      const nv = vy && vy.trips && typeof vy.trips === 'object' ? Object.keys(vy.trips).length : 0;
+      if (!confirm(`Načítať zálohu Financií (${cnt(n, 'pohyb', 'pohyby', 'pohybov')}, ${cnt(o.imp.length, 'import', 'importy', 'importov')}${nv ? ', ' + cnt(nv, 'výlet', 'výlety', 'výletov') : ''})? Všetky súčasné Financie ${SY ? 'v tomto zariadení aj (cez synchronizáciu) v ostatných zariadeniach' : 'v tomto zariadení'} sa nahradia.${nv ? " Výlety sa tiež nahradia výletmi zo zálohy." : ""} Dáta smien sa nezmenia.`)) return;
       if (broken) { broken = false; snap = FSYNC.keyMap(F); }   // poškodené dáta sa nahrádzajú zálohou
       const keep = { mod:F.mod, fsync:F.fsync, lastExport:F.lastExport };
       F = norm(o); F.mod = keep.mod; if (keep.fsync) F.fsync = keep.fsync; else delete F.fsync;
       const le = Math.max(+o.lastExport || 0, +keep.lastExport || 0); if (le) F.lastExport = le; else delete F.lastExport;
       if (!persist()) return;
+      if (vy && typeof VYL !== 'undefined') try { VYL.restore(vy); } catch (e) { alert('Výlety zo zálohy sa nenačítali: ' + (e.message || e)); }
       last = null; initMonth(); redraw(); drawSum(); toast('Záloha Financií načítaná');
     } catch (e) { alert('Import zálohy zlyhal: ' + (e.message || e)); }
   };
@@ -1524,6 +1527,9 @@ const FIN = (() => {
     nav.addEventListener('click', e => { if (Date.now() - ptrAt < 500) return; const b = e.target.closest('.ftab'); if (b) setSub(+b.dataset.ftab); });
   })();
   addEventListener('resize', () => { if (PART === 'fin') { placeCap(); if (!fAnim) setFP(FP); } });
-  return { show, widget, setMonth, KEY:FKEY, SCHEMA, syncOk:() => !broken, syncDoc:() => FSYNC.build(F), syncMerge, syncDone };
+  // len čítanie pre Výlety (vylety.js): pohyby, ich mesačná kategória a zobrazovaný názov
+  const txs = () => F.tx;
+  const catName = id => { const c = F.tx[id] && CAT.cls(P, id); return c && c.cat ? catOf(c.cat).name : c ? TY[c.ty] || '' : ''; };
+  return { show, widget, setMonth, KEY:FKEY, SCHEMA, syncOk:() => !broken, syncDoc:() => FSYNC.build(F), syncMerge, syncDone, txs, catName, name:shown };
 })();
 if (PART === 'fin') FIN.show(); else if (PART === 'home') renderHome();   // widget Financií potrebuje FIN

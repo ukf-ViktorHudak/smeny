@@ -209,8 +209,8 @@ body.light #cap,body.light #fcap{background:rgba(0,0,0,.07)}
 /* ============ Hlavné menu a prepínanie častí (Smeny / Financie) ============ */
 body:not([data-part=smeny]) #views,body:not([data-part=smeny]) #tabs{opacity:0!important;pointer-events:none}
 #views{transition:opacity .25s}
-#home,#fin{position:fixed;inset:0;z-index:12;opacity:0;visibility:hidden;transition:opacity .25s,visibility 0s linear .25s}
-body[data-part=home] #home,body[data-part=fin] #fin{opacity:1;visibility:visible;transition:opacity .25s}
+#home,#fin,#vyl{position:fixed;inset:0;z-index:12;opacity:0;visibility:hidden;transition:opacity .25s,visibility 0s linear .25s}
+body[data-part=home] #home,body[data-part=fin] #fin,body[data-part=vyl] #vyl{opacity:1;visibility:visible;transition:opacity .25s}
 #home{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:calc(env(safe-area-inset-top) + 14px) calc(env(safe-area-inset-right) + 14px) calc(env(safe-area-inset-bottom) + 40px) calc(env(safe-area-inset-left) + 14px)}
 .appc{display:flex;align-items:center;gap:16px;width:100%;min-height:96px;padding:18px 16px 18px 18px;text-align:left;cursor:pointer;color:var(--tx);font:inherit;transition:transform .12s}
 .appc:active{transform:scale(.98)}
@@ -468,6 +468,7 @@ body.multi #toast{bottom:calc(env(safe-area-inset-bottom) + 150px)}
 /* ============ Dve appky: Úvod s widgetmi, vlastná farba Smien a Financií ============ */
 body[data-part=smeny]{--acc:#7B83FF}body.light[data-part=smeny]{--acc:#4F58D6}
 body[data-part=fin]{--acc:#22C3A6}body.light[data-part=fin]{--acc:#0B8A74}
+body[data-part=vyl]{--acc:#FF9F45}body.light[data-part=vyl]{--acc:#C2531A}
 body:not([data-part=smeny]) .glow{opacity:0;transition:opacity .25s}
 #home{background:radial-gradient(520px 520px at 0% 15%,hsla(235,80%,60%,calc(.24 * var(--glow))),transparent 70%),radial-gradient(520px 520px at 100% 80%,hsla(165,80%,45%,calc(.22 * var(--glow))),transparent 70%),var(--bg)}
 #fin{background:radial-gradient(560px 560px at -10% 10%,hsla(165,80%,45%,calc(.22 * var(--glow))),transparent 70%),radial-gradient(520px 520px at 110% 55%,hsla(190,80%,50%,calc(.14 * var(--glow))),transparent 70%),var(--bg)}
@@ -535,6 +536,69 @@ div.fstep{cursor:default}.fstep:last-child{border-bottom:0}.fstep .f{flex:1;disp
 .fedge{background:none;border:0;cursor:pointer;position:absolute;top:50%;transform:translateY(-50%);width:26px;height:44px;display:grid;place-items:center;color:var(--mut2);z-index:1;padding:0}
 .fedge.l{left:0}.fedge.r{right:0}.fedge svg{width:14px;height:14px}
 #today.hid{visibility:hidden}
+
+/* ============ Výlety (vylety.js) ============ */
+.wg.v{background:linear-gradient(150deg,#ffa24d,#c2531a)}
+#vyl{overflow:hidden;background:radial-gradient(560px 560px at -10% 10%,hsla(28,95%,55%,calc(.2 * var(--glow))),transparent 70%),radial-gradient(520px 520px at 110% 70%,hsla(12,85%,50%,calc(.12 * var(--glow))),transparent 70%),var(--bg)}
+.vv{position:absolute;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:calc(env(safe-area-inset-top) + 6px) calc(env(safe-area-inset-right) + 14px) calc(env(safe-area-inset-bottom) + 60px) calc(env(safe-area-inset-left) + 14px);touch-action:pan-y}
+#vVL{transition:transform .38s cubic-bezier(.2,.85,.25,1),opacity .38s}
+#vVD{background:inherit;transform:translateX(100%);visibility:hidden;transition:transform .38s cubic-bezier(.2,.85,.25,1),visibility 0s linear .38s;box-shadow:-10px 0 30px rgba(0,0,0,.25)}
+#vyl.det #vVD{transform:none;visibility:visible;transition:transform .38s cubic-bezier(.2,.85,.25,1)}
+#vyl.det #vVL{transform:translateX(-22%);opacity:.4}
+.vlst,.vpl{padding:0}
+.vsw{position:relative;overflow:hidden;border-bottom:1px solid var(--line)}.vsw:last-child{border-bottom:0}
+.vsw>.li{position:relative;z-index:1;background:var(--bg);padding:0 16px;border-bottom:0;touch-action:pan-y}
+body.light .vsw>.li{background:#fff}
+.vsw.gone{transition:height .22s,opacity .22s;opacity:0}
+.vsa{position:absolute;inset:0;display:flex;justify-content:flex-end}
+.vsa button{width:84px;border:0;color:#fff;font:inherit;font-size:13px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer}
+.vsa svg{width:22px;height:22px}.vsa .del{background:#FF3B30}.vsa .ed{background:#8E8E93}
+.vrow{min-height:66px;gap:12px}.vrow .nm{font-size:17px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vrow .s,.vtx .s,.vpi .s{font-size:13.5px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vrow .am{color:var(--tx);font-weight:600;font-variant-numeric:tabular-nums}
+.vfi{width:42px;height:42px;border-radius:13px;background:var(--c);color:#fff;display:grid;place-items:center;font-size:15px;font-weight:700;flex:none;letter-spacing:.02em}
+.ph .vfi{width:40px;height:40px}
+.btn.vnew,.fempty .btn{display:flex;align-items:center;justify-content:center;gap:8px}.btn.vnew svg,.vadd svg{width:20px;height:20px}
+.vedb{border:1px solid var(--glassB);background:var(--glass);color:var(--acc);font:inherit;font-size:15px;font-weight:600;border-radius:18px;padding:0 16px;min-height:36px;cursor:pointer}
+.vsub{margin:-8px 4px 2px;color:var(--mut);font-size:15px}
+#vtabs button{display:flex;align-items:center;justify-content:center;gap:6px}
+.vbadge{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--acc);color:#fff;font-size:12px;font-weight:700;display:inline-grid;place-items:center}
+#vtb{display:flex;flex-direction:column;gap:12px;touch-action:pan-y}
+.vhero{padding:16px}.vhr{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.vhr .k{font-size:14px;color:var(--mut);line-height:1.45}.vhr .k.r{text-align:right}.vhr .v{font-size:34px;font-weight:700;letter-spacing:-.02em;line-height:1.1;font-variant-numeric:tabular-nums}
+.vsplit{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--field);margin:14px 0 8px}
+.vsplit i,.vleg i{display:block;height:100%}.vsplit .p,.vleg .p{background:color-mix(in srgb,var(--acc) 45%,transparent)}.vsplit .o,.vleg .o{background:var(--acc)}
+.vleg{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13.5px;color:var(--mut)}.vleg span{display:flex;align-items:center;gap:6px}.vleg i{width:10px;height:10px;border-radius:3px}.vleg b{color:var(--tx);font-weight:600}
+.vcard{padding:14px 16px 8px}.vct{display:block;font-size:17px;margin-bottom:4px}
+.vcat{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:2px 12px;align-items:center;width:100%;padding:8px 0;background:none;border:0;color:var(--tx);font:inherit;text-align:left;cursor:pointer}
+.vcat .fci{grid-row:span 2}.vcat .n{font-size:15.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vcat .a{font-weight:600;font-variant-numeric:tabular-nums}
+.vcat .b{grid-column:2/4;height:6px;border-radius:3px;background:var(--field);overflow:hidden}.vcat .b i{display:block;height:100%;border-radius:3px;background:var(--acc)}
+.vdays{display:flex;align-items:flex-end;gap:3px;height:96px;margin-top:10px}
+.vdays i{flex:1;min-width:0;border-radius:4px 4px 2px 2px;background:color-mix(in srgb,var(--acc) 55%,transparent)}.vdays i.t{background:var(--acc)}.vdays i.f{background:var(--field)}
+.vdl{display:flex;justify-content:space-between;font-size:12.5px;color:var(--mut);margin:6px 0 6px}
+.vadd{display:flex;align-items:center;justify-content:center;gap:8px;width:100%}
+.vhint{margin-top:-4px}
+.vsec{display:flex;justify-content:space-between;text-transform:none;letter-spacing:0;font-size:14px;margin-top:6px}
+.vtx{min-height:58px}
+.vpq{padding:0 16px 8px}
+#sVP{height:calc(100% - env(safe-area-inset-top) - 24px)}
+#sVP .sbody{gap:10px}#sVP .sbody>*{flex-shrink:0}#sVP .sec{margin-top:4px}
+.vform .li.rel>.f{flex:1}
+.vpi{gap:12px;min-height:56px}.vpi .nm{font-size:15.5px}
+.vchk{width:26px;height:26px;border-radius:13px;border:2px solid var(--fieldB);display:grid;place-items:center;flex:none;color:transparent;transition:background .15s,border-color .15s}
+.vchk svg{width:15px;height:15px}.vpi.on .vchk{background:var(--acc);border-color:var(--acc);color:#fff}
+#vpok:disabled{opacity:.45}
+.vcinfo{display:flex;flex-direction:column;gap:2px;align-items:center;text-align:center;padding:2px 0 4px}.vcinfo b{font-size:26px;font-variant-numeric:tabular-nums}.vcinfo b.in{color:var(--green)}.vcinfo span{font-size:13.5px;color:var(--mut)}
+.vcl .li{gap:12px;min-height:52px}.vcl .li.on .nm{font-weight:700}.vcl .s{font-size:13px;color:var(--mut)}.vok{color:var(--acc);display:grid}.vok svg{width:20px;height:20px}
+.vform .li{gap:12px}.vform .li>.f{flex:0 0 auto;min-width:96px}.vform .inp{flex:1;text-align:right;border:0;background:none;padding:0;height:50px}.vform .inp.bad{color:var(--red)}
+.vform input[type=date]{-webkit-appearance:none;appearance:none;display:flex;justify-content:flex-end}
+.vhow{gap:8px}
+.vcols{display:flex;gap:12px;flex-wrap:wrap;padding:2px 4px}.vcols button{width:38px;height:38px;border-radius:12px;border:0;cursor:pointer}.vcols button.on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--tx)}
+.vferr{color:var(--red);font-size:14px;margin:0 4px;min-height:0}.vferr:empty{display:none}
+#pVF .btn{width:100%}
+#vtoast{position:absolute;left:14px;right:14px;bottom:calc(env(safe-area-inset-bottom) + 18px);max-width:532px;margin:0 auto;display:flex;align-items:center;gap:10px;padding:8px 8px 8px 16px;border-radius:16px;background:rgba(36,36,42,.96);color:#fff;z-index:5;box-shadow:0 10px 30px rgba(0,0,0,.4);transform:translateY(160%);transition:transform .28s cubic-bezier(.2,.85,.25,1)}
+#vtoast.on{transform:none}#vtoast span{flex:1;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#vtoast button{border:0;background:none;color:#FFB070;font:inherit;font-size:15px;font-weight:700;padding:0 12px;min-height:40px;cursor:pointer}
+@media (prefers-reduced-motion:reduce){#vVL,#vVD,#vtoast,.vsw.gone{transition:none!important}}
 /* tlačidlo Úvod vedľa spodnej lišty */
 #tabs{--bw:min(300px,calc(100% - 122px));width:var(--bw);left:calc(50% + 37px)}
 #ftabs{--bw:min(240px,calc(100% - 122px));width:var(--bw);left:calc(50% + 37px)}
@@ -544,7 +608,7 @@ div.fstep{cursor:default}.fstep:last-child{border-bottom:0}.fstep .f{flex:1;disp
 #homeb svg{width:22px;height:22px;color:var(--tx)}
 body[data-part=smeny] #homeb{left:calc(50% + 37px - min(300px,calc(100% - 122px)) / 2 - 74px)}
 body[data-part=fin] #homeb{left:calc(50% + 37px - min(240px,calc(100% - 122px)) / 2 - 74px)}
-body[data-part=home] #homeb,body.multi #homeb{opacity:0;pointer-events:none;transform:translateY(140%)}
+body[data-part=home] #homeb,body[data-part=vyl] #homeb,body.multi #homeb{opacity:0;pointer-events:none;transform:translateY(140%)}
 /* režim „iba Financie“: bez Úvodu a Smien, lišta Financií v strede */
 /* prihlásenie heslom na Úvode */
 .hlg{display:flex;flex-direction:column;gap:10px;padding:16px}.hlg b{font-size:17px}.hlg .s{color:var(--mut);font-size:14px}
@@ -635,6 +699,13 @@ body[data-part=home] #homeb,body.multi #homeb{opacity:0;pointer-events:none;tran
     <button class="ftab" data-ftab="0"></button>
     <button class="ftab" data-ftab="1"></button>
   </nav>
+</div>
+
+<!-- VÝLETY (obsah kreslí vylety.js) -->
+<div id="vyl" aria-label="Výlety" inert>
+  <section class="vv" id="vVL"><div class="wrap stack" id="vlist"></div></section>
+  <section class="vv" id="vVD" inert><div class="wrap stack" id="vdet"></div></section>
+  <div id="vtoast" role="status"><span></span><button>Späť</button></div>
 </div>
 
 <div id="selbar" aria-label="Výber dní">
@@ -939,6 +1010,7 @@ async function sync() {
       syDirty = true; syEtag = null;
     }
     await syncBon();
+    await syncVyl();
     try { await syncFin(); fiErr = ''; } catch (e) { fiErr = navigator.onLine ? (e && e.message) || String(e) : ''; if (!navigator.onLine) throw e; }
     syLast = Date.now(); syErr = ''; if (TEMP()) try { sessionStorage.setItem(TMPK, String(syLast)); } catch (e) {}
   } catch (e) {
@@ -1038,6 +1110,37 @@ async function syncBon() {
     bnDirty = true; bnEtag = null;
   }
 }
+/* ---------- Výlety: samostatný súbor vylety.json (rovnaké šifrovanie, pri každom výlete vyhráva novšia zmena) ---------- */
+const VFILE = 'vylety.json';
+let vlEtag = null, vlSha = null, vlDirty = false;
+function vylChanged() { if (!SY) return; vlDirty = true; clearTimeout(syT); syT = setTimeout(sync, 1200); }
+async function ghPutV(txt) {
+  const body = { message:'sync vylety', content:btoa(txt) }; if (vlSha) body.sha = vlSha;
+  const r = await fetch(ghURL(SY.repo, VFILE), { method:'PUT', headers:Object.assign(ghH(SY.token), { 'Content-Type':'application/json' }), body:JSON.stringify(body), cache:'no-store' });
+  if (r.status === 409 || r.status === 422) return false;
+  if (!r.ok) throw new Error(ghErr(r.status));
+  const j = await r.json(); vlSha = j.content && j.content.sha; vlEtag = null; return true;
+}
+async function syncVyl() {
+  if (typeof VYL === 'undefined' || FIN_HOLD) return;
+  if (!VYL.syncOk()) throw new Error('Uložené výlety v tomto zariadení sa nedajú prečítať, preto ich nesynchronizujem.');
+  for (let i = 0; i < 4; i++) {
+    const g = await ghGet(SY.repo, SY.token, i === 0 ? vlEtag : null, VFILE);
+    let push = vlDirty;
+    if (g.st === 200) {
+      vlSha = g.sha; vlEtag = g.tag; let doc = null;
+      try { doc = await decDoc(g.txt); } catch (e) { if (CK_OLD) try { doc = await decDoc(g.txt, CK_OLD); push = true; } catch (e2) {} }
+      if (!doc) throw new Error('Výlety na GitHube sú zašifrované iným heslom.');
+      if (doc.kind !== 'vylety' || !doc.items) throw new Error('Súbor vylety.json na GitHube nemá správny tvar.');
+      push = VYL.syncMerge(doc, VYL.first()).newer || push;
+    } else if (g.st === 404) { vlSha = null; vlEtag = null; push = push || VYL.has(); }
+    VYL.syncDone();
+    if (!push) break;
+    vlDirty = false;
+    if (await ghPutV(await encDoc(VYL.syncDoc()))) break;
+    vlDirty = true; vlEtag = null;
+  }
+}
 function onRemote() { renderAll(); if (openSh && typeof dKey !== 'undefined' && dKey && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#sDay'))) drawDay(); }
 async function syncConnect(repo, tok, pass) {
   repo = repo.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/\/+$/, '');
@@ -1054,11 +1157,11 @@ async function syncConnect(repo, tok, pass) {
   const salt = g.st === 200 ? JSON.parse(g.txt).salt : b64e(crypto.getRandomValues(new Uint8Array(16)));
   const key = await deriveKey(pass, b64d(salt));
   if (g.st === 200) { try { await decDoc(g.txt, key); } catch (e) { throw new Error('Nesprávne heslo – nesedí s dátami, ktoré už sú na GitHube.'); } }
-  CK = key; syEtag = null; sySha = null; syErr = ''; fiEtag = null; fiSha = null; fiErr = ''; fiKey = false; bnEtag = null; bnSha = null;
+  CK = key; syEtag = null; sySha = null; syErr = ''; fiEtag = null; fiSha = null; fiErr = ''; fiKey = false; bnEtag = null; bnSha = null; vlEtag = null; vlSha = null;
   SY = { repo, token:tok, salt, key:b64e(await crypto.subtle.exportKey('raw', key)), done:false }; saveSY();
   await sync();
 }
-function syncOff() { SY = null; CK = null; syErr = ''; syLast = 0; syEtag = null; sySha = null; syPw = false; fiEtag = null; fiSha = null; fiErr = ''; fiKey = false; fiDirty = false; bnEtag = null; bnSha = null; bnDirty = false; saveSY(); updSync(); }
+function syncOff() { SY = null; CK = null; syErr = ''; syLast = 0; syEtag = null; sySha = null; syPw = false; fiEtag = null; fiSha = null; fiErr = ''; fiKey = false; fiDirty = false; bnEtag = null; bnSha = null; bnDirty = false; vlEtag = null; vlSha = null; vlDirty = false; saveSY(); updSync(); }
 const waitIdle = async () => { for (let i = 0; i < 100 && syBusy; i++) await new Promise(r => setTimeout(r, 100)); };
 
 /* ---------- Prihlásenie heslom z iného zariadenia ----------
@@ -1146,7 +1249,7 @@ async function loginPw(pass, remember) {
 async function logout() {
   if (SY) { await waitIdle(); if (syDirty || fiDirty) await sync(); }
   if (SY && (syDirty || fiDirty) && !confirm('Niektoré zmeny sa ešte neodoslali (asi nie je internet). Ak sa odhlásiš teraz, stratia sa. Odhlásiť aj tak?')) return;
-  try { [TMPK, KEY, SKEY, 'planovac-fin', 'planovac-fin-vzhlad', 'planovac-fin-obdobie', PKEY, BKEY].forEach(k => { sessionStorage.removeItem(k); localStorage.removeItem(k); }); } catch (e) {}
+  try { [TMPK, KEY, SKEY, 'planovac-fin', 'planovac-fin-vzhlad', 'planovac-fin-obdobie', 'planovac-vylety', PKEY, BKEY].forEach(k => { sessionStorage.removeItem(k); localStorage.removeItem(k); }); } catch (e) {}
   if (UI.local) { delete UI.local; saveUI(); }
   location.reload();
 }
@@ -2259,7 +2362,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { re
 const UIKEY = 'planovac-ui';
 const UI = (() => { try { const o = JSON.parse(localStorage.getItem(UIKEY)); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } })();
 function saveUI() { try { localStorage.setItem(UIKEY, JSON.stringify(UI)); } catch (e) {} }
-const PARTS = ['home', 'smeny', 'fin'];
+const PARTS = ['home', 'smeny', 'fin', 'vyl'];
 // treba sa prihlásiť? (nikto tu nie je prihlásený, v prehliadači nie sú žiadne dáta a nezvolil „bez prihlásenia“)
 const needLogin = () => !SY && !UI.local && !foreignData();
 let PART = FINONLY ? 'fin' : needLogin() ? 'home' : PARTS.includes(UI.part) ? UI.part : 'home';
@@ -2329,6 +2432,7 @@ function renderHome() {
   let h = `<div class="hmt"><div class="lt">${esc(date)}</div><button id="appb" aria-label="Nastavenia appky">${ICO_GEAR}</button></div><h1>${hi}</h1>`;
   if (!FINONLY) h += hmCar('s');
   h += hmCar('f');
+  if (!FINONLY && typeof VYL !== 'undefined') h += VYL.wg();
   if ((!FINONLY && HMO.s) || HMO.f) h += `<button class="hmnow" data-hmnow>Späť na ${MN[n.getMonth()].toLowerCase()}</button>`;
   $('hm').innerHTML = h;
 }
@@ -2426,19 +2530,20 @@ $('app').addEventListener('change', e => {
 pushSwipe($('pApp'));
 function showPart(p) {
   if (!PARTS.includes(p)) p = 'home';
-  if (FINONLY && p === 'smeny') p = 'fin';
+  if (FINONLY && (p === 'smeny' || p === 'vyl')) p = 'fin';
   if (p !== 'home' && needLogin()) p = 'home';
   if (p !== 'smeny') { if (openSh) closeSheet(); if (pushOpen) closePush(); if (multi) setMulti(false); }
   PART = p; document.body.dataset.part = p;
   $('views').inert = $('tabs').inert = p !== 'smeny';
-  $('home').inert = p !== 'home'; $('fin').inert = p !== 'fin';
+  $('home').inert = p !== 'home'; $('fin').inert = p !== 'fin'; $('vyl').inert = p !== 'vyl';
   if (p === 'smeny') placeCap(tab);
   if (p === 'fin' && typeof FIN !== 'undefined') FIN.show();
+  if (p === 'vyl' && typeof VYL !== 'undefined') VYL.show();
   if (p === 'home') { HMO = { s:0, f:0 }; renderHome(); }   // Úvod vždy začína aktuálnym mesiacom
   if (!FINONLY && UI.part !== p) { UI.part = p; saveUI(); }   // v režime iba Financie sa nepamätá (planovac-ui je spoločné pre prehliadač)
 }
 document.addEventListener('click', e => {
-  const b = e.target.closest('[data-go]'); if (b) { if (b.dataset.mo != null) openMonth(b.dataset.go, +b.dataset.mo); showPart(b.dataset.go); return; }
+  const b = e.target.closest('[data-go]'); if (b) { if (b.dataset.mo != null) openMonth(b.dataset.go, +b.dataset.mo); showPart(b.dataset.go); if (b.dataset.vt && PART === 'vyl') VYL.open(b.dataset.vt); return; }
   if (e.target.closest('#appb')) { drawApp(); openPush('pApp'); checkLogin(); return; }
   const l = e.target.closest('[data-hl]'); if (!l) return;
   if (l.dataset.hl === 'local') { UI.local = 1; saveUI(); renderHome(); }
@@ -2468,5 +2573,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 <script src="fin-sum.js"></script>
 <script src="fin-lim.js"></script>
 <script src="fin.js"></script>
+<script src="vyl-core.js"></script>
+<script src="vylety.js"></script>
 </body>
 </html>
