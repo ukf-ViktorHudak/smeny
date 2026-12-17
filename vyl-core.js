@@ -88,6 +88,54 @@ const VYLC = (() => {
     return 'ost';
   }
 
+  /* ---------- Na kontrolu: návrhy platieb do výletu ----------
+     Platby z dní výletu a z 6 mesiacov pred odchodom, ktoré ešte nie sú v žiadnom výlete ani vyradené.
+     pick = predvybraná (platba kartou v dňoch výletu), inak ju musí zaškrtnúť používateľ.
+     kind(id) = typ pohybu z Financií (exp výdavok, ref vrátenie, own/sav/wd/inc/pend sa nenavrhujú). */
+  const SUB = /NETFLIX|SPOTIFY|APPLE\.COM|ITUNES|GOOGLE|YOUTUBE|HBO|DISNEY|ICLOUD|MICROSOFT|XBOX|PLAYSTATION|ADOBE|OPENAI|CHATGPT|ANTHROPIC|CLAUDE\.AI|PATREON|AUDIBLE|DEEZER|TIDAL|SKYLINK|VOYO|DAZN/;
+  const WEB = /ALZA|AMAZON|AMZN|ALIEXPRESS|TEMU|SHEIN|NOTINO|ZALANDO|ABOUT ?YOU|EBAY|MALL\.SK|DATART|NAY\.SK|WOLT|FOODORA|BOLT ?FOOD|PAYPAL/;
+  const INS = /CESTOVN|TRAVEL ?INS|POISTENIE ?CEST|ASSISTANCE/, RENT = /RENT ?A ?CAR|RENTALCARS|HERTZ|AVIS|SIXT|EUROPCAR|DISCOVER ?CARS|BUDGET RENT/;
+  const shopCat = t => { const s = flat(t.shop); for (const [c, rx] of SHOP) if (rx.test(s)) return c; return ''; };
+  const PRE_DAYS = 183;
+  function suggest(D, tid, TX, kind, today) {
+    const T = D.trips[tid]; if (!T) return [];
+    const taken = new Set(T.drop);
+    const R = [];                                                         // iné výlety: ich platby a dni
+    for (const id in D.trips) { const U = D.trips[id]; for (const x in U.tx) taken.add(x); if (id !== tid) R.push([U.from, U.to]); }
+    const f0 = dn(T.from), last = T.to < today ? T.to : today;
+    // opakované platby: rovnaký obchod a suma o 25 – 35 dní skôr alebo neskôr
+    const rep = {};
+    for (const id in TX) { const t = TX[id]; if (t.t === 'D' && t.shop) (rep[flat(t.shop) + '|' + t.a] = rep[flat(t.shop) + '|' + t.a] || []).push(dn(dayOf(t))); }
+    const monthly = t => (rep[flat(t.shop) + '|' + t.a] || []).some(x => { const g = Math.abs(x - dn(dayOf(t))); return g >= 25 && g <= 35; });
+    const out = [];
+    for (const id in TX) {
+      if (taken.has(id)) continue;
+      const t = TX[id], d = dayOf(t); if (!d || t.off) continue;
+      const ty = kind ? kind(id) : t.t === 'D' ? 'exp' : '';
+      if (d >= T.from && d <= last) {
+        let pick = false, why;
+        if (ty === 'ref') why = 'Vrátené peniaze';
+        else if (ty !== 'exp') continue;
+        else if (!t.card) { const atm = /VYBER|ATM|BANKOMAT/.test(flat(t.memo + ' ' + t.shop)); pick = atm; why = atm ? 'Výber hotovosti' : 'Prevod alebo trvalý príkaz, asi nesúvisí'; }
+        else {
+          const sc = shopCat(t), abroad = /ZAHR/.test(flat(t.memo)) || !!t.fcur;
+          if (sc && sc !== 'kav' && sc !== 'mdo' && sc !== 'vst' && sc !== 'nak') { pick = true; why = sc === 'hot' ? 'Výber hotovosti' : abroad ? 'Platba v cudzine' : 'V dňoch výletu'; }
+          else if (SUB.test(flat(t.shop))) why = 'Predplatné, asi nesúvisí';
+          else if (monthly(t)) why = 'Opakuje sa každý mesiac, asi nesúvisí';
+          else if (WEB.test(flat(t.shop))) why = 'Nákup cez internet?';
+          else { pick = true; why = abroad ? 'Platba v cudzine' : 'V dňoch výletu'; }
+        }
+        out.push({ id, t, d, g:pick ? 'in' : 'no', pick, why });
+      } else if (d < T.from && f0 - dn(d) <= PRE_DAYS && ty === 'exp' && !R.some(([a, b]) => d >= a && d <= b)) {
+        const s = flat(t.shop + ' ' + (t.card ? '' : t.memo)), sc = shopCat(t);
+        const why = sc === 'cesta' ? 'Letenka alebo lístok?' : sc === 'uby' ? 'Ubytovanie?' : INS.test(s) ? 'Cestovné poistenie?' : RENT.test(s) ? 'Požičanie auta?' : '';
+        if (why) out.push({ id, t, d, g:'pre', pick:false, why:'Pred cestou · ' + why[0].toLowerCase() + why.slice(1) });
+      }
+    }
+    const tm = x => x.d + (x.t.tm || '');
+    return out.sort((a, b) => a.g === 'pre' && b.g === 'pre' ? tm(b).localeCompare(tm(a)) : tm(a).localeCompare(tm(b)));
+  }
+
   /* ---------- Report výletu ---------- */
   // TX = pohyby z Financií (len čítanie), catName(id) = názov mesačnej kategórie pohybu, today = 'YYYY-MM-DD'
   // Odchádzajúca platba sa pripočíta, prichádzajúca (vrátenie, refundácia) odpočíta.
@@ -143,6 +191,6 @@ const VYLC = (() => {
     return norm({ trips:o.trips }).trips;
   }
 
-  return { TC, TCN, COLS, HOW, CURS, r2, dn, iso, len, dayOf, newId, normTrip, norm, state, order, autoCat, report, doc, merge, backup, restore };
+  return { TC, TCN, COLS, HOW, CURS, r2, dn, iso, len, dayOf, newId, normTrip, norm, state, order, autoCat, suggest, report, doc, merge, backup, restore };
 })();
 if (typeof module !== 'undefined') module.exports = VYLC;

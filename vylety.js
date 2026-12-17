@@ -57,6 +57,9 @@ const VYL = (() => {
   const catName = id => hasFin() ? FIN.catName(id) : '';
   const nameOf = t => hasFin() ? FIN.name(t) : t.shop;
   const rep = id => VYLC.report(D.trips[id], TX(), catName, today());
+  const cityOf = id => hasFin() && FIN.city ? FIN.city(id) : '';
+  const kindOf = id => hasFin() && FIN.kind ? FIN.kind(id) : '';
+  const sug = id => VYLC.suggest(D, id, TX(), kindOf, today());      // Na kontrolu
   const RM = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   // stav výletu do zoznamu: „deň 4 z 12“, „o 5 dní“, „12 dní“
   function stTxt(T, st) {
@@ -89,9 +92,9 @@ const VYL = (() => {
       let st = null;
       for (const { id, T, st:s } of L) {
         if (s !== st) { h += `${st ? '</div>' : ''}<div class="sec">${G[s]}</div><div class="list vlst">`; st = s; }
-        const R = rep(id);
+        const R = rep(id), nS = sug(id).length;
         h += `<div class="vsw" data-vt="${id}"><div class="vsa"><button class="ed" data-ved="${id}" tabindex="-1">${IC.pen}Upraviť</button><button class="del" data-vdel="${id}" tabindex="-1">${IC.trash}Zmazať</button></div>
-          <button class="li vrow" data-vopen="${id}"><span class="vfi" style="--c:${T.col}">${esc(ini(T.name))}</span><div class="f"><div class="nm">${esc(T.name)}</div><div class="s">${range(T)} · ${stTxt(T, s)}</div></div><div class="r am">${R.n ? fmt(R.total) : ''}</div>${ICO.chev}</button></div>`;
+          <button class="li vrow" data-vopen="${id}"><span class="vfi" style="--c:${T.col}">${esc(ini(T.name))}</span><div class="f"><div class="nm">${esc(T.name)}</div><div class="s">${range(T)} · ${stTxt(T, s)}</div></div><div class="r am">${R.n ? fmt(R.total) : ''}${nS ? `<span class="vbadge" title="Na kontrolu">${nS}</span>` : ''}</div>${ICO.chev}</button></div>`;
       }
       h += `</div><button class="btn blue vnew" data-vnew>${IC.plus}Nový výlet</button><p class="note">Potiahni výlet doľava a môžeš ho upraviť alebo zmazať.</p>`;
     }
@@ -101,19 +104,21 @@ const VYL = (() => {
   /* detail výletu */
   function drawDet() {
     const T = D.trips[cur]; if (!T) { closeDet(); return; }
-    const R = rep(cur);
+    const R = rep(cur), S = sug(cur);
     $('vdet').innerHTML = `<div class="ptop"><button class="back" data-vback>${ICO.l}Výlety</button><button class="vedb" data-ved="${cur}">Upraviť</button></div>
       <div class="ph"><span class="vfi" style="--c:${T.col}">${esc(ini(T.name))}</span><h1>${esc(T.name)}</h1></div>
       <p class="vsub">${range(T)} · ${dni(R.len)} · ${esc(T.how)}${T.cur !== 'EUR' ? ' · ' + T.cur : ''}</p>
-      <div class="seg fseg" id="vtabs" role="tablist">${['Prehľad', 'Platby'].map((n, i) => `<button role="tab" data-vtab="${i}" class="${i === tab ? 'on' : ''}" aria-selected="${i === tab}">${n}${i === 1 && R.n ? `<span class="vbadge">${R.n}</span>` : ''}</button>`).join('')}</div>
-      <div id="vtb">${tab === 0 ? sumHtml(T, R) : payHtml(T, R)}</div>`;
+      <div class="seg fseg" id="vtabs" role="tablist">${['Prehľad', 'Platby', 'Na kontrolu'].map((n, i) => `<button role="tab" data-vtab="${i}" class="${i === tab ? 'on' : ''}" aria-selected="${i === tab}">${n}${i === 1 && R.n ? `<span class="vbadge g">${R.n}</span>` : i === 2 && S.length ? `<span class="vbadge">${S.length}</span>` : ''}</button>`).join('')}</div>
+      <div id="vtb">${tab === 0 ? sumHtml(T, R, S) : tab === 1 ? payHtml(T, R) : revHtml(T, S)}</div>`;
   }
   const missNote = R => R.miss.length ? `<p class="note">${cnt(R.miss.length, 'platba už nie je', 'platby už nie sú', 'platieb už nie je')} vo Financiách (vymazané), preto sa nerátajú.</p>` : '';
-  function sumHtml(T, R) {
-    if (!R.n) return `<div class="card fempty">${IC.bag}<b>Zatiaľ tu nie sú platby</b><span>Pridaj letenky, ubytovanie a platby z dní výletu z importovaného výpisu.</span><button class="btn blue" data-vpick>${IC.plus}Pridať platby</button></div>` + missNote(R);
+  function sumHtml(T, R, S) {
+    const revBtn = S.length ? `<button class="btn blue" data-vtab="2">${IC.ok}Skontrolovať ${cnt(S.length, 'návrh', 'návrhy', 'návrhov')}</button>` : '';
+    if (!R.n) return `<div class="card fempty">${IC.bag}<b>Zatiaľ tu nie sú platby</b><span>${S.length ? 'Appka našla platby, ktoré môžu patriť k výletu. Pozri ich a zaškrtni, čo patrí.' : 'Pridaj letenky, ubytovanie a platby z dní výletu z importovaného výpisu.'}</span>${revBtn || `<button class="btn blue" data-vpick>${IC.plus}Pridať platby</button>`}</div>` + missNote(R);
     const pos = Math.max(0, R.pre) + Math.max(0, R.here) || 1, mx = Math.max(...R.cats.map(c => c[1]), 1);
     const right = R.st === 'run' ? `dnes ${fmt(R.today)}<br>${fmt(R.perDay)} na deň` : R.st === 'past' ? `${fmt(R.perDay)} na deň<br>${dni(R.len)}` : `začína ${stTxt(T, 'fut')}`;
-    let h = `<div class="card vhero"><div class="vhr"><div><div class="k">Spolu</div><div class="v">${fmt(R.total)}</div></div><div class="k r">${right}</div></div>
+    let h = S.length ? `<button class="vrevn" data-vtab="2"><span class="vbadge">${S.length}</span><span class="f">${cnt(S.length, 'nová platba čaká', 'nové platby čakajú', 'nových platieb čaká')} na kontrolu</span>${ICO.chev}</button>` : '';
+    h += `<div class="card vhero"><div class="vhr"><div><div class="k">Spolu</div><div class="v">${fmt(R.total)}</div></div><div class="k r">${right}</div></div>
       <div class="vsplit"><i class="p" style="width:${Math.max(0, R.pre) / pos * 100}%"></i><i class="o" style="width:${Math.max(0, R.here) / pos * 100}%"></i></div>
       <div class="vleg"><span><i class="p"></i>Pred cestou <b>${fmt(R.pre)}</b></span><span><i class="o"></i>Na mieste <b>${fmt(R.here)}</b></span></div></div>`;
     h += `<div class="card vcard"><b class="vct">Na čo</b>${R.cats.map(([c, a]) => `<button class="vcat" data-vcf="${c}">${tcIc(c)}<span class="n">${TCN[c]}</span><span class="a">${fmt(a)}</span><span class="b"><i style="width:${Math.max(0, a) / mx * 100}%"></i></span></button>`).join('')}</div>`;
@@ -136,7 +141,7 @@ const VYL = (() => {
     }
     for (const g of grp) {
       h += `<div class="sec vsec"><span>${g.k}</span><span>${fmt(VYLC.r2(g.s))}</span></div><div class="list vpl">` + g.L.map(it => {
-        const t = it.t, sub = [TCN[it.tc], it.ph !== 'on' ? dm(it.d) : t.tm, t.fcur ? money(t.fa, t.fcur) : ''].filter(Boolean).map(esc).join(' · ');
+        const t = it.t, sub = [TCN[it.tc], it.ph !== 'on' ? dm(it.d) : t.tm, cityOf(it.id), t.fcur ? money(t.fa, t.fcur) : ''].filter(Boolean).map(esc).join(' · ');
         return `<div class="vsw" data-vx="${it.id}"><div class="vsa"><button class="del" data-vdrop="${it.id}" tabindex="-1">${IC.trash}Vyradiť</button></div>
           <button class="li ftx vtx" data-vcat="${it.id}">${tcIc(it.tc)}<div class="f"><div class="nm">${esc(nameOf(t))}</div><div class="s">${sub}</div></div><div class="r am${t.t === 'C' ? ' in' : ''}">${t.t === 'C' ? '+' : '−'}${fmt(t.a)}</div></button></div>`;
       }).join('') + '</div>';
@@ -144,10 +149,44 @@ const VYL = (() => {
     return h + missNote(R);
   }
 
+  /* ---------- Na kontrolu ---------- */
+  let sel = {};                                                       // id → zaškrtnuté (inak podľa návrhu)
+  const isSel = x => x.id in sel ? sel[x.id] : x.pick;
+  // dôvod návrhu len keď niečo hovorí (názov skupiny už povie „V dňoch výletu“ a „Pred cestou“)
+  const why = x => x.why === 'V dňoch výletu' ? '' : x.g === 'pre' ? x.why.replace(/^Pred cestou · ./, m => m.slice(-1).toUpperCase()) : x.why;
+  function revHtml(T, S) {
+    if (!S.length) return `<div class="card fempty">${IC.ok}<b>Všetko skontrolované</b><span>${T.from > today() ? 'Letenky a ubytovanie kúpené vopred sa ukážu tu. Platby z dní výletu pribudnú po importe výpisu.' : 'Nové platby z dní výletu sa tu objavia po ďalšom importe výpisu vo Financiách.'}</span><button class="btn gray" data-vpick>${IC.plus}Pridať platbu z výpisu</button></div>`;
+    const G = [['in', 'V dňoch výletu'], ['pre', 'Pred cestou'], ['no', 'Asi nesúvisí']], n = S.filter(isSel).length;
+    let h = `<p class="note vhint">Zaškrtnuté pridáš do výletu. Nezaškrtnuté sa už nebudú navrhovať, ale nájdeš ich v Pridať platby.</p>`;
+    for (const [g, name] of G) {
+      const L = S.filter(x => x.g === g); if (!L.length) continue;
+      const all = L.every(isSel);
+      h += `<div class="sec vsec"><span>${name} · ${L.length}</span><button class="lnk vra" data-vra="${g}">${all ? 'Zrušiť všetky' : 'Vybrať všetky'}</button></div><div class="list">` + L.map(x => {
+        const t = x.t, on = isSel(x), sub = [dm(x.d) + (t.tm ? ' ' + t.tm : ''), cityOf(x.id), t.fcur ? money(t.fa, t.fcur) : ''].filter(Boolean).map(esc).join(' · ');
+        return `<button class="li ftx vpi vri${on ? ' on' : ''}" data-vr="${x.id}" aria-pressed="${on}"><span class="vchk">${IC.ok}</span><div class="f"><div class="nm">${esc(nameOf(t))}</div><div class="s">${sub}</div>${why(x) ? `<div class="vwhy">${esc(why(x))}</div>` : ''}</div><div class="r am${t.t === 'C' ? ' in' : ''}">${t.t === 'C' ? '+' : '−'}${fmt(t.a)}</div></button>`;
+      }).join('') + '</div>';
+    }
+    return h + `<button class="lnk vrmore" data-vpick>${IC.plus}Pridať inú platbu z výpisu</button><div class="vrbar"><button class="btn blue" data-vrok>${n ? `Pridať ${cnt(n, 'platbu', 'platby', 'platieb')} do výletu` : 'Hotovo, nič nepridať'}</button></div>`;
+  }
+  function drawRev() { const y = $('vVD').scrollTop; drawDet(); $('vVD').scrollTop = y; }
+  function revSave() {
+    const T = D.trips[cur]; if (!T) return;
+    const S = sug(cur); if (!S.length) return;
+    const id = cur, prevTx = Object.assign({}, T.tx), prevDrop = T.drop.slice();
+    let n = 0;
+    for (const x of S) { if (isSel(x)) { T.tx[x.id] = ''; n++; } else if (!T.drop.includes(x.id)) T.drop.push(x.id); }
+    sel = {};
+    if (!save(id)) return;
+    tab = n ? 0 : 2; redraw(); $('vVD').scrollTop = 0;
+    toastU(n ? `Pridané: ${cnt(n, 'platba', 'platby', 'platieb')}` : 'Návrhy skryté', () => { const U = D.trips[id]; if (!U) return; U.tx = prevTx; U.drop = prevDrop; save(id); tab = 2; redraw(); });
+  }
+
   /* ---------- Navigácia: zoznam ↔ detail ---------- */
-  function openTrip(id) {
+  // w = z widgetu: výlet, ktorý už neprebieha a čaká na kontrolu, sa otvorí rovno na Na kontrolu
+  function openTrip(id, w) {
     if (!D.trips[id]) return;
-    cur = id; tab = 0; drawDet(); $('vVD').scrollTop = 0;
+    const nS = sug(id).length;
+    cur = id; sel = {}; tab = nS && (!rep(id).n || (w && VYLC.state(D.trips[id], today()) !== 'run')) ? 2 : 0; drawDet(); $('vVD').scrollTop = 0;
     const v = $('vyl'); v.classList.add('det'); $('vVD').style.transform = ''; $('vVL').inert = true; $('vVD').inert = false;
   }
   function closeDet() {
@@ -155,7 +194,7 @@ const VYL = (() => {
     cur = null; drawList();
   }
   function setTab(i, dir) {
-    if (i === tab || i < 0 || i > 1) return;
+    if (i === tab || i < 0 || i > 2) return;
     tab = i; const y = $('vVD').scrollTop; drawDet(); $('vVD').scrollTop = Math.min(y, $('vtabs').offsetTop - 8);
     const b = $('vtb');
     if (dir && !RM()) { b.style.transition = 'none'; b.style.transform = `translateX(${dir * 36}%)`; b.style.opacity = '0'; b.offsetWidth;
@@ -257,7 +296,7 @@ const VYL = (() => {
     const pre = M.filter(x => x[2] < T.from && fromN - VYLC.dn(x[2]) <= 92).sort((a, b) => b[2].localeCompare(a[2]));
     const rest = M.filter(x => !inT.includes(x) && !pre.includes(x)).sort((a, b) => b[2].localeCompare(a[2]));
     const cap = q ? 200 : 40;
-    const row = ([id, t, d]) => `<button class="li ftx vpi${pick.has(id) ? ' on' : ''}" data-vp="${id}" aria-pressed="${pick.has(id)}"><span class="vchk">${IC.ok}</span><div class="f"><div class="nm">${esc(nameOf(t))}</div><div class="s">${[dm(d) + (t.tm ? ' ' + t.tm : ''), t.fcur ? money(t.fa, t.fcur) : '', T.drop.includes(id) ? 'vyradená' : ''].filter(Boolean).map(esc).join(' · ')}</div></div><div class="r am${t.t === 'C' ? ' in' : ''}">${t.t === 'C' ? '+' : '−'}${fmt(t.a)}</div></button>`;
+    const row = ([id, t, d]) => `<button class="li ftx vpi${pick.has(id) ? ' on' : ''}" data-vp="${id}" aria-pressed="${pick.has(id)}"><span class="vchk">${IC.ok}</span><div class="f"><div class="nm">${esc(nameOf(t))}</div><div class="s">${[dm(d) + (t.tm ? ' ' + t.tm : ''), cityOf(id), t.fcur ? money(t.fa, t.fcur) : '', T.drop.includes(id) ? 'vyradená' : ''].filter(Boolean).map(esc).join(' · ')}</div></div><div class="r am${t.t === 'C' ? ' in' : ''}">${t.t === 'C' ? '+' : '−'}${fmt(t.a)}</div></button>`;
     const sec = (n, A, c) => A.length ? `<div class="sec">${n}</div><div class="list">${A.slice(0, c || A.length).map(row).join('')}</div>${c && A.length > c ? `<p class="note">Ďalších ${A.length - c} – napíš názov obchodu alebo sumu.</p>` : ''}` : '';
     let h = sec(`V dňoch výletu (${range(T)})`, inT) + sec('Pred cestou (3 mesiace)', pre, q ? 200 : 60) + sec(q ? 'Ostatné' : 'Ostatné (najnovšie)', rest, cap);
     if (!L.length) h = `<div class="fempty">${IC.bag}<b>Žiadne platby na výber</b><span>${hasFin() && Object.keys(all).length ? 'Všetky platby už sú vo výlete.' : 'Najprv načítaj výpis z banky vo Financiách.'}</span></div>`;
@@ -309,6 +348,9 @@ const VYL = (() => {
     if (t.closest('[data-vback]')) { closeDet(); return; }
     const tb = t.closest('[data-vtab]'); if (tb) { const i = +tb.dataset.vtab; setTab(i, i > tab ? 1 : -1); return; }
     if (t.closest('[data-vpick]')) { openPick(); return; }
+    const vr = t.closest('[data-vr]'); if (vr) { const S = sug(cur), x = S.find(y => y.id === vr.dataset.vr); if (x) { sel[x.id] = !isSel(x); drawRev(); } return; }
+    const va = t.closest('[data-vra]'); if (va) { const L = sug(cur).filter(y => y.g === va.dataset.vra), on = !L.every(isSel); L.forEach(y => { sel[y.id] = on; }); drawRev(); return; }
+    if (t.closest('[data-vrok]')) { revSave(); return; }
     const dr = t.closest('[data-vdrop]'); if (dr) { const r = dr.closest('.vsw'); collapse(r, () => dropTx(dr.dataset.vdrop)); return; }
     const c = t.closest('[data-vcat]'); if (c) { openCat(c.dataset.vcat); return; }
     if (t.closest('[data-vcf]')) { setTab(1, 1); return; }
@@ -355,7 +397,7 @@ const VYL = (() => {
       G.x = Math.max(-G.row.offsetWidth, x); setX(G.row, G.x);
     } else if (G.mode === 'tab') {
       if (tab === 0 && dx > 0) { G.back = true; const el = $('vVD'); el.style.transition = 'none'; el.style.transform = `translateX(${dx}px)`; G.x = dx; return; }
-      G.back = false; const edge = tab === 1 && dx < 0, x = edge ? dx * .25 : dx, b = $('vtb');
+      G.back = false; const edge = tab === 2 && dx < 0, x = edge ? dx * .25 : dx, b = $('vtb');
       b.style.transition = 'none'; b.style.transform = `translateX(${x}px)`; b.style.opacity = String(1 - Math.min(.5, Math.abs(x) / 600)); G.x = x; G.edge = edge;
     }
   });
@@ -392,12 +434,17 @@ const VYL = (() => {
   // čísla len počas prebiehajúceho výletu, inak názov a počet výletov
   function wg() {
     const L = VYLC.order(D, today()), run = L.find(x => x.st === 'run');
-    let body;
+    let body, go = run ? run.id : '';
+    const nk = n => `${cnt(n, 'platba', 'platby', 'platieb')} na kontrolu`;
     if (run) {
-      const R = rep(run.id);
-      body = `<div class="row"><div><div class="k">${esc(run.T.name)} · deň ${R.day} z ${R.len}</div><div class="v">${fmt(R.total)}</div></div><div class="k">dnes ${fmt(R.today)}<br>${fmt(R.perDay)} na deň</div></div>`;
-    } else body = `<div class="k">${L.length ? cnt(L.length, 'výlet', 'výlety', 'výletov') : 'Zatiaľ žiadny výlet'}</div>`;
-    return `<button class="wg v" data-go="vyl"${run ? ` data-vt="${run.id}"` : ''}><div class="h"><span>${IC.plane}</span>Výlety${ICO.chev}</div>${body}</button>`;
+      const R = rep(run.id), n = sug(run.id).length;
+      body = `<div class="row"><div><div class="k">${esc(run.T.name)} · deň ${R.day} z ${R.len}</div><div class="v">${fmt(R.total)}</div></div><div class="k">dnes ${fmt(R.today)}<br>${fmt(R.perDay)} na deň</div></div>${n ? `<div class="k vwk">${nk(n)}</div>` : ''}`;
+    } else {
+      const w = L.map(x => [x, sug(x.id).length]).find(([, n]) => n);         // výlet, ktorý čaká na kontrolu
+      if (w) go = w[0].id;
+      body = `<div class="k">${L.length ? cnt(L.length, 'výlet', 'výlety', 'výletov') : 'Zatiaľ žiadny výlet'}</div>${w ? `<div class="k vwk">${esc(w[0].T.name)}: ${nk(w[1])}</div>` : ''}`;
+    }
+    return `<button class="wg v" data-go="vyl"${go ? ` data-vt="${go}"` : ''}><div class="h"><span>${IC.plane}</span>Výlety${ICO.chev}</div>${body}</button>`;
   }
 
   /* ---------- Rozhranie pre index.html ---------- */
@@ -420,6 +467,6 @@ const VYL = (() => {
     return Object.keys(trips).length;
   }
   const count = () => Object.keys(D.trips).length;
-  return { show, open:openTrip, wg, syncOk, syncDoc:() => VYLC.doc(D), syncMerge, syncDone, first:() => !D.done, has, backup, restore, count, KEY:VKEY };
+  return { show, open:id => openTrip(id, true), wg, syncOk, syncDoc:() => VYLC.doc(D), syncMerge, syncDone, first:() => !D.done, has, backup, restore, count, KEY:VKEY };
 })();
 if (PART === 'vyl') VYL.show(); else if (PART === 'home') renderHome();   // widget Výletov potrebuje VYL
