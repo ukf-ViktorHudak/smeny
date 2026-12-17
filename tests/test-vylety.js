@@ -1,0 +1,185 @@
+// Test: Výlety (fáza 1) – výpočty vo vyl-core.js (report, kategórie, sync) a obrazovky vo vylety.js:
+// widget na Úvode, nový výlet, pridanie platieb z výpisu, kategória, vyradenie potiahnutím + Späť,
+// prepínanie záložiek potiahnutím, úprava a zmazanie výletu, dáta Financií a smien sa nemenia.
+// Playwright, iPhone 13, tests/vzor-pohyby-ofx.xml (vymyslené pohyby, november 2026).
+// Dátum v prehliadači je pevne nastavený na 23. 11. 2026 (výlet 20. – 26. 11. práve prebieha, deň 4 zo 7).
+// Spustenie: v priečinku appky `python3 -m http.server 8765`, potom `node tests/test-vylety.js`.
+const { chromium, devices } = require('playwright');
+const V = require('../vyl-core.js');
+const res = []; const ok = (n, v, d) => { res.push(!!v); console.log((v ? 'OK  ' : 'ZLE ') + n + (v || d == null ? '' : ' :: ' + d)); };
+
+/* ---------- 1. Čisté funkcie (vyl-core.js) ---------- */
+{
+  const T = V.normTrip({ name:' Japonsko ', from:'2027-04-03', to:'2027-04-14', how:'Lietadlo', x:1, tx:{ a1:'', a2:'', a3:'uby', a4:'', a5:'', zz:'', 'BAD!':'' } });
+  ok('normTrip: orezaný názov, neznáme pole ostane, zlé id pohybu preč', T.name === 'Japonsko' && T.x === 1 && !('BAD!' in T.tx) && T.cur === 'EUR');
+  ok('normTrip: bez názvu alebo dátumu = neplatný', !V.normTrip({ name:'', from:'2027-01-01', to:'2027-01-02' }) && !V.normTrip({ name:'A', from:'2027-1-1', to:'2027-01-02' }));
+  ok('normTrip: prehodené dátumy sa otočia', V.normTrip({ name:'A', from:'2027-02-05', to:'2027-02-01' }).from === '2027-02-01');
+  const TX = { a1:{ d:'2027-01-18', t:'D', a:1012, shop:'QATAR AIRWAYS', card:1 }, a2:{ d:'2027-04-06', pd:'2027-04-05', t:'D', a:20, shop:'FAMILYMART SHIBUYA', card:1 },
+    a3:{ d:'2027-02-01', t:'D', a:400, shop:'BOOKING.COM', card:1 }, a4:{ d:'2027-04-05', t:'C', a:50, shop:'BOOKING.COM', card:1 }, a5:{ d:'2027-04-20', t:'D', a:10, shop:'HOBBY SHOP', card:1 } };
+  const R = V.report(T, TX, () => 'Ostatné', '2027-04-06');
+  ok('report: spolu = 1012 + 400 + 20 − 50 (vrátenie) + 10', R.total === 1392, R.total);
+  ok('report: pred cestou 1412, na mieste −20 (vrátenie) + 10 po návrate', R.pre === 1412 && R.here === -20 && R.post === 10, JSON.stringify([R.pre, R.here, R.post]));
+  ok('report: dátum platby (pd) rozhoduje o dni výletu', R.byDay[2] === -30, R.byDay.slice(0, 4));
+  ok('report: vymazaný pohyb sa neráta a je v miss', R.miss.join() === 'zz' && R.n === 5);
+  ok('report: prebieha, deň 4 z 12', R.st === 'run' && R.day === 4 && R.len === 12);
+  const cat = id => R.items.find(i => i.id === id).tc;
+  ok('autoCat: letenka, ručne Ubytovanie, obchod pri stanici = Káva a snacky, HOBBY ≠ vlak OBB', cat('a1') === 'cesta' && cat('a3') === 'uby' && cat('a2') === 'kav' && cat('a5') === 'ost');
+  ok('autoCat: benzín autom = cesta, inak miestna doprava', V.autoCat({ shop:'SHELL' }, 'Benzín', { how:'Auto' }) === 'cesta' && V.autoCat({ shop:'SHELL' }, 'Benzín', { how:'Lietadlo' }) === 'mdo');
+  ok('autoCat: reštaurácia podľa mesačnej kategórie', V.autoCat({ shop:'ICHIRAN' }, 'Reštaurácie', T) === 'jed');
+  ok('stav: budúci a minulý výlet', V.report(T, TX, null, '2027-03-01').st === 'fut' && V.report(T, TX, null, '2027-05-01').perDay === V.r2(-30 / 12));
+  // sync
+  const D = V.norm({ trips:{ v1aaaa:T }, mod:{ v1aaaa:100 } });
+  const doc = V.doc(D);
+  ok('sync doc: položka = výlet s časom', doc.kind === 'vylety' && doc.items.v1aaaa.ts === 100 && doc.items.v1aaaa.v.name === 'Japonsko');
+  const D2 = V.norm(null); let r = V.merge(D2, doc, true);
+  ok('sync: nové zariadenie prevezme výlet', r.changed && D2.trips.v1aaaa && D2.mod.v1aaaa === 100);
+  D2.trips.v1aaaa.name = 'Japonsko 2'; D2.mod.v1aaaa = 200; r = V.merge(D2, doc, false);
+  ok('sync: novšia lokálna zmena vyhrá a odošle sa', !r.changed && r.newer && D2.trips.v1aaaa.name === 'Japonsko 2');
+  r = V.merge(D, { items:{ v1aaaa:{ ts:300, v:null } } }, false);
+  ok('sync: zmazanie z iného zariadenia', r.changed && !D.trips.v1aaaa && D.mod.v1aaaa === 300);
+  const D3 = V.norm({ trips:{ v2bbbb:Object.assign({}, T, { name:'Lokálny' }) } }); r = V.merge(D3, { items:{} }, true);
+  ok('sync: prvé spojenie – lokálny výlet bez času sa odošle', r.newer && D3.trips.v2bbbb);
+  ok('záloha: restore vráti len platné výlety', Object.keys(V.restore({ trips:{ v3cccc:T, zle:{ name:'x' } } })).join() === 'v3cccc');
+}
+
+/* ---------- 2. Obrazovky ---------- */
+(async () => {
+  const b = await chromium.launch();
+  const errs = [];
+  const c = await b.newContext({ ...devices['iPhone 13'], serviceWorkers:'block', colorScheme:'dark' });
+  const p = await c.newPage(); p.on('dialog', d => d.accept()); p.on('pageerror', e => errs.push(e.message));
+  await p.clock.setFixedTime(new Date('2026-11-23T10:00:00'));
+  await p.goto('http://localhost:8765/'); await p.waitForTimeout(600);
+  if (await p.$('[data-hl=local]')) { await p.click('[data-hl=local]'); await p.waitForTimeout(400); }
+  await p.evaluate(() => showPart('fin')); await p.waitForTimeout(400);
+  await p.click('#fexp [data-fimp]'); await p.waitForTimeout(400);
+  const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#fimp [data-fpick]')]);
+  await fc.setFiles('tests/vzor-pohyby-ofx.xml'); await p.waitForTimeout(600); await p.click('#fimp [data-idone]'); await p.waitForTimeout(400);
+  await p.evaluate(() => showPart('home')); await p.waitForTimeout(400);
+  const before = await p.evaluate(() => [localStorage.getItem('planovac-m'), localStorage.getItem('planovac-fin')]);
+  const txt = sel => p.evaluate(s => { const e = document.querySelector(s); return e ? e.innerText.replace(/[\u00a0\u202f]/g, ' ') : ''; }, sel);
+  const VD = () => p.evaluate(() => JSON.parse(localStorage.getItem('planovac-vylety') || 'null'));
+  async function swipe(sel, dx, dy = 0) {
+    const r = await p.locator(sel).first().boundingBox(), x = r.x + r.width * (dx < 0 ? .75 : .25), y = r.y + Math.min(r.height / 2, 30);
+    await p.mouse.move(x, y); await p.mouse.down();
+    for (let i = 1; i <= 10; i++) { await p.mouse.move(x + dx * i / 10, y + dy * i / 10); await p.waitForTimeout(16); }
+    await p.mouse.up(); await p.waitForTimeout(450);
+  }
+
+  let t = await txt('#hm .wg.v');
+  ok('Úvod: widget Výlety bez výletu', /Výlety/.test(t) && /Zatiaľ žiadny výlet/.test(t), t);
+  await p.click('#hm .wg.v'); await p.waitForTimeout(400);
+  ok('Widget otvorí Výlety (prázdny zoznam)', await p.evaluate(() => document.body.dataset.part) === 'vyl' && /Zatiaľ žiadny výlet/.test(await txt('#vlist')));
+
+  // nový výlet
+  await p.click('#vlist [data-vnew]'); await p.waitForTimeout(450);
+  await p.click('#vfok'); await p.waitForTimeout(150);
+  ok('Formulár: bez názvu ukáže chybu', /Napíš názov/.test(await txt('#vferr')));
+  await p.fill('#vfn', 'Test výlet'); await p.fill('#vff', '2026-11-20'); await p.fill('#vft', '2026-11-18'); await p.click('#vfok'); await p.waitForTimeout(150);
+  ok('Formulár: koniec pred začiatkom ukáže chybu', /pred začiatkom/.test(await txt('#vferr')), await txt('#vferr'));
+  await p.fill('#vft', '2026-11-26'); await p.click('#pVF [data-vfh="Auto"]'); await p.click('#vfok'); await p.waitForTimeout(700);
+  ok('Vytvorenie: otvorí sa detail výletu', await p.evaluate(() => document.getElementById('vyl').classList.contains('det')) && /Test výlet/.test(await txt('#vdet h1')));
+  ok('Detail: 20. – 26. 11. 2026 · 7 dní · Auto', /20\. – 26\. 11\. 2026 · 7 dní · Auto/.test(await txt('#vdet .vsub')), await txt('#vdet .vsub'));
+  let d = await VD(); const vid = Object.keys(d.trips)[0];
+  ok('Uložené pod planovac-vylety s časom zmeny', vid && d.trips[vid].from === '2026-11-20' && d.mod[vid] > 0);
+
+  // pridanie platieb
+  await p.click('#vdet [data-vpick]'); await p.waitForTimeout(450);
+  const inTrip = await p.$$eval('#vpb .sec + .list', L => L[0] ? L[0].querySelectorAll('.vpi').length : 0);
+  ok('Pridať platby: sekcia V dňoch výletu má platby', inTrip > 3 && /V dňoch výletu/i.test(await txt('#vpb')), inTrip);
+  const ids = await p.$$eval('#vpb .vpi', L => L.slice(0, 3).map(e => e.dataset.vp));
+  for (const id of ids) await p.click(`#vpb [data-vp="${id}"]`);
+  await p.fill('#vpq', 'alza'); await p.waitForTimeout(250);
+  const alza = await p.$$eval('#vpb .vpi', L => L.map(e => e.dataset.vp));
+  ok('Hľadanie: ALZA sa nájde (a nič iné)', alza.length >= 1 && /alza/i.test(await txt('#vpb')) && !/LIDL|Lidl/.test(await txt('#vpb')), alza.length);
+  await p.click(`#vpb [data-vp="${alza[0]}"]`);
+  ok('Tlačidlo ukazuje počet: Pridať (4)', /Pridať \(4\)/.test(await txt('#vpok')), await txt('#vpok'));
+  await p.click('#vpok'); await p.waitForTimeout(500);
+  ok('Po pridaní: záložka Platby, 4 platby, odznak 4', (await p.$$('#vtb .vtx')).length === 4 && /Platby\s*4/.test(await txt('#vtabs')), await txt('#vtabs'));
+  const sum = await p.evaluate(ids => { const F = JSON.parse(localStorage.getItem('planovac-fin')); return Math.round(ids.reduce((s, id) => s + (F.tx[id].t === 'C' ? -1 : 1) * F.tx[id].a, 0) * 100) / 100; }, [...ids, alza[0]]);
+  await p.click('#vtabs [data-vtab="0"]'); await p.waitForTimeout(400);
+  t = await txt('#vtb .vhero');
+  ok('Prehľad: Spolu = súčet pridaných platieb', t.includes(sum.toLocaleString('sk-SK', { minimumFractionDigits:0, maximumFractionDigits:2 }).replace(/\u00a0/g, ' ')), `${sum} :: ${t}`);
+  ok('Prehľad: kategórie a dni', (await p.$$('#vtb .vcat')).length >= 1 && (await p.$$('#vtb .vdays i')).length === 7);
+
+  // záložky potiahnutím
+  await swipe('#vtb .vhero', -220); await p.waitForTimeout(250);
+  ok('Potiahnutie doľava: Prehľad → Platby', /Platby/.test(await txt('#vtabs .on')));
+  await swipe('#vtb .vsec', 220); await p.waitForTimeout(250);
+  ok('Potiahnutie doprava: Platby → Prehľad', /Prehľad/.test(await txt('#vtabs .on')));
+  await p.click('#vtabs [data-vtab="1"]'); await p.waitForTimeout(400);
+
+  // kategória
+  const first = await p.$eval('#vtb .vtx', e => e.dataset.vcat);
+  await p.click(`#vtb [data-vcat="${first}"]`); await p.waitForTimeout(450);
+  ok('Ťuknutie na platbu: panel s kategóriami', await p.evaluate(() => document.getElementById('sVC').classList.contains('on')) && /Automaticky/.test(await txt('#vcb')));
+  await p.click('#vcb [data-vc="uby"]'); await p.waitForTimeout(500);
+  d = await VD();
+  ok('Kategória Ubytovanie uložená pri platbe, panel sa zavrie', d.trips[vid].tx[first] === 'uby' && !(await p.evaluate(() => document.getElementById('sVC').classList.contains('on'))));
+  ok('Riadok ukazuje Ubytovanie', /Ubytovanie/.test(await txt(`#vtb [data-vcat="${first}"]`)));
+
+  // vyradenie potiahnutím
+  await swipe(`#vtb .vsw[data-vx="${first}"]`, -110); await p.waitForTimeout(200);
+  ok('Krátke potiahnutie: ukáže Vyradiť', await p.evaluate(id => document.querySelector(`#vtb .vsw[data-vx="${id}"]`).classList.contains('open'), first));
+  await p.click(`#vtb [data-vdrop="${first}"]`); await p.waitForTimeout(600);
+  ok('Vyradiť: 3 platby + toast so Späť', (await p.$$('#vtb .vtx')).length === 3 && /Vyradené/.test(await txt('#vtoast')) && await p.isVisible('#vtoast button'));
+  d = await VD();
+  ok('Vyradená platba je v zozname drop (už sa nenavrhne)', d.trips[vid].drop.includes(first) && !(first in d.trips[vid].tx));
+  await p.click('#vtoast button'); await p.waitForTimeout(400);
+  d = await VD();
+  ok('Späť vráti platbu aj s kategóriou', (await p.$$('#vtb .vtx')).length === 4 && d.trips[vid].tx[first] === 'uby' && !d.trips[vid].drop.includes(first));
+  const sec = await p.$eval('#vtb .vtx >> nth=1', e => e.dataset.vcat).catch(() => null) || await p.$$eval('#vtb .vtx', L => L[1].dataset.vcat);
+  await swipe(`#vtb .vsw[data-vx="${sec}"]`, -320); await p.waitForTimeout(500);
+  ok('Dlhé potiahnutie vyradí hneď', (await p.$$('#vtb .vtx')).length === 3);
+  await p.click('#vdet [data-vpick]'); await p.waitForTimeout(400);
+  ok('Vyradená platba sa dá ručne pridať späť (označená „vyradená“)', /vyradená/.test(await txt(`#vpb [data-vp="${sec}"]`)));
+  await p.click('#vpx'); await p.waitForTimeout(400);
+
+  // Úvod: widget prebiehajúceho výletu
+  await p.click('#vtabs [data-vtab="0"]'); await p.waitForTimeout(300);
+  await swipe('#vtb .vhero', 260); await p.waitForTimeout(400);
+  ok('Z Prehľadu potiahnutie doprava = späť na zoznam', !(await p.evaluate(() => document.getElementById('vyl').classList.contains('det'))) && /Práve prebieha/i.test(await txt('#vlist')));
+  await p.click('#vlist [data-go=home]'); await p.waitForTimeout(400);
+  t = await txt('#hm .wg.v');
+  ok('Widget počas výletu: názov, deň 4 zo 7, suma, dnes a na deň', /Test výlet · deň 4 z 7/.test(t) && /dnes/.test(t) && /na deň/.test(t), t);
+  await p.click('#hm .wg.v'); await p.waitForTimeout(600);
+  ok('Ťuknutie na widget otvorí rovno detail výletu', await p.evaluate(() => document.getElementById('vyl').classList.contains('det')));
+  await p.click('#vdet [data-vback]'); await p.waitForTimeout(450);
+
+  // úprava cez potiahnutie zložky
+  await swipe('#vlist .vsw', -150); await p.waitForTimeout(200);
+  ok('Potiahnutie zložky: Upraviť a Zmazať', await p.evaluate(() => document.querySelector('#vlist .vsw').classList.contains('open')));
+  await p.click('#vlist [data-ved]'); await p.waitForTimeout(450);
+  ok('Upraviť: formulár s vyplnenými údajmi', await p.inputValue('#vfn') === 'Test výlet' && await p.inputValue('#vff') === '2026-11-20');
+  await p.fill('#vfn', 'Test výlet 2'); await p.fill('#vft', '2026-11-27'); await p.click('#pVF [data-vfc="#1F9E6E"]'); await p.click('#vfok'); await p.waitForTimeout(500);
+  d = await VD();
+  ok('Úprava uložená (názov, koniec, farba), platby ostali', d.trips[vid].name === 'Test výlet 2' && d.trips[vid].to === '2026-11-27' && d.trips[vid].col === '#1F9E6E' && Object.keys(d.trips[vid].tx).length === 3);
+  ok('Zoznam ukazuje nový názov a 8 dní', /Test výlet 2/.test(await txt('#vlist')) && /deň 4 z 8/.test(await txt('#vlist')), await txt('#vlist'));
+
+  // zmazanie a Späť
+  await swipe('#vlist .vsw', -150); await p.waitForTimeout(200);
+  await p.click('#vlist [data-vdel]'); await p.waitForTimeout(500);
+  ok('Zmazať (potvrdené): zoznam prázdny, toast so Späť', /Zatiaľ žiadny výlet/.test(await txt('#vlist')) && /zmazaný/.test(await txt('#vtoast')));
+  d = await VD();
+  ok('Zmazaný výlet má čas zmeny (zmazanie sa zosynchronizuje)', !d.trips[vid] && d.mod[vid] > 0);
+  await p.click('#vtoast button'); await p.waitForTimeout(400);
+  ok('Späť vráti výlet', /Test výlet 2/.test(await txt('#vlist')));
+
+  // dáta Financií a smien sa nezmenili; sync dokument
+  const after = await p.evaluate(() => [localStorage.getItem('planovac-m'), localStorage.getItem('planovac-fin')]);
+  ok('planovac-m a planovac-fin sa nezmenili', after[0] === before[0] && after[1] === before[1]);
+  const sd = await p.evaluate(() => VYL.syncDoc());
+  ok('Sync dokument vylety.json: 1 výlet', sd.kind === 'vylety' && Object.keys(sd.items).length === 1);
+  ok('Záloha Financií: výlety sa dajú zálohovať a obnoviť', await p.evaluate(() => { const b = VYL.backup(); return VYL.restore(JSON.parse(JSON.stringify(b))) === 1; }));
+
+  // svetlý režim a malá obrazovka bez vodorovného posúvania
+  await p.evaluate(() => { S.theme = 'light'; applyTheme(); });
+  await p.click('#vlist [data-vopen]'); await p.waitForTimeout(500);
+  ok('Svetlý režim: detail bez vodorovného pretečenia', await p.evaluate(() => document.getElementById('vVD').scrollWidth <= document.getElementById('vVD').clientWidth + 1));
+  ok('Žiadne chyby v konzole', !errs.length, errs.join(' | '));
+
+  await b.close();
+  const n = res.filter(x => !x).length;
+  console.log(n ? `\n${n} z ${res.length} kontrol ZLYHALO` : `\nVšetkých ${res.length} kontrol prešlo`);
+  process.exit(n ? 1 : 0);
+})();
