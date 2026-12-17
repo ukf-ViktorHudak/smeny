@@ -1,4 +1,4 @@
-// Test: Výlety (fáza 1 a 2: Na kontrolu, mesto platby) – výpočty vo vyl-core.js (report, kategórie, sync) a obrazovky vo vylety.js:
+// Test: Výlety (fáza 1, 2: Na kontrolu, mesto platby, 3: hotovosť) – výpočty vo vyl-core.js (report, kategórie, sync) a obrazovky vo vylety.js:
 // widget na Úvode, nový výlet, pridanie platieb z výpisu, kategória, vyradenie potiahnutím + Späť,
 // prepínanie záložiek potiahnutím, úprava a zmazanie výletu, dáta Financií a smien sa nemenia.
 // Playwright, iPhone 13, tests/vzor-pohyby-ofx.xml (vymyslené pohyby, november 2026).
@@ -61,6 +61,23 @@ const res = []; const ok = (n, v, d) => { res.push(!!v); console.log((v ? 'OK  '
   ok('Na kontrolu: vrátenie nezaškrtnuté, výber z bankomatu zaškrtnutý, výplata sa nenavrhne', !sg('b10').pick && sg('b11').pick && /hotovosti/.test(sg('b11').why) && !sg('b12'));
   ok('Na kontrolu: platby vo výlete, vyradené, v inom výlete a po dnešku sa nenavrhnú', !sg('c1') && !sg('c2') && !sg('c3') && !sg('b14'));
   ok('Na kontrolu: skupiny V dňoch výletu / Pred cestou / Asi nesúvisí', S.filter(x => x.g === 'in').length === 3 && S.filter(x => x.g === 'pre').length === 3 && S.filter(x => x.g === 'no').length === 5, S.map(x => x.id + x.g).join());
+  // fáza 3: hotovosť
+  const H = V.normTrip({ name:'Srí Lanka', from:'2027-01-10', to:'2027-01-14', tx:{ a:'', b:'', c:'' },
+    cash:[{ id:'h1aaaa', a:3300, cur:'LKR', tc:'jed', d:'2027-01-11', n:'kari' }, { id:'zle', a:1, cur:'LKR', tc:'jed', d:'2027-01-11' }, { id:'h2bbbb', a:-5, cur:'EUR', tc:'jed', d:'2027-01-11' }, { id:'h3cccc', a:5, cur:'EUR', tc:'hot', d:'2027-01-12' }],
+    left:{ LKR:1650, EUR:0, x:1 }, rate:{ USD:0 } });
+  ok('normTrip: hotovosť – zlé id a záporná suma preč, kategória Výbery → Ostatné, prázdne ostalo a kurz preč', H.cash.length === 2 && H.cash[1].tc === 'ost' && JSON.stringify(H.left) === '{"LKR":1650}' && !H.rate);
+  const HX = { a:{ d:'2027-01-10', t:'D', a:10, fa:3300, fcur:'LKR', card:1, shop:'X' }, b:{ d:'2027-01-11', t:'D', a:50, shop:'', memo:'VYBER ATM' }, c:{ d:'2027-01-12', t:'D', a:20, shop:'HOTEL', card:1 } };
+  let HR = V.report(H, HX, null, '2027-01-20');
+  ok('Hotovosť: výber 50 €, rozpísané 10 € + 5 €, ostalo 5 € → nerozpísané 30 €', HR.cash.wd === 50 && HR.cash.spent === 15 && HR.cash.left === 5 && HR.cash.unit === 30, JSON.stringify(HR.cash));
+  ok('Hotovosť: spolu = 10 + 20 (karta) + 45 (výber − ostalo), nič dvakrát', HR.total === 75 && HR.cats.find(c => c[0] === 'hot')[1] === 30 && HR.cats.find(c => c[0] === 'jed')[1] === 10, HR.total);
+  ok('Hotovosť: kurz LKR z platby kartou výletu (3300 LKR = 10 €)', HR.rates.LKR.r === 330 && HR.rates.LKR.src === 'trip');
+  ok('Hotovosť: v Platbách ako položka s dňom', HR.items.some(i => i.cash && i.id === 'h1aaaa' && i.s === 10 && i.ph === 'on'));
+  const H2 = Object.assign({}, H, { tx:{ c:'' }, left:null, cash:[{ id:'h4dddd', a:6600, cur:'LKR', tc:'jed', d:'2027-01-11' }, { id:'h5eeee', a:100, cur:'USD', tc:'nak', d:'2027-01-12' }] });
+  HR = V.report(V.normTrip(H2), HX, null, '2027-01-20');
+  ok('Hotovosť z domu (bez výberu): ráta sa minuté, kurz z inej platby kartou', HR.cash.wd === 0 && HR.cash.spent === 20 && HR.total === 40 && HR.rates.LKR.src === 'card', JSON.stringify([HR.cash, HR.total]));
+  ok('Hotovosť: bez kurzu USD sa nepočíta a hlási sa', HR.cash.norate.join() === 'USD' && !HR.items.some(i => i.id === 'h5eeee'));
+  HR = V.report(V.normTrip(Object.assign({}, H2, { rate:{ USD:1.25 } })), HX, null, '2027-01-20');
+  ok('Hotovosť: ručný kurz USD (1 € = 1,25 USD) → 80 €', HR.cash.spent === 100 && !HR.cash.norate.length && HR.rates.USD.src === 'man');
   // mesto platby kartou (fin-ofx.js)
   const O = require('../fin-ofx.js'), NM = (c, d) => ({ NAME:`400000******0000 ${c} HUDAK JOZEF ${d} 10:00:00 8240.00LKR SHOP` });
   ok('Mesto: meno držiteľa sa zistí zo súboru (viac miest)', O.cities([NM('NUWARA ELIYA', '20261101'), NM('KANDY', '20261102'), { NAME:'NIEKTO' }], '').join('|') === 'NUWARA ELIYA|KANDY|');
@@ -195,6 +212,51 @@ const res = []; const ok = (n, v, d) => { res.push(!!v); console.log((v ? 'OK  '
   await p.click('#vtb [data-vrok]'); await p.waitForTimeout(500);
   await p.click('#vtabs [data-vtab="2"]'); await p.waitForTimeout(300);
   ok('Všetko skontrolované: prázdny stav', /Všetko skontrolované/.test(await txt('#vtb')));
+
+  // hotovosť
+  await p.click('#vtabs [data-vtab="0"]'); await p.waitForTimeout(300);
+  const tot0 = await p.evaluate(id => VYLC.report(JSON.parse(localStorage.getItem('planovac-vylety')).trips[id], FIN.txs(), FIN.catName, '2026-11-23').total, vid);
+  await p.click('#vtabs [data-vtab="1"]'); await p.waitForTimeout(300);
+  await p.click('#vtb [data-vcash]'); await p.waitForTimeout(450);
+  ok('Hotovosť: panel s eurami a kategóriami', await p.evaluate(() => document.getElementById('sVH').classList.contains('on')) && /Suma v eurách/.test(await txt('#vhconv')) && /Jedlo/.test(await txt('#vhb')));
+  await p.click('#vhok'); await p.waitForTimeout(200);
+  ok('Hotovosť: bez sumy chyba', /Zadaj sumu/.test(await txt('#vherr')));
+  await p.fill('#vha', '12,50'); await p.click('#vhb [data-vhtc="kav"]'); await p.fill('#vhn', 'langoš'); await p.click('#vhok'); await p.waitForTimeout(500);
+  d = await VD(); let hc = d.trips[vid].cash || [];
+  ok('Hotovosť uložená vo výlete (12,5 € · Káva · poznámka · dnešný deň)', hc.length === 1 && hc[0].a === 12.5 && hc[0].cur === 'EUR' && hc[0].tc === 'kav' && hc[0].n === 'langoš' && hc[0].d === '2026-11-23', JSON.stringify(hc));
+  ok('Hotovosť v Platbách: riadok „langoš · Hotovosť“', /langoš/.test(await txt('#vtb')) && /Hotovosť/.test(await txt(`#vtb [data-vhed="${hc[0].id}"]`)));
+  let tot1 = await p.evaluate(id => VYLC.report(JSON.parse(localStorage.getItem('planovac-vylety')).trips[id], FIN.txs(), FIN.catName, '2026-11-23').total, vid);
+  ok('Hotovosť bez výberu z bankomatu zvýši Spolu o 12,50 €', Math.abs(tot1 - tot0 - 12.5) < 0.001, [tot0, tot1]);
+  // cudzia mena bez kurzu → zadať kurz
+  await p.click('#vtb [data-vcash]'); await p.waitForTimeout(450);
+  await p.selectOption('#vhc', 'CZK'); await p.waitForTimeout(150);
+  ok('CZK bez platby kartou: „Chýba kurz – zadať“', /Chýba kurz pre CZK/.test(await txt('#vhconv')));
+  await p.fill('#vha', '500'); await p.click('#vhconv [data-vrate]'); await p.waitForTimeout(250);
+  await p.fill('#vhr', '25'); await p.click('#vhok'); await p.waitForTimeout(300);
+  ok('Po zadaní kurzu späť v platbe: 500 CZK ≈ 20 €', /≈\s*20(,00)?\s*€/.test(await txt('#vhconv')) && await p.inputValue('#vha') === '500', await txt('#vhconv'));
+  await p.click('#vhok'); await p.waitForTimeout(500);
+  d = await VD(); hc = d.trips[vid].cash;
+  ok('Uložený ručný kurz a platba v CZK', d.trips[vid].rate && d.trips[vid].rate.CZK === 25 && hc.length === 2 && hc[1].cur === 'CZK' && hc[1].a === 500);
+  // úprava a zmazanie potiahnutím
+  await p.click(`#vtb [data-vhed="${hc[0].id}"]`); await p.waitForTimeout(450);
+  ok('Ťuknutie otvorí úpravu s hodnotami', await p.inputValue('#vha') === '12,5' && /Uložiť/.test(await txt('#vhok')));
+  await p.fill('#vha', '15'); await p.click('#vhok'); await p.waitForTimeout(500);
+  d = await VD();
+  ok('Úprava uložená (15 €), počet ostal 2', d.trips[vid].cash.length === 2 && d.trips[vid].cash.find(x => x.id === hc[0].id).a === 15);
+  await swipe(`#vtb .vsw[data-vh="${hc[1].id}"]`, -320); await p.waitForTimeout(500);
+  d = await VD();
+  ok('Dlhé potiahnutie zmaže platbu v hotovosti, toast so Späť', d.trips[vid].cash.length === 1 && /Zmazané/.test(await txt('#vtoast')));
+  await p.click('#vtoast button'); await p.waitForTimeout(400);
+  d = await VD();
+  ok('Späť vráti platbu v hotovosti', d.trips[vid].cash.length === 2);
+  // Prehľad: karta Hotovosť a Ostalo mi
+  await p.click('#vtabs [data-vtab="0"]'); await p.waitForTimeout(300);
+  ok('Prehľad: karta Hotovosť (rozpísané 35 €)', /Hotovosť/.test(await txt('#vtb .vcash')) && /Rozpísané platby\s*35(,00)?\s*€/.test(await txt('#vtb .vcash')), await txt('#vtb .vcash'));
+  await p.click('#vtb [data-vleft]'); await p.waitForTimeout(450);
+  await p.selectOption('#vhc', 'EUR'); await p.fill('#vha', '10'); await p.click('#vhok'); await p.waitForTimeout(500);
+  d = await VD();
+  ok('Ostalo mi: uložené 10 € a ukázané v karte', d.trips[vid].left && d.trips[vid].left.EUR === 10 && /Ostalo ti\s*10(,00)?\s*€/.test(await txt('#vtb .vcash')));
+  ok('Ostalo bez výberu z bankomatu Spolu neznižuje (ráta sa minuté)', Math.abs(await p.evaluate(id => VYLC.report(JSON.parse(localStorage.getItem('planovac-vylety')).trips[id], FIN.txs(), FIN.catName, '2026-11-23').total, vid) - tot0 - 35) < 0.001);
   await p.click('#vdet [data-vback]'); await p.waitForTimeout(450);
 
   // úprava cez potiahnutie zložky

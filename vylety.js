@@ -38,6 +38,8 @@ const VYL = (() => {
   const HUE = { cesta:210, uby:265, jed:22, kav:38, mdo:190, vst:320, nak:150, hot:95, ost:-1 };
   const tcIc = c => { const h = HUE[c]; const ic = IC[(VYLC.TC.find(x => x[0] === c) || [])[2]] || IC.dots; return `<span class="fci${h >= 0 ? '' : ' gray'}"${h >= 0 ? ` style="--h:${h}"` : ''}>${ic}</span>`; };
   const TCN = VYLC.TCN;
+  // sumy vo Výletoch: celé eurá bez centov, inak vždy dve desatinné (23,90 €, nie 23,9 €)
+  const fmt = n => { const x = Math.round(n * 100) / 100; return x.toLocaleString('sk-SK', { style:'currency', currency:'EUR', minimumFractionDigits:Number.isInteger(x) ? 0 : 2, maximumFractionDigits:2 }); };
   const today = () => VYLC.iso(new Date());
   const dm = s => `${+s.slice(8, 10)}. ${+s.slice(5, 7)}.`;
   function range(T) {
@@ -79,8 +81,12 @@ const VYL = (() => {
     <div class="sheet" id="sVC" role="dialog" aria-label="Platba vo výlete">
       <div class="grab" data-grab><i></i></div><div class="shd" data-grab><h2 id="vch"></h2></div>
       <div class="sbody" id="vcb"></div>
-      <div class="sfoot"><button class="btn red" id="vcdrop">Vyradiť z výletu</button><button class="btn blue" id="vcok">Hotovo</button></div></div>`);
-  sheetDrag($('sVP')); sheetDrag($('sVC')); pushSwipe($('pVF'));
+      <div class="sfoot"><button class="btn red" id="vcdrop">Vyradiť z výletu</button><button class="btn blue" id="vcok">Hotovo</button></div></div>
+    <div class="sheet" id="sVH" role="dialog" aria-label="Hotovosť">
+      <div class="grab" data-grab><i></i></div><div class="shd" data-grab><h2 id="vhh">Hotovosť</h2></div>
+      <div class="sbody" id="vhb"></div>
+      <div class="sfoot"><button class="btn gray" id="vhx">Zrušiť</button><button class="btn blue" id="vhok">Pridať</button></div></div>`);
+  sheetDrag($('sVP')); sheetDrag($('sVC')); sheetDrag($('sVH')); pushSwipe($('pVF'));
 
   let cur = null, tab = 0;
   /* zoznam výletov */
@@ -111,6 +117,17 @@ const VYL = (() => {
       <div class="seg fseg" id="vtabs" role="tablist">${['Prehľad', 'Platby', 'Na kontrolu'].map((n, i) => `<button role="tab" data-vtab="${i}" class="${i === tab ? 'on' : ''}" aria-selected="${i === tab}">${n}${i === 1 && R.n ? `<span class="vbadge g">${R.n}</span>` : i === 2 && S.length ? `<span class="vbadge">${S.length}</span>` : ''}</button>`).join('')}</div>
       <div id="vtb">${tab === 0 ? sumHtml(T, R, S) : tab === 1 ? payHtml(T, R) : revHtml(T, S)}</div>`;
   }
+  const rateNote = R => R.cash.norate.length ? `<button class="vrevn vwarn" data-vrate="${R.cash.norate[0]}"><span class="f">Chýba kurz pre ${R.cash.norate.join(', ')}. Hotovosť v tejto mene sa zatiaľ neráta – ťukni a zadaj kurz.</span>${ICO.chev}</button>` : '';
+  // karta Hotovosť v Prehľade: vybraté, rozpísané, ostalo, nerozpísané
+  function cashCard(T, R) {
+    const C = R.cash; if (!C.has && T.cur === 'EUR') return '';
+    const used = C.spent + C.left, w = Math.max(C.wd, used, 0.01);
+    const L = [['Vybraté z bankomatu', C.wd], ['Rozpísané platby', C.spent], ['Ostalo ti', C.left], ['Nerozpísané', C.unit]].filter(([, a], i) => i < 2 || a);
+    return `<div class="card vcard vcash"><div class="vch"><b class="vct">Hotovosť</b><button class="vcb" data-vcash>${IC.plus}Platba</button></div>
+      ${C.has ? `<div class="vcbar"><i style="width:${Math.min(100, C.spent / w * 100)}%"></i><i class="l" style="width:${Math.min(100, C.left / w * 100)}%"></i></div>
+      <div class="vcl2">${L.map(([n, a]) => `<span>${n}</span><b>${fmt(a)}</b>`).join('')}</div>` : `<p class="note">Výbery z bankomatu pridaj z výpisu. Platby v hotovosti zapíš sem, v ${esc(T.cur)} sa prepočítajú kurzom z tvojich platieb kartou.</p>`}
+      ${C.has ? `<button class="btn gray vleft" data-vleft>Ostalo mi…</button>` : ''}</div>` + rateNote(R);
+  }
   const missNote = R => R.miss.length ? `<p class="note">${cnt(R.miss.length, 'platba už nie je', 'platby už nie sú', 'platieb už nie je')} vo Financiách (vymazané), preto sa nerátajú.</p>` : '';
   function sumHtml(T, R, S) {
     const revBtn = S.length ? `<button class="btn blue" data-vtab="2">${IC.ok}Skontrolovať ${cnt(S.length, 'návrh', 'návrhy', 'návrhov')}</button>` : '';
@@ -121,7 +138,8 @@ const VYL = (() => {
     h += `<div class="card vhero"><div class="vhr"><div><div class="k">Spolu</div><div class="v">${fmt(R.total)}</div></div><div class="k r">${right}</div></div>
       <div class="vsplit"><i class="p" style="width:${Math.max(0, R.pre) / pos * 100}%"></i><i class="o" style="width:${Math.max(0, R.here) / pos * 100}%"></i></div>
       <div class="vleg"><span><i class="p"></i>Pred cestou <b>${fmt(R.pre)}</b></span><span><i class="o"></i>Na mieste <b>${fmt(R.here)}</b></span></div></div>`;
-    h += `<div class="card vcard"><b class="vct">Na čo</b>${R.cats.map(([c, a]) => `<button class="vcat" data-vcf="${c}">${tcIc(c)}<span class="n">${TCN[c]}</span><span class="a">${fmt(a)}</span><span class="b"><i style="width:${Math.max(0, a) / mx * 100}%"></i></span></button>`).join('')}</div>`;
+    h += `<div class="card vcard"><b class="vct">Na čo</b>${R.cats.map(([c, a]) => `<button class="vcat" data-vcf="${c}">${tcIc(c)}<span class="n">${c === 'hot' ? 'Hotovosť (nerozpísaná)' : TCN[c]}</span><span class="a">${fmt(a)}</span><span class="b"><i style="width:${Math.max(0, a) / mx * 100}%"></i></span></button>`).join('')}</div>`;
+    h += cashCard(T, R);
     if (R.st !== 'fut' && R.len <= 62 && R.byDay.some(v => v)) {
       const dmx = Math.max(...R.byDay, 1), last = R.st === 'run' ? R.day : R.len;
       h += `<div class="card vcard"><b class="vct">Po dňoch</b><div class="vdays" role="img" aria-label="Výdavky po dňoch výletu">${R.byDay.map((v, i) => `<i class="${i + 1 === R.day ? 't' : ''}${i + 1 > last ? ' f' : ''}" style="height:${i + 1 > last ? 3 : Math.max(3, Math.max(0, v) / dmx * 100)}%" title="${dm(dayIso(T.from, i))}: ${fmt(v)}"></i>`).join('')}</div>
@@ -130,17 +148,22 @@ const VYL = (() => {
     return h + missNote(R);
   }
   function payHtml(T, R) {
-    let h = `<button class="btn gray vadd" data-vpick>${IC.plus}Pridať platby z výpisu</button>`;
-    if (!R.n) return h + `<p class="note">Vo výlete zatiaľ nie sú žiadne platby.</p>` + missNote(R);
-    h += `<p class="note vhint">Potiahni platbu doľava a vyradíš ju z výletu. Ťuknutím zmeníš kategóriu.</p>`;
+    let h = `<div class="vadds"><button class="btn gray vadd" data-vpick>${IC.plus}Z výpisu</button><button class="btn gray vadd" data-vcash>${IC.cash}Hotovosť</button></div>`;
+    if (!R.n) return h + `<p class="note">Vo výlete zatiaľ nie sú žiadne platby.</p>` + rateNote(R) + missNote(R);
+    h += `<p class="note vhint">Potiahni platbu doľava a vyradíš ju z výletu. Ťuknutím zmeníš kategóriu.</p>` + rateNote(R);
     const grp = [];
     for (const it of R.items) {
       const k = it.ph === 'pre' ? 'Pred cestou' : it.ph === 'post' ? 'Po návrate' : `Deň ${VYLC.dn(it.d) - VYLC.dn(T.from) + 1} · ${dm(it.d)}`;
       let g = grp[grp.length - 1]; if (!g || g.k !== k) grp.push(g = { k, s:0, L:[] });
-      g.s += it.s; g.L.push(it);
+      if (!it.cash) g.s += it.s; g.L.push(it);          // hotovosť len rozpisuje výber, do súčtu dňa sa nepridáva
     }
     for (const g of grp) {
       h += `<div class="sec vsec"><span>${g.k}</span><span>${fmt(VYLC.r2(g.s))}</span></div><div class="list vpl">` + g.L.map(it => {
+        if (it.cash) {
+          const c = it.c, sub = ['Hotovosť', TCN[it.tc], it.ph !== 'on' ? dm(it.d) : '', c.cur !== 'EUR' ? money(c.a, c.cur) : ''].filter(Boolean).map(esc).join(' · ');
+          return `<div class="vsw" data-vh="${c.id}"><div class="vsa"><button class="del" data-vhdel="${c.id}" tabindex="-1">${IC.trash}Zmazať</button></div>
+            <button class="li ftx vtx" data-vhed="${c.id}">${tcIc(it.tc)}<div class="f"><div class="nm">${esc(c.n || TCN[it.tc])}</div><div class="s">${sub}</div></div><div class="r am vcam">−${fmt(it.s)}</div></button></div>`;
+        }
         const t = it.t, sub = [TCN[it.tc], it.ph !== 'on' ? dm(it.d) : t.tm, cityOf(it.id), t.fcur ? money(t.fa, t.fcur) : ''].filter(Boolean).map(esc).join(' · ');
         return `<div class="vsw" data-vx="${it.id}"><div class="vsa"><button class="del" data-vdrop="${it.id}" tabindex="-1">${IC.trash}Vyradiť</button></div>
           <button class="li ftx vtx" data-vcat="${it.id}">${tcIc(it.tc)}<div class="f"><div class="nm">${esc(nameOf(t))}</div><div class="s">${sub}</div></div><div class="r am${t.t === 'C' ? ' in' : ''}">${t.t === 'C' ? '+' : '−'}${fmt(t.a)}</div></button></div>`;
@@ -337,6 +360,106 @@ const VYL = (() => {
   $('vcok').onclick = () => closeSheet();
   $('vcdrop').onclick = () => { const x = cx; closeSheet(); dropTx(x); };
 
+  /* ---------- Hotovosť: platba, „Ostalo mi“, ručný kurz ----------
+     hm = 'add' | 'edit' | 'left' | 'rate'; hf = rozpracovaný formulár (uloží sa až tlačidlom) */
+  let hm = 'add', hf = null, hcId = null, rateBack = null;
+  const num = v => { const x = parseFloat(String(v || '').replace(/\s/g, '').replace(',', '.')); return isFinite(x) ? x : NaN; };
+  const sv = n => n ? String(n).replace('.', ',') : '';
+  function openCash(mode, arg) {
+    const T = D.trips[cur]; if (!T) return;
+    const td = today(), d0 = td >= T.from && td <= T.to ? td : T.from;
+    const c = mode === 'edit' ? (T.cash || []).find(x => x.id === arg) : null; if (mode === 'edit' && !c) return;
+    hm = mode; if (mode === 'edit') hcId = arg; if (mode !== 'rate') rateBack = null;
+    if (mode === 'left') { const k = arg || (T.left ? Object.keys(T.left)[0] : null) || T.cur; hf = { a:T.left && T.left[k] ? sv(T.left[k]) : '', cur:k }; }
+    else if (mode === 'rate') hf = { cur:arg, r:T.rate && T.rate[arg] ? sv(T.rate[arg]) : '' };
+    else hf = c ? { a:sv(c.a), cur:c.cur, tc:c.tc, d:c.d, n:c.n || '' } : { a:'', cur:T.cur, tc:'jed', d:d0, n:'' };
+    $('vhh').textContent = { add:'Platba v hotovosti', edit:'Platba v hotovosti', left:'Koľko hotovosti ti ostalo?', rate:`Kurz ${arg}` }[mode];
+    $('vhok').textContent = mode === 'add' ? 'Pridať' : 'Uložiť';
+    drawCash(); openSheet('sVH');
+    if (mode !== 'edit') setTimeout(() => { const i = $(mode === 'rate' ? 'vhr' : 'vha'); if (i) i.focus(); }, 380);
+  }
+  // „≈ 12,40 € · 1 € = 330 LKR · kurz z 5 tvojich platieb kartou“
+  function convHtml(RT) {
+    const a = num(hf.a), r = RT[hf.cur], eur = a > 0 && r ? a / r.r : null;
+    if (!r) return `<button class="lnk" data-vrate="${hf.cur}">Chýba kurz pre ${esc(hf.cur)} – zadať</button>`;
+    if (hf.cur === 'EUR') return 'Suma v eurách';
+    return `${eur != null ? `≈ <b>${fmt(eur)}</b> · ` : ''}1 € = ${r.r.toLocaleString('sk-SK', { maximumFractionDigits:r.r < 10 ? 4 : 2 })} ${esc(hf.cur)} · ${r.src === 'man' ? `tvoj kurz <button class="lnk" data-vrate="${hf.cur}">zmeniť</button>` : `kurz z ${cnt(r.n, 'tvojej platby', 'tvojich platieb', 'tvojich platieb')} kartou`}`;
+  }
+  function drawCash() {
+    const T = D.trips[cur]; if (!T || !hf) return;
+    const RT = VYLC.rates(T, TX()), C = [...new Set([T.cur, 'EUR', ...VYLC.CURS])];
+    if (hm === 'rate') {
+      $('vhb').innerHTML = `<p class="note">Pre ${esc(hf.cur)} nemám platbu kartou, z ktorej by som zistil kurz. Zadaj ho, napríklad podľa zmenárne. Keď pribudne platba kartou v ${esc(hf.cur)}, appka použije jej kurz.</p>
+        <label class="vhrow"><span>1 € =</span><input class="inp" id="vhr" inputmode="decimal" placeholder="napr. 330" value="${esc(hf.r)}" autocomplete="off"><span>${esc(hf.cur)}</span></label>`;
+      return;
+    }
+    let h = `<div class="vhamt"><input class="inp" id="vha" inputmode="decimal" placeholder="0" value="${esc(hf.a)}" autocomplete="off" aria-label="Suma">
+      <div class="li rel vhcur"><span class="r" id="vhcl">${esc(hf.cur)}</span>${ICO.chev}<select id="vhc" aria-label="Mena">${C.map(c => `<option${c === hf.cur ? ' selected' : ''}>${c}</option>`).join('')}</select></div></div>
+      <p class="note vhconv" id="vhconv">${convHtml(RT)}</p>`;
+    if (hm === 'left') h += `<p class="note">Hotovosť, ktorú si priniesol domov, sa z výletu odpočíta. Prázdne pole = nič neostalo.</p>`;
+    else h += `<div class="fl">Na čo</div><div class="dchips vhtc">${VYLC.TC.filter(c => c[0] !== 'hot').map(([c, n]) => `<button class="chip${c === hf.tc ? ' on' : ' gray'}" data-vhtc="${c}">${n}</button>`).join('')}</div>
+      <div class="list vform"><label class="li"><span class="f">Deň</span><input class="inp" type="date" id="vhd" value="${hf.d}" min="${T.from}" max="${T.to}"></label>
+      <label class="li"><span class="f">Poznámka</span><input class="inp" id="vhn" maxlength="60" placeholder="napr. tuk-tuk" value="${esc(hf.n)}" autocomplete="off"></label></div>
+      ${hm === 'edit' ? '<button class="btn red" id="vhdel">Zmazať platbu</button>' : ''}`;
+    h += '<p class="vferr" id="vherr" role="alert"></p>';
+    $('vhb').innerHTML = h;
+  }
+  const updConv = () => { const T = D.trips[cur], el = $('vhconv'); if (T && el) el.innerHTML = convHtml(VYLC.rates(T, TX())); };
+  $('vhb').addEventListener('input', e => {
+    if (!hf) return; const id = e.target.id;
+    if (id === 'vha') { hf.a = e.target.value; updConv(); } else if (id === 'vhr') hf.r = e.target.value; else if (id === 'vhn') hf.n = e.target.value; else if (id === 'vhd') hf.d = e.target.value;
+    const er = $('vherr'); if (er) er.textContent = '';
+  });
+  $('vhb').addEventListener('change', e => {
+    if (e.target.id !== 'vhc') return;
+    const T = D.trips[cur]; hf.cur = e.target.value;
+    if (hm === 'left') hf.a = T.left && T.left[hf.cur] ? sv(T.left[hf.cur]) : '';
+    drawCash();
+  });
+  $('vhb').addEventListener('click', e => {
+    const c = e.target.closest('[data-vhtc]'); if (c) { hf.tc = c.dataset.vhtc; $('vhb').querySelectorAll('[data-vhtc]').forEach(b => { const on = b === c; b.classList.toggle('on', on); b.classList.toggle('gray', !on); }); return; }
+    const r = e.target.closest('[data-vrate]'); if (r) { const back = { m:hm, f:hf }; openCash('rate', r.dataset.vrate); rateBack = back; return; }
+    if (e.target.closest('#vhdel')) { closeSheet(); delCash(hcId); }
+  });
+  // z kurzu späť do rozpracovanej platby
+  function backFromRate() { hm = rateBack.m; hf = rateBack.f; rateBack = null; $('vhh').textContent = hm === 'left' ? 'Koľko hotovosti ti ostalo?' : 'Platba v hotovosti'; $('vhok').textContent = hm === 'add' ? 'Pridať' : 'Uložiť'; drawCash(); }
+  $('vhx').onclick = () => { if (hm === 'rate' && rateBack) { backFromRate(); return; } closeSheet(); };
+  $('vhok').onclick = () => {
+    const T = D.trips[cur]; if (!T || !hf) return;
+    const err = m => { const e = $('vherr'); if (e) e.textContent = m; else alert(m); };
+    if (hm === 'rate') {
+      const v = num(hf.r); if (!(v > 0)) { err('Zadaj kurz, napríklad 330.'); return; }
+      T.rate = Object.assign({}, T.rate, { [hf.cur]:v }); if (!save(cur)) return;
+      if (rateBack) { backFromRate(); redraw(); return; }
+      closeSheet(); redraw(); toastU(`Kurz ${hf.cur} uložený`); return;
+    }
+    const a = num(hf.a);
+    if (hm === 'left') {
+      const prev = T.left ? Object.assign({}, T.left) : null, L = Object.assign({}, T.left);
+      if (a > 0) L[hf.cur] = Math.round(a * 100) / 100; else if (!isNaN(a) && a < 0) { err('Suma nemôže byť záporná.'); return; } else delete L[hf.cur];
+      if (Object.keys(L).length) T.left = L; else delete T.left;
+      const id = cur; if (!save(id)) return; closeSheet(); redraw();
+      toastU(a > 0 ? `Ostalo ti ${money(a, hf.cur)}` : 'Zvyšok hotovosti zmazaný', () => { const U = D.trips[id]; if (!U) return; if (prev) U.left = prev; else delete U.left; save(id); redraw(); });
+      return;
+    }
+    if (!(a > 0)) { err('Zadaj sumu.'); $('vha').classList.add('bad'); return; }
+    if (!hf.d) { err('Vyber deň.'); return; }
+    const C = (T.cash || []).slice(), o = VYLC.normTrip(Object.assign({}, T, { cash:[{ id:hm === 'edit' ? hcId : VYLC.newCashId(), a, cur:hf.cur, tc:hf.tc, d:hf.d, n:hf.n }] }));
+    const ne = o && o.cash && o.cash[0]; if (!ne) { err('Skontroluj sumu a deň.'); return; }
+    const i = C.findIndex(x => x.id === ne.id); if (i >= 0) C[i] = ne; else C.push(ne);
+    T.cash = C; const id = cur; if (!save(id)) return;
+    closeSheet(); if (tab !== 1 && hm === 'add') tab = 1; redraw();
+    const RT = VYLC.rates(T, TX()); if (!RT[ne.cur]) toastU(`Chýba kurz pre ${ne.cur} – platba sa zatiaľ neráta`);
+    else toastU(hm === 'edit' ? 'Platba upravená' : `Pridané: ${money(ne.a, ne.cur)}`);
+  };
+  function delCash(hid) {
+    const T = D.trips[cur]; if (!T || !T.cash) return;
+    const i = T.cash.findIndex(x => x.id === hid); if (i < 0) return;
+    const c = T.cash[i], id = cur; T.cash = T.cash.filter(x => x.id !== hid); if (!T.cash.length) delete T.cash;
+    if (!save(id)) return; redraw();
+    toastU(`Zmazané: ${c.n || TCN[c.tc]}`, () => { const U = D.trips[id]; if (!U) return; U.cash = [...(U.cash || []), c]; save(id); redraw(); });
+  }
+
   /* ---------- Ťuknutia ---------- */
   $('vyl').addEventListener('click', e => {
     if (G.moved) return;
@@ -348,6 +471,11 @@ const VYL = (() => {
     if (t.closest('[data-vback]')) { closeDet(); return; }
     const tb = t.closest('[data-vtab]'); if (tb) { const i = +tb.dataset.vtab; setTab(i, i > tab ? 1 : -1); return; }
     if (t.closest('[data-vpick]')) { openPick(); return; }
+    if (t.closest('[data-vcash]')) { openCash('add'); return; }
+    if (t.closest('[data-vleft]')) { openCash('left'); return; }
+    const rq = t.closest('[data-vrate]'); if (rq) { openCash('rate', rq.dataset.vrate); return; }
+    const hd = t.closest('[data-vhdel]'); if (hd) { const r = hd.closest('.vsw'); collapse(r, () => delCash(hd.dataset.vhdel)); return; }
+    const he = t.closest('[data-vhed]'); if (he) { openCash('edit', he.dataset.vhed); return; }
     const vr = t.closest('[data-vr]'); if (vr) { const S = sug(cur), x = S.find(y => y.id === vr.dataset.vr); if (x) { sel[x.id] = !isSel(x); drawRev(); } return; }
     const va = t.closest('[data-vra]'); if (va) { const L = sug(cur).filter(y => y.g === va.dataset.vra), on = !L.every(isSel); L.forEach(y => { sel[y.id] = on; }); drawRev(); return; }
     if (t.closest('[data-vrok]')) { revSave(); return; }
@@ -392,7 +520,7 @@ const VYL = (() => {
       try { V.setPointerCapture(e.pointerId); } catch (_) {}
     }
     if (G.mode === 'row') {
-      const w = actW(G.row), full = G.row.dataset.vx != null; let x = Math.min(0, G.base + dx);
+      const w = actW(G.row), full = G.row.dataset.vx != null || G.row.dataset.vh != null; let x = Math.min(0, G.base + dx);
       if (x < -w) x = -w + (x + w) * (full ? 1 : .3);
       G.x = Math.max(-G.row.offsetWidth, x); setX(G.row, G.x);
     } else if (G.mode === 'tab') {
@@ -406,6 +534,7 @@ const VYL = (() => {
     if (g.mode === 'row') {
       const r = g.row, x = g.x || 0;
       if (r.dataset.vx != null && x < -r.offsetWidth * .55) { setX(r, -r.offsetWidth, true); collapse(r, () => dropTx(r.dataset.vx)); }
+      else if (r.dataset.vh != null && x < -r.offsetWidth * .55) { setX(r, -r.offsetWidth, true); collapse(r, () => delCash(r.dataset.vh)); }
       else setX(r, x < -actW(r) / 2 ? -actW(r) : 0, true);
     } else if (g.mode === 'tab') {
       const x = g.x || 0, fast = Math.abs(x) / Math.max(1, performance.now() - g.at) > .5;

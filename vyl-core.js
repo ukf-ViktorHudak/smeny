@@ -31,6 +31,7 @@ const VYLC = (() => {
   const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const len = T => dn(T.to) - dn(T.from) + 1;
   const dayOf = t => t.pd || t.d;                                  // dátum platby, ak ho výpis má
+  const newCashId = () => 'h' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const newId = () => 'v' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
   /* ---------- Dáta ---------- */
@@ -46,6 +47,22 @@ const VYLC = (() => {
     o.tx = {};
     if (v.tx && typeof v.tx === 'object' && !Array.isArray(v.tx)) for (const id in v.tx) if (XID.test(id)) o.tx[id] = TCN[v.tx[id]] ? v.tx[id] : '';
     o.drop = Array.isArray(v.drop) ? [...new Set(v.drop.filter(x => typeof x === 'string' && XID.test(x) && !(x in o.tx)))] : [];
+    // hotovosť (fáza 3): platby v hotovosti, čo ostalo a ručný kurz – len keď sú
+    const C = Array.isArray(v.cash) ? v.cash.map(normCash).filter(Boolean) : [];
+    if (C.length) o.cash = [...new Map(C.map(c => [c.id, c])).values()]; else delete o.cash;
+    const cm = (x, min) => { const r = {}; if (x && typeof x === 'object' && !Array.isArray(x)) for (const k in x) if (CUR.test(k) && isFinite(+x[k]) && +x[k] >= min && (min > 0 || +x[k] > 0)) r[k] = r2(+x[k]) || +x[k]; return Object.keys(r).length ? r : null; };
+    const lf = cm(v.left, 0), rt = cm(v.rate, 1e-9);
+    if (lf) o.left = lf; else delete o.left;
+    if (rt) o.rate = rt; else delete o.rate;
+    return o;
+  }
+  const CUR = /^[A-Z]{3}$/, HID = /^h[0-9a-z]{4,30}$/;
+  // platba v hotovosti: { id, a: suma v mene cur, cur, tc: výletová kategória, d: deň, n: poznámka }
+  function normCash(c) {
+    if (!c || typeof c !== 'object' || !HID.test(c.id) || !ISO.test(c.d) || !CUR.test(c.cur)) return null;
+    const a = r2(+c.a); if (!(a > 0) || a > 1e9) return null;
+    const o = Object.assign({}, c, { a, tc:TCN[c.tc] && c.tc !== 'hot' ? c.tc : 'ost', n:String(c.n || '').trim().slice(0, 60) });
+    if (!o.n) delete o.n;
     return o;
   }
   function norm(o) {
@@ -139,24 +156,56 @@ const VYLC = (() => {
   /* ---------- Report výletu ---------- */
   // TX = pohyby z Financií (len čítanie), catName(id) = názov mesačnej kategórie pohybu, today = 'YYYY-MM-DD'
   // Odchádzajúca platba sa pripočíta, prichádzajúca (vrátenie, refundácia) odpočíta.
+  /* ---------- Kurz pre hotovosť ----------
+     Z platieb kartou v tej mene (banka pošle eurá aj pôvodnú sumu): najprv platby tohto výletu, potom
+     všetky platby v tej mene za posledný rok pred koncom výletu, inak ručný kurz výletu (T.rate).
+     Vráti { CUR: { r: koľko jednotiek za 1 €, src: 'trip' | 'card' | 'man', n: počet platieb } } */
+  function rates(T, TX) {
+    const acc = (ids, keep) => { const S = {}; for (const id of ids) { const t = TX[id]; if (!t || !t.fcur || !(t.fa > 0) || !(t.a > 0) || !keep(t)) continue; const x = S[t.fcur] = S[t.fcur] || { fa:0, a:0, n:0 }; x.fa += t.fa; x.a += t.a; x.n++; } return S; };
+    const R = { EUR:{ r:1, src:'eur', n:0 } }, end = dn(T.to);
+    for (const [k, x] of Object.entries(acc(Object.keys(TX), t => { const g = end - dn(dayOf(t)); return g >= -31 && g <= 366; }))) R[k] = { r:x.fa / x.a, src:'card', n:x.n };
+    for (const [k, x] of Object.entries(acc(Object.keys(T.tx), () => true))) R[k] = { r:x.fa / x.a, src:'trip', n:x.n };
+    if (T.rate) for (const k in T.rate) if (!R[k]) R[k] = { r:T.rate[k], src:'man', n:0 };
+    return R;
+  }
+  const toEur = (a, cur, RT) => RT[cur] ? a / RT[cur].r : null;
+
   function report(T, TX, catName, today) {
     const L = len(T), byDay = new Array(L).fill(0), byCat = {}, items = [], miss = [];
-    let pre = 0, on = 0, post = 0;
+    let pre = 0, on = 0, post = 0, wd = 0;
+    const atm = [];                                                  // výbery hotovosti vo výlete (deň, suma)
     for (const id in T.tx) {
       const t = TX[id]; if (!t) { miss.push(id); continue; }      // pohyb medzitým vymazaný z Financií
       const d = dayOf(t), s = t.t === 'C' ? -t.a : t.a, man = !!T.tx[id];
       const tc = man ? T.tx[id] : autoCat(t, catName ? catName(id) : '', T);
       const ph = d < T.from ? 'pre' : d > T.to ? 'post' : 'on';
       items.push({ id, t, d, s, tc, man, ph, tm:t.tm || '' });
+      if (tc === 'hot') { wd += s; atm.push([Math.min(L - 1, Math.max(0, dn(d) - dn(T.from))), s]); continue; }   // výber sa ráta nižšie spolu s hotovosťou
       if (ph === 'pre') pre += s; else if (ph === 'post') post += s; else { on += s; byDay[dn(d) - dn(T.from)] += s; }
       byCat[tc] = (byCat[tc] || 0) + s;
     }
+    // hotovosť: výber sa ráta celý, platby v hotovosti ho len rozpisujú, čo ostalo sa odpočíta.
+    // Keď v hotovosti minieš viac, než si vo výlete vybral (peniaze z domu), ráta sa to, čo si minul.
+    const RT = rates(T, TX), norate = new Set();
+    let spent = 0, left = 0;
+    for (const c of T.cash || []) {
+      const e = toEur(c.a, c.cur, RT); if (e == null) { norate.add(c.cur); continue; }
+      const ph = c.d < T.from ? 'pre' : c.d > T.to ? 'post' : 'on';
+      items.push({ id:c.id, c, d:c.d, s:r2(e), tc:c.tc, man:true, ph, tm:'', cash:true });
+      spent += e; byCat[c.tc] = (byCat[c.tc] || 0) + e;
+      if (ph === 'on') byDay[dn(c.d) - dn(T.from)] += e;
+    }
+    for (const k in T.left || {}) { const e = toEur(T.left[k], k, RT); if (e == null) norate.add(k); else left += e; }
+    const cost = Math.max(wd - left, spent), unit = Math.max(0, cost - spent);
+    if (unit >= 0.005) { byCat.hot = (byCat.hot || 0) + unit; const W = atm.reduce((a, x) => a + Math.max(0, x[1]), 0); for (const [i, a] of atm) if (W > 0) byDay[i] += unit * Math.max(0, a) / W; }
+    on += cost;
     items.sort((a, b) => a.d.localeCompare(b.d) || a.tm.localeCompare(b.tm) || b.s - a.s);
     const st = state(T, today), el = st === 'run' ? dn(today) - dn(T.from) + 1 : st === 'fut' ? 0 : L;
     const here = on + post, total = pre + here;
     const cats = Object.entries(byCat).map(([c, a]) => [c, r2(a)]).filter(([, a]) => Math.abs(a) >= 0.005).sort((a, b) => b[1] - a[1]);
     return { st, len:L, el, day:st === 'run' ? el : null, total:r2(total), pre:r2(pre), here:r2(here), post:r2(post),
-      perDay:el ? r2(on / el) : null, today:st === 'run' ? r2(byDay[el - 1]) : null, byDay:byDay.map(r2), cats, items, miss, n:items.length };
+      perDay:el ? r2(on / el) : null, today:st === 'run' ? r2(byDay[el - 1]) : null, byDay:byDay.map(r2), cats, items, miss, n:items.length,
+      cash:{ wd:r2(wd), spent:r2(spent), left:r2(left), cost:r2(cost), unit:r2(unit), n:(T.cash || []).length, norate:[...norate], has:wd !== 0 || !!(T.cash || []).length || !!T.left }, rates:RT };
   }
 
   /* ---------- Synchronizácia (vylety.json) ---------- */
@@ -191,6 +240,6 @@ const VYLC = (() => {
     return norm({ trips:o.trips }).trips;
   }
 
-  return { TC, TCN, COLS, HOW, CURS, r2, dn, iso, len, dayOf, newId, normTrip, norm, state, order, autoCat, suggest, report, doc, merge, backup, restore };
+  return { TC, TCN, COLS, HOW, CURS, r2, dn, iso, len, dayOf, newId, normTrip, norm, state, order, autoCat, suggest, rates, toEur, newCashId, report, doc, merge, backup, restore };
 })();
 if (typeof module !== 'undefined') module.exports = VYLC;
