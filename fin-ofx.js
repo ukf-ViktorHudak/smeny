@@ -88,6 +88,30 @@ const OFX = (() => {
     return { pd, tm:`${m[2]}:${m[3]}`, fa:m[5] ? +('0' + m[5].replace(',', '.')) : NaN, fcur:m[6] || '', shop:m[7].trim() };
   }
 
+  /* ---------- Mesto platby kartou ---------- */
+  // NAME = „<karta> <mesto> <MENO DRŽITEĽA> <dátum> <čas> …“. Meno držiteľa je na konci pred dátumom.
+  // Meno sa zistí podľa „Moje meno“ z Nastavení, inak ako slová, ktorými končia úvody VŠETKÝCH platieb
+  // kartou v súbore (aspoň dva rôzne úvody, aby sa mesto neodrezalo s menom). Meno sa nikde neukladá.
+  const PRE = /^\s*\S*\d\*{2,}\d\S*\s+(.+?)\s+\d{8} \d{2}:\d{2}:\d{2} /;
+  const nw = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+  function cities(raws, me) {
+    const P = raws.map(r => { const m = clean(r && r.NAME).match(PRE); return m ? m[1].split(' ') : null; });
+    const M = new Set(clean(me).split(' ').filter(Boolean).map(nw));
+    let k = 0;                                                            // počet slov mena na konci
+    const L = P.filter(Boolean);
+    if (L.length && new Set(L.map(w => w.join(' '))).size > 1) {
+      const mn = Math.min(...L.map(w => w.length)) - 1;
+      while (k < mn && L.every(w => nw(w[w.length - 1 - k]) === nw(L[0][L[0].length - 1 - k]))) k++;
+    }
+    return P.map(w => {
+      if (!w) return '';
+      let n = 0;
+      if (M.size) while (n < w.length - 1 && n < M.size && M.has(nw(w[w.length - 1 - n]))) n++;
+      if (!M.size || n !== M.size) n = k;                                           // meno z Nastavení nesedí → podľa súboru
+      return n ? w.slice(0, w.length - n).join(' ').slice(0, 40) : '';
+    });
+  }
+
   /* ---------- Suma ---------- */
   function amt(s) {
     s = clean(s).replace(/\s/g, '');
@@ -142,22 +166,24 @@ const OFX = (() => {
   const CARD_NRM = s => clean(s).toUpperCase();
   // fin = {tx:{}, imp:[]}; vráti súhrn. Opakovaný import toho istého súboru nepridá nič,
   // ani keď banka medzitým zmenila dátum zaúčtovania alebo popis platby kartou.
-  function merge(fin, parsed, now) {
-    const seen = {}, res = { n:0, dup:0, bad:0, from:parsed.from, to:parsed.to, est:parsed.est, ids:[], months:{} };
+  function merge(fin, parsed, now, me) {
+    const seen = {}, res = { n:0, dup:0, bad:0, from:parsed.from, to:parsed.to, est:parsed.est, ids:[], months:{}, city:{} };
+    const CI = cities(parsed.tx, me);                                       // mesto aj pre už uložené platby (opätovný import)
     const TW = {};                                                        // druhý kľúč → staré pohyby
     for (const i in fin.tx) { const k = twin(fin.tx[i]); if (k) (TW[k] = TW[k] || []).push(i); }
     const used = new Set(), fresh = [];
-    for (const raw of parsed.tx) {
+    parsed.tx.forEach((raw, j) => {
       const k0 = key(raw, 0), occ = seen[k0] = (seen[k0] || 0) + 1;
-      const tx = toTx(raw, parsed.CURDEF); if (!tx) { res.bad++; continue; }
+      const tx = toTx(raw, parsed.CURDEF); if (!tx) { res.bad++; return; }
       const i = id(key(raw, occ - 1));
-      if (fin.tx[i]) { res.dup++; used.add(i); continue; }
-      fresh.push([i, tx]);
-    }
+      if (fin.tx[i]) { res.dup++; used.add(i); if (CI[j]) res.city[i] = CI[j]; return; }
+      fresh.push([i, tx, CI[j]]);
+    });
     // až po hlavnom kľúči: zvyšné platby kartou porovnať so starými pohybmi, ktoré tento súbor ešte nepokryl
-    for (const [i, tx] of fresh) {
+    for (const [i, tx, ci] of fresh) {
       const k = twin(tx), old = k && (TW[k] || []).find(x => !used.has(x));
-      if (old) { res.dup++; used.add(old); continue; }
+      if (old) { res.dup++; used.add(old); if (ci) res.city[old] = ci; continue; }
+      if (ci) res.city[i] = ci;
       tx.at = now; fin.tx[i] = tx; res.n++; res.ids.push(i);
       const mk = (tx.pd || tx.d).slice(0, 7); res.months[mk] = (res.months[mk] || 0) + 1;
     }
@@ -226,6 +252,6 @@ const OFX = (() => {
     return { st:'gap', miss, to:last };
   }
 
-  return { decode, parse, card, key, id, toTx, merge, twins, untwin, ranges, month, nocard };
+  return { decode, parse, card, cities, key, id, toTx, merge, twins, untwin, ranges, month, nocard };
 })();
 if (typeof module !== 'undefined') module.exports = OFX;

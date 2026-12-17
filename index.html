@@ -560,7 +560,7 @@ body.light .vsw>.li{background:#fff}
 .btn.vnew,.fempty .btn{display:flex;align-items:center;justify-content:center;gap:8px}.btn.vnew svg,.vadd svg{width:20px;height:20px}
 .vedb{border:1px solid var(--glassB);background:var(--glass);color:var(--acc);font:inherit;font-size:15px;font-weight:600;border-radius:18px;padding:0 16px;min-height:36px;cursor:pointer}
 .vsub{margin:-8px 4px 2px;color:var(--mut);font-size:15px}
-#vtabs button{display:flex;align-items:center;justify-content:center;gap:6px}
+#vtabs button{display:flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;padding-left:4px;padding-right:4px}#vtabs .vbadge{min-width:19px;height:19px;font-size:11.5px;padding:0 5px}
 .vbadge{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--acc);color:#fff;font-size:12px;font-weight:700;display:inline-grid;place-items:center}
 #vtb{display:flex;flex-direction:column;gap:12px;touch-action:pan-y}
 .vhero{padding:16px}.vhr{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
@@ -587,6 +587,16 @@ body.light .vsw>.li{background:#fff}
 .vchk{width:26px;height:26px;border-radius:13px;border:2px solid var(--fieldB);display:grid;place-items:center;flex:none;color:transparent;transition:background .15s,border-color .15s}
 .vchk svg{width:15px;height:15px}.vpi.on .vchk{background:var(--acc);border-color:var(--acc);color:#fff}
 #vpok:disabled{opacity:.45}
+.vbadge.g{background:var(--field);color:var(--mut)}
+.vrow .r.am{display:flex;align-items:center;gap:8px}
+.vrevn{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:0 14px;border-radius:16px;border:1px solid color-mix(in srgb,var(--acc) 45%,transparent);background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--tx);font:inherit;font-size:15.5px;font-weight:600;text-align:left;cursor:pointer}
+.vrevn .f{flex:1}.vrevn svg{width:18px;height:18px;color:var(--mut)}
+.vri{align-items:flex-start;padding-top:10px;padding-bottom:10px}.vri .vchk{margin-top:2px}.vri .am{padding-top:1px}
+.vwhy{font-size:12.5px;color:var(--acc);font-weight:600;margin-top:2px}
+.vrmore{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px}.vrmore svg{width:18px;height:18px}
+.vra{font-size:14px;font-weight:600;padding:0;min-height:0}
+.vrbar{position:sticky;bottom:calc(env(safe-area-inset-bottom) + 10px);padding:8px 0 4px;z-index:2}.vrbar .btn{width:100%;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.wg .vwk{margin-top:6px;font-weight:600;opacity:.95}
 .vcinfo{display:flex;flex-direction:column;gap:2px;align-items:center;text-align:center;padding:2px 0 4px}.vcinfo b{font-size:26px;font-variant-numeric:tabular-nums}.vcinfo b.in{color:var(--green)}.vcinfo span{font-size:13.5px;color:var(--mut)}
 .vcl .li{gap:12px;min-height:52px}.vcl .li.on .nm{font-weight:700}.vcl .s{font-size:13px;color:var(--mut)}.vok{color:var(--acc);display:grid}.vok svg{width:20px;height:20px}
 .vform .li{gap:12px}.vform .li>.f{flex:0 0 auto;min-width:96px}.vform .inp{flex:1;text-align:right;border:0;background:none;padding:0;height:50px}.vform .inp.bad{color:var(--red)}
@@ -1249,7 +1259,7 @@ async function loginPw(pass, remember) {
 async function logout() {
   if (SY) { await waitIdle(); if (syDirty || fiDirty) await sync(); }
   if (SY && (syDirty || fiDirty) && !confirm('Niektoré zmeny sa ešte neodoslali (asi nie je internet). Ak sa odhlásiš teraz, stratia sa. Odhlásiť aj tak?')) return;
-  try { [TMPK, KEY, SKEY, 'planovac-fin', 'planovac-fin-vzhlad', 'planovac-fin-obdobie', 'planovac-vylety', PKEY, BKEY].forEach(k => { sessionStorage.removeItem(k); localStorage.removeItem(k); }); } catch (e) {}
+  try { [TMPK, KEY, SKEY, 'planovac-fin', 'planovac-fin-vzhlad', 'planovac-fin-obdobie', 'planovac-vylety', 'planovac-fin-mesto', PKEY, BKEY].forEach(k => { sessionStorage.removeItem(k); localStorage.removeItem(k); }); } catch (e) {}
   if (UI.local) { delete UI.local; saveUI(); }
   location.reload();
 }

@@ -80,9 +80,9 @@ const FIN = (() => {
   async function importFile(f) {
     try {
       const p = OFX.parse(OFX.decode(await f.arrayBuffer()));
-      const r = OFX.merge(F, p, Date.now());
+      const r = OFX.merge(F, p, Date.now(), F.me);
       if (!persist()) { F = norm(JSON.parse(ST.getItem(FKEY) || 'null')); snap = FSYNC.keyMap(F); return; }
-      last = r; re();
+      last = r; re(); addCities(r.city);
       const ms = Object.keys(r.months).sort(), mk = ms.length ? ms[ms.length - 1] : r.to.slice(0, 7);
       vy = +mk.slice(0, 4); vm = +mk.slice(5, 7) - 1;
       drawExp(); drawSum(); $('vFExp').scrollTo({ top:0 });
@@ -271,6 +271,16 @@ const FIN = (() => {
   const VZK = 'planovac-fin-vzhlad';
   const VZ = Object.assign({ zar:'tap', merge:true, clean:true, time:true, ic:'icon', kind:true, sort:'d' }, (() => { try { return JSON.parse(localStorage.getItem(VZK)) || {}; } catch (e) { return {}; } })());
   const saveVZ = () => { try { localStorage.setItem(VZK, JSON.stringify(VZ)); } catch (e) {} };
+  /* ---------- Mesto platby kartou (nový kľúč planovac-fin-mesto { idPohybu:'mesto' }, len v tomto zariadení) ----------
+     Pohyby v planovac-fin sa nemenia. Mesto sa doplní pri importe výpisu, aj pre platby, ktoré už sú uložené. */
+  const MSK = 'planovac-fin-mesto';
+  let MESTA = (() => { try { const o = JSON.parse(ST.getItem(MSK) || 'null'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } })();
+  function addCities(c) {
+    let ch = false; for (const id in c) if (typeof c[id] === 'string' && c[id] && MESTA[id] !== c[id]) { MESTA[id] = c[id].slice(0, 40); ch = true; }
+    if (ch) try { ST.setItem(MSK, JSON.stringify(MESTA)); } catch (e) {}
+  }
+  // „BRATISLAVA PE“ → „Bratislava PE“, „Bernolakovo“ ostane
+  const city = id => { const c = MESTA[id]; return typeof c === 'string' && c ? c.split(' ').map(w => w.length > 2 && w === w.toUpperCase() ? w[0] + w.slice(1).toLowerCase() : w).join(' ') : ''; };
   // zobrazený názov: prezývka účtu, inak čistý názov obchodu (pôvodný ostáva v dátach a v detaile)
   const shown = t => { const l = CAT.label(F, t) || ''; return VZ.clean && !(t.iban && F.nick && F.nick[t.iban]) ? CAT.cleanName(l) : l; };
   const LSV = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
@@ -946,7 +956,7 @@ const FIN = (() => {
     const tys = (t.t === 'D' ? CAT.TY_D : CAT.TY_C);
     const src = { acct:'podľa Moje účty', rule:'podľa pravidla pre účet', auto:'automaticky', man:'ručne' }[c.src];
     let h = `<div class="fam"><b class="${t.t === 'C' ? 'in' : ''}">${t.t === 'C' ? '+' : '−'}${money(t.a, t.cur)}</b><span>${dmy(txDay(t), true)}${t.tm ? ' · ' + t.tm : ''}</span></div>
-      <div class="list fdet">${shown(t) !== CAT.label(F, t) ? det('Názov z banky', CAT.label(F, t)) : ''}${det('Popis', OFX.nocard(t.memo))}${det('Zaúčtované', t.pd && t.pd !== t.d ? dmy(t.d, true) : '')}${det('Pôvodná suma', t.fcur ? money(t.fa, t.fcur) : '')}${det('Protiúčet', t.iban || t.acct)}</div>
+      <div class="list fdet">${shown(t) !== CAT.label(F, t) ? det('Názov z banky', CAT.label(F, t)) : ''}${det('Popis', OFX.nocard(t.memo))}${det('Zaúčtované', t.pd && t.pd !== t.d ? dmy(t.d, true) : '')}${det('Mesto', city(txId))}${det('Pôvodná suma', t.fcur ? money(t.fa, t.fcur) : '')}${det('Protiúčet', t.iban || t.acct)}</div>
       ${t.iban && !P.acc[t.iban] ? `<div><div class="fl">Kto je to? (prezývka účtu)</div><input class="inp" id="fnick" placeholder="napr. Peter – ukáže sa pri všetkých platbách z tohto účtu" value="${esc(F.nick[t.iban] || '')}" autocomplete="off"></div>` : ''}
       <div><div class="fl">Typ · ${src}</div><div class="dchips">${c.ty === 'pend' ? `<button class="chip on" disabled style="--h:35">${TY.pend}</button>` : ''}
         ${tys.map(k => `<button class="chip${c.ty === k ? ' on' : ' gray'}" data-sty="${k}"${c.ty === k ? ' style="--h:210"' : ''}>${TY[k]}</button>`).join('')}</div></div>`;
@@ -1138,7 +1148,7 @@ const FIN = (() => {
     if (t.closest('#fdel')) {
       const n = all().length;
       if (!confirm(`Vymazať všetkých ${n} importovaných pohybov a záznamy o pokrytí ${SY ? 'v tomto zariadení aj (cez synchronizáciu) v ostatných zariadeniach' : 'v tomto zariadení'}? Kategórie, pravidlá a Moje účty ostanú. Dáta smien sa nezmenia.`)) return;
-      F.tx = {}; F.imp = []; if (save()) { last = null; redraw(); toast('Pohyby vymazané'); }
+      F.tx = {}; F.imp = []; if (save()) { MESTA = {}; try { ST.removeItem(MSK); } catch (e) {} last = null; redraw(); toast('Pohyby vymazané'); }
     }
   });
   $('fsub').addEventListener('click', e => {
@@ -1310,6 +1320,7 @@ const FIN = (() => {
   async function exportBk() {
     const d = new Date(), ds = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const bk = FSYNC.backup(F); if (typeof VYL !== 'undefined' && VYL.count()) bk.vylety = VYL.backup();   // výlety idú do tej istej zálohy
+    if (Object.keys(MESTA).length) bk.mesta = MESTA;                                                              // mestá platieb kartou
     const ok = await shareFile(`financie-zaloha-${ds}.json`, JSON.stringify(bk, null, 1));
     if (!ok) return;
     F.lastExport = Date.now(); persist(); redraw(); toast('Záloha Financií vytvorená');
@@ -1320,7 +1331,7 @@ const FIN = (() => {
   bi.onchange = async () => {
     const f = bi.files[0]; bi.value = ''; if (!f) return;
     try {
-      const o = FSYNC.restore(JSON.parse(await f.text())), vy = o.vylety; delete o.vylety;   // výlety (ak sú v zálohe) patria do planovac-vylety
+      const o = FSYNC.restore(JSON.parse(await f.text())), vy = o.vylety, ms = o.mesta; delete o.vylety; delete o.mesta;   // výlety (ak sú v zálohe) patria do planovac-vylety
       if (+o.schema > SCHEMA) throw new Error('Zálohu vytvorila novšia verzia appky. Zavri appku a otvor ju znova, aby sa aktualizovala.');
       const n = Object.keys(o.tx).length;
       const nv = vy && vy.trips && typeof vy.trips === 'object' ? Object.keys(vy.trips).length : 0;
@@ -1330,6 +1341,7 @@ const FIN = (() => {
       F = norm(o); F.mod = keep.mod; if (keep.fsync) F.fsync = keep.fsync; else delete F.fsync;
       const le = Math.max(+o.lastExport || 0, +keep.lastExport || 0); if (le) F.lastExport = le; else delete F.lastExport;
       if (!persist()) return;
+      if (ms && typeof ms === 'object' && !Array.isArray(ms)) addCities(ms);
       if (vy && typeof VYL !== 'undefined') try { VYL.restore(vy); } catch (e) { alert('Výlety zo zálohy sa nenačítali: ' + (e.message || e)); }
       last = null; initMonth(); redraw(); drawSum(); toast('Záloha Financií načítaná');
     } catch (e) { alert('Import zálohy zlyhal: ' + (e.message || e)); }
@@ -1530,6 +1542,6 @@ const FIN = (() => {
   // len čítanie pre Výlety (vylety.js): pohyby, ich mesačná kategória a zobrazovaný názov
   const txs = () => F.tx;
   const catName = id => { const c = F.tx[id] && CAT.cls(P, id); return c && c.cat ? catOf(c.cat).name : c ? TY[c.ty] || '' : ''; };
-  return { show, widget, setMonth, KEY:FKEY, SCHEMA, syncOk:() => !broken, syncDoc:() => FSYNC.build(F), syncMerge, syncDone, txs, catName, name:shown };
+  return { show, widget, setMonth, KEY:FKEY, SCHEMA, syncOk:() => !broken, syncDoc:() => FSYNC.build(F), syncMerge, syncDone, txs, catName, name:shown, city, kind:id => { const c = F.tx[id] && CAT.cls(P, id); return c ? c.ty : ''; } };
 })();
 if (PART === 'fin') FIN.show(); else if (PART === 'home') renderHome();   // widget Financií potrebuje FIN

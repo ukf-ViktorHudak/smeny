@@ -1,4 +1,4 @@
-// Test: Výlety (fáza 1) – výpočty vo vyl-core.js (report, kategórie, sync) a obrazovky vo vylety.js:
+// Test: Výlety (fáza 1 a 2: Na kontrolu, mesto platby) – výpočty vo vyl-core.js (report, kategórie, sync) a obrazovky vo vylety.js:
 // widget na Úvode, nový výlet, pridanie platieb z výpisu, kategória, vyradenie potiahnutím + Späť,
 // prepínanie záložiek potiahnutím, úprava a zmazanie výletu, dáta Financií a smien sa nemenia.
 // Playwright, iPhone 13, tests/vzor-pohyby-ofx.xml (vymyslené pohyby, november 2026).
@@ -39,6 +39,32 @@ const res = []; const ok = (n, v, d) => { res.push(!!v); console.log((v ? 'OK  '
   ok('sync: zmazanie z iného zariadenia', r.changed && !D.trips.v1aaaa && D.mod.v1aaaa === 300);
   const D3 = V.norm({ trips:{ v2bbbb:Object.assign({}, T, { name:'Lokálny' }) } }); r = V.merge(D3, { items:{} }, true);
   ok('sync: prvé spojenie – lokálny výlet bez času sa odošle', r.newer && D3.trips.v2bbbb);
+  // fáza 2: Na kontrolu
+  const K = { name:'Japonsko', from:'2027-04-03', to:'2027-04-14', tx:{ c1:'' }, drop:['c2'] };
+  const TXK = {
+    b1:{ d:'2027-01-18', t:'D', a:1012, shop:'QATAR AIRWAYS', card:1 }, b2:{ d:'2027-02-01', t:'D', a:400, shop:'BOOKING.COM', card:1 },
+    b3:{ d:'2027-03-01', t:'D', a:20, shop:'LIDL', card:1 }, b4:{ d:'2027-04-05', t:'D', a:12.4, shop:'FAMILYMART', card:1, memo:'AP nakup POS zahr.', fa:2000, fcur:'JPY' },
+    b5:{ d:'2027-04-06', t:'D', a:13.99, shop:'NETFLIX.COM', card:1 }, b6:{ d:'2027-04-05', t:'D', a:450, shop:'Nájom', memo:'Trvalý príkaz' },
+    b7:{ d:'2027-04-04', t:'D', a:59.9, shop:'ALZA.SK', card:1 }, b8:{ d:'2027-04-07', t:'D', a:30, shop:'GYM X', card:1 }, b9:{ d:'2027-03-07', t:'D', a:30, shop:'GYM X', card:1 },
+    b10:{ d:'2027-04-08', t:'C', a:15, shop:'UNIQLO', card:1 }, b11:{ d:'2027-04-09', t:'D', a:100, shop:'', memo:'VYBER Z BANKOMATU' }, b12:{ d:'2027-04-09', t:'C', a:1500, shop:'Výplata' },
+    b14:{ d:'2027-04-12', t:'D', a:9, shop:'LAWSON', card:1 }, b15:{ d:'2027-02-10', t:'D', a:300, shop:'RYANAIR', card:1 }, b16:{ d:'2026-09-01', t:'D', a:500, shop:'EMIRATES', card:1 },
+    b17:{ d:'2027-03-20', t:'D', a:38, shop:'UNION CESTOVNE POISTENIE', card:1 }, b18:{ d:'2027-04-10', t:'D', a:5, shop:'7-ELEVEN', card:1, memo:'AP nakup POS zahr.' },
+    c1:{ d:'2027-04-05', t:'D', a:1, shop:'A', card:1 }, c2:{ d:'2027-04-05', t:'D', a:1, shop:'B', card:1 }, c3:{ d:'2027-04-05', t:'D', a:1, shop:'C', card:1 } };
+  const DK = V.norm({ trips:{ vjjjjj:K, voooo1:{ name:'Iný', from:'2027-02-08', to:'2027-02-12', tx:{ c3:'' } } } });
+  const kind = id => TXK[id].t === 'C' ? (TXK[id].card ? 'ref' : 'inc') : 'exp';
+  const S = V.suggest(DK, 'vjjjjj', TXK, kind, '2027-04-10'), sg = id => S.find(x => x.id === id);
+  ok('Na kontrolu: letenka, ubytovanie a poistenie pred cestou, nezaškrtnuté', sg('b1') && sg('b1').g === 'pre' && !sg('b1').pick && /letenka/.test(sg('b1').why) && /ubytovanie/.test(sg('b2').why) && /poistenie/.test(sg('b17').why));
+  ok('Na kontrolu: bežný nákup pred cestou, let počas iného výletu a let spred 7 mesiacov sa nenavrhnú', !sg('b3') && !sg('b15') && !sg('b16'));
+  ok('Na kontrolu: platba v cudzine v dňoch výletu je zaškrtnutá', sg('b4').pick && sg('b4').why === 'Platba v cudzine' && sg('b18').pick);
+  ok('Na kontrolu: predplatné, prevod, internet a mesačná platba nezaškrtnuté', !sg('b5').pick && /Predplatné/.test(sg('b5').why) && !sg('b6').pick && /Prevod/.test(sg('b6').why)
+    && !sg('b7').pick && /internet/.test(sg('b7').why) && !sg('b8').pick && /mesiac/.test(sg('b8').why), JSON.stringify([sg('b5'), sg('b6'), sg('b7'), sg('b8')].map(x => x && x.why)));
+  ok('Na kontrolu: vrátenie nezaškrtnuté, výber z bankomatu zaškrtnutý, výplata sa nenavrhne', !sg('b10').pick && sg('b11').pick && /hotovosti/.test(sg('b11').why) && !sg('b12'));
+  ok('Na kontrolu: platby vo výlete, vyradené, v inom výlete a po dnešku sa nenavrhnú', !sg('c1') && !sg('c2') && !sg('c3') && !sg('b14'));
+  ok('Na kontrolu: skupiny V dňoch výletu / Pred cestou / Asi nesúvisí', S.filter(x => x.g === 'in').length === 3 && S.filter(x => x.g === 'pre').length === 3 && S.filter(x => x.g === 'no').length === 5, S.map(x => x.id + x.g).join());
+  // mesto platby kartou (fin-ofx.js)
+  const O = require('../fin-ofx.js'), NM = (c, d) => ({ NAME:`400000******0000 ${c} HUDAK JOZEF ${d} 10:00:00 8240.00LKR SHOP` });
+  ok('Mesto: meno držiteľa sa zistí zo súboru (viac miest)', O.cities([NM('NUWARA ELIYA', '20261101'), NM('KANDY', '20261102'), { NAME:'NIEKTO' }], '').join('|') === 'NUWARA ELIYA|KANDY|');
+  ok('Mesto: jedno mesto v súbore – len podľa Moje meno, inak nič', O.cities([NM('KANDY', '20261101'), NM('KANDY', '20261102')], '').join('|') === '|' && O.cities([NM('KANDY', '20261101')], 'Jozef Hudák')[0] === 'KANDY');
   ok('záloha: restore vráti len platné výlety', Object.keys(V.restore({ trips:{ v3cccc:T, zle:{ name:'x' } } })).join() === 'v3cccc');
 }
 
@@ -80,7 +106,17 @@ const res = []; const ok = (n, v, d) => { res.push(!!v); console.log((v ? 'OK  '
   await p.fill('#vft', '2026-11-26'); await p.click('#pVF [data-vfh="Auto"]'); await p.click('#vfok'); await p.waitForTimeout(700);
   ok('Vytvorenie: otvorí sa detail výletu', await p.evaluate(() => document.getElementById('vyl').classList.contains('det')) && /Test výlet/.test(await txt('#vdet h1')));
   ok('Detail: 20. – 26. 11. 2026 · 7 dní · Auto', /20\. – 26\. 11\. 2026 · 7 dní · Auto/.test(await txt('#vdet .vsub')), await txt('#vdet .vsub'));
+  ok('Nový výlet bez platieb sa otvorí na Na kontrolu s počtom návrhov', /Na kontrolu/.test(await txt('#vtabs .on')) && /Na kontrolu\s*\d+/.test(await txt('#vtabs')), await txt('#vtabs'));
+  const nRev = (await p.$$('#vtb .vri')).length;
+  ok('Na kontrolu: platby kartou z dní výletu zaškrtnuté, Spotify v Asi nesúvisí nezaškrtnuté', nRev >= 5 && (await p.$$('#vtb .vri.on')).length >= 4
+    && /Asi nesúvisí/.test(await txt('#vtb')) && /Predplatné/.test(await txt('#vtb .vri:not(.on)')), nRev);
+  ok('Na kontrolu: riadok ukazuje mesto (Bratislava)', /Bratislava/.test(await txt('#vtb')));
+  const spot = await p.$eval('#vtb .vri:not(.on)', e => e.dataset.vr), nOn = (await p.$$('#vtb .vri.on')).length;
+  await p.click(`#vtb [data-vr="${spot}"]`); await p.waitForTimeout(200);
+  ok('Ťuknutie zaškrtne, tlačidlo ukáže počet', await p.evaluate(id => document.querySelector(`#vtb [data-vr="${id}"]`).classList.contains('on'), spot) && new RegExp(`Pridať ${nOn + 1} `).test(await txt('#vtb [data-vrok]')), await txt('#vtb [data-vrok]'));
+  await p.click(`#vtb [data-vr="${spot}"]`); await p.waitForTimeout(200);
   let d = await VD(); const vid = Object.keys(d.trips)[0];
+  ok('Zaškrtávanie nič neukladá, kým nepotvrdíš', !Object.keys(d.trips[vid].tx).length && !d.trips[vid].drop.length);
   ok('Uložené pod planovac-vylety s časom zmeny', vid && d.trips[vid].from === '2026-11-20' && d.mod[vid] > 0);
 
   // pridanie platieb
@@ -142,8 +178,23 @@ const res = []; const ok = (n, v, d) => { res.push(!!v); console.log((v ? 'OK  '
   await p.click('#vlist [data-go=home]'); await p.waitForTimeout(400);
   t = await txt('#hm .wg.v');
   ok('Widget počas výletu: názov, deň 4 zo 7, suma, dnes a na deň', /Test výlet · deň 4 z 7/.test(t) && /dnes/.test(t) && /na deň/.test(t), t);
+  ok('Widget počas výletu ukazuje platby na kontrolu', /na kontrolu/.test(t), t);
   await p.click('#hm .wg.v'); await p.waitForTimeout(600);
   ok('Ťuknutie na widget otvorí rovno detail výletu', await p.evaluate(() => document.getElementById('vyl').classList.contains('det')));
+  await p.click('#vtabs [data-vtab="2"]'); await p.waitForTimeout(400);
+  d = await VD(); const tx0 = Object.keys(d.trips[vid].tx).length, dr0 = d.trips[vid].drop.length;
+  const onIds = await p.$$eval('#vtb .vri.on', L => L.map(e => e.dataset.vr)), offIds = await p.$$eval('#vtb .vri:not(.on)', L => L.map(e => e.dataset.vr));
+  await p.click('#vtb [data-vrok]'); await p.waitForTimeout(500);
+  d = await VD();
+  ok('Potvrdenie: zaškrtnuté pribudnú do výletu, ostatné do vyradených', onIds.every(id => id in d.trips[vid].tx) && offIds.every(id => d.trips[vid].drop.includes(id))
+    && Object.keys(d.trips[vid].tx).length === tx0 + onIds.length && d.trips[vid].drop.length === dr0 + offIds.length);
+  ok('Po potvrdení: Prehľad, bez odznaku Na kontrolu, toast so Späť', /Prehľad/.test(await txt('#vtabs .on')) && !/Na kontrolu\s*\d/.test(await txt('#vtabs')) && /Pridané/.test(await txt('#vtoast')));
+  await p.click('#vtoast button'); await p.waitForTimeout(400);
+  d = await VD();
+  ok('Späť vráti návrhy na kontrolu', Object.keys(d.trips[vid].tx).length === tx0 && d.trips[vid].drop.length === dr0 && /Na kontrolu/.test(await txt('#vtabs .on')));
+  await p.click('#vtb [data-vrok]'); await p.waitForTimeout(500);
+  await p.click('#vtabs [data-vtab="2"]'); await p.waitForTimeout(300);
+  ok('Všetko skontrolované: prázdny stav', /Všetko skontrolované/.test(await txt('#vtb')));
   await p.click('#vdet [data-vback]'); await p.waitForTimeout(450);
 
   // úprava cez potiahnutie zložky
@@ -153,7 +204,7 @@ const res = []; const ok = (n, v, d) => { res.push(!!v); console.log((v ? 'OK  '
   ok('Upraviť: formulár s vyplnenými údajmi', await p.inputValue('#vfn') === 'Test výlet' && await p.inputValue('#vff') === '2026-11-20');
   await p.fill('#vfn', 'Test výlet 2'); await p.fill('#vft', '2026-11-27'); await p.click('#pVF [data-vfc="#1F9E6E"]'); await p.click('#vfok'); await p.waitForTimeout(500);
   d = await VD();
-  ok('Úprava uložená (názov, koniec, farba), platby ostali', d.trips[vid].name === 'Test výlet 2' && d.trips[vid].to === '2026-11-27' && d.trips[vid].col === '#1F9E6E' && Object.keys(d.trips[vid].tx).length === 3);
+  ok('Úprava uložená (názov, koniec, farba), platby ostali', d.trips[vid].name === 'Test výlet 2' && d.trips[vid].to === '2026-11-27' && d.trips[vid].col === '#1F9E6E' && Object.keys(d.trips[vid].tx).length === tx0 + onIds.length);
   ok('Zoznam ukazuje nový názov a 8 dní', /Test výlet 2/.test(await txt('#vlist')) && /deň 4 z 8/.test(await txt('#vlist')), await txt('#vlist'));
 
   // zmazanie a Späť
@@ -164,6 +215,16 @@ const res = []; const ok = (n, v, d) => { res.push(!!v); console.log((v ? 'OK  '
   ok('Zmazaný výlet má čas zmeny (zmazanie sa zosynchronizuje)', !d.trips[vid] && d.mod[vid] > 0);
   await p.click('#vtoast button'); await p.waitForTimeout(400);
   ok('Späť vráti výlet', /Test výlet 2/.test(await txt('#vlist')));
+
+  // mesto platby kartou: nový kľúč, v detaile platby vo Financiách
+  const ms = await p.evaluate(() => JSON.parse(localStorage.getItem('planovac-fin-mesto') || '{}'));
+  ok('Mesto: uložené pod planovac-fin-mesto pre platby kartou', Object.values(ms).includes('BRATISLAVA') && Object.values(ms).includes('Bernolakovo') && !Object.values(ms).some(v => /NOVAK/.test(v)), JSON.stringify(Object.values(ms).slice(0, 5)));
+  const fid = Object.keys(ms).find(k => ms[k] === 'SENEC');
+  await p.evaluate(() => showPart('fin')); await p.waitForTimeout(400);
+  await p.click(`#fin .ftx[data-id="${fid}"]`); await p.waitForTimeout(450);
+  ok('Mesto: v detaile platby vo Financiách (Senec)', /Mesto\s*Senec/.test(await txt('#ftxb')), await txt('#ftxb'));
+  await p.evaluate(() => closeSheet()); await p.waitForTimeout(300);
+  await p.evaluate(() => showPart('vyl')); await p.waitForTimeout(300);
 
   // dáta Financií a smien sa nezmenili; sync dokument
   const after = await p.evaluate(() => [localStorage.getItem('planovac-m'), localStorage.getItem('planovac-fin')]);
