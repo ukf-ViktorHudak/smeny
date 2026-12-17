@@ -487,7 +487,11 @@ const FIN = (() => {
     if (FO) { const v = SUM.totals(P, `${y}-${String(m + 1).padStart(2, '0')}`).inc; return v > 0 ? { v, vyp:true, net:true, tips:0 } : null; }
     if (typeof stats !== 'function' || typeof S === 'undefined') return null;
     const R = stats(y, m); if (!S.cats.some(c => R.P[c.id] && R.P[c.id].d) && !R.bon && !R.adj) return null;
-    return { v:Math.round((S.tax.on ? R.net : R.earn) * 100) / 100, net:!!S.tax.on, tips:R.tips };
+    const val = Q => Math.round((S.tax.on ? Q.net : Q.earn) * 100) / 100, n = new Date();
+    // aktuálny mesiac: len to, čo je odpracované k dnešku (kalendár ďalej je len plán); celé mesačné odvody sa
+    // odpočítajú hneď, takže na začiatku mesiaca môže byť čistý zárobok záporný. Ručná faktúra má prednosť (stats).
+    if (y === n.getFullYear() && m === n.getMonth()) { const T = stats(y, m, todayKey()); return { v:val(T), plan:val(R), cur:true, net:!!S.tax.on, tips:T.tips }; }
+    return { v:val(R), net:!!S.tax.on, tips:R.tips };
   }
   // súhrn aktuálneho mesiaca pre widget na Úvode (len čítanie)
   function widget() {
@@ -622,17 +626,18 @@ const FIN = (() => {
           : `<div class="fsplit"><i class="e" style="width:${p(s.net).toFixed(1)}%"></i><i class="z" style="width:${p(bal).toFixed(1)}%"></i></div>
           <div class="fsplitl"><span><i class="e"></i>Minuté ${Math.round(p(s.net))} %</span><span><i class="z"></i>Zostalo ${Math.round(p(bal))} %</span></div>`;
       }
-      const D = [[I.vyp ? 'Príjem z výpisu' : `Príjem zo smien (${I.net ? 'čistý odhad' : 'hrubý, bez odvodov'})`, eur(I.v)], ['Minuté', '−' + eur(s.net)]];
+      const D = [[I.vyp ? 'Príjem z výpisu' : `Príjem zo smien ${I.cur ? 'k dnešku ' : ''}(${I.net ? (I.cur ? 'čistý' : 'čistý odhad') : 'hrubý, bez odvodov'})`, eur(I.v)], ['Minuté', '−' + eur(s.net)]];
       if (sv > 0) D.push(['Odložené na sporenie', eur(sv)]); else if (sv < 0) D.push(['Vybrané zo sporenia', eur(-sv)]);
       if (s.ref) D.push(['Vrátenia (už odpočítané)', '+' + eur(s.ref)]);
       if (I.tips) D.push(['Tringelty (nie sú v príjme)', '+' + eur(I.tips)]);
       if (s.inc && !FO) D.push(['Ostatné príjmy (nie sú v príjme)', '+' + eur(s.inc)]);
       const nt = sv > bal && sv > 0 ? `Na sporenie si ${sofar}odložil viac, ako ${neg ? 'ti zostalo' : 'je tento zostatok'}. Rozdiel išiel z peňazí z predošlých mesiacov.` : '';
-      h += more('hero', 'Detail') + (opn.hero ? `<div class="fhdet">${D.map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('')}${nt ? `<p>${nt}</p>` : ''}</div>` : '') + `</div>`;
+      const pl = I.cur && Math.abs(I.plan - I.v) >= 0.005 ? `Ak odrobíš plán z kalendára do konca mesiaca, zarobíš ${I.net ? 'čisto ' : ''}${eur(I.plan)}.` : '';
+      h += more('hero', 'Detail') + (opn.hero ? `<div class="fhdet">${D.map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('')}${pl ? `<p>${pl}</p>` : ''}${nt ? `<p>${nt}</p>` : ''}</div>` : '') + `</div>`;
     } else if (has) {
       h += `<div class="card fhero"><div class="k">${sofar ? 'Zatiaľ minuté' : 'Minuté'}</div><div class="v">${eur(s.net)}</div><div class="s">${s.netSav ? `Odložené <b>${eur0(s.netSav)}</b>. ` : ''}${FO ? 'V tomto mesiaci zatiaľ nie je žiadny príjem, preto zostatok nepočítam.' : 'Za tento mesiac nie sú v Smenách žiadne smeny, preto zostatok nepočítam.'}</div></div>`;
     } else {
-      h += `<div class="card fhero"><div class="k">Za tento mesiac nie je výpis</div><div class="v">${I ? eur(I.v) : '—'}</div><div class="s">${I ? `Toľko si ${I.net ? 'podľa odhadu čisto ' : ''}zarobil zo smien. Výdavky uvidíš po importe výpisu.` : 'Importuj výpis vo Výdavkoch.'}</div></div>`;
+      h += `<div class="card fhero"><div class="k">Za tento mesiac nie je výpis</div><div class="v">${I ? eur(I.v) : '—'}</div><div class="s">${I ? `Toľko si ${I.cur ? 'k dnešku ' : ''}${I.net ? (I.cur ? 'čisto ' : 'podľa odhadu čisto ') : ''}zarobil zo smien. Výdavky uvidíš po importe výpisu.` : 'Importuj výpis vo Výdavkoch.'}</div></div>`;
       return h + statLine(X);
     }
     h += statLine(X);
