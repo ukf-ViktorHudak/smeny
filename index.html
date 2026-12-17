@@ -2304,6 +2304,8 @@ function wgS(o, d) {
   let k, val, pl = '', rt = `${R.w} ${dniW(R.w)} · ${fmtH(R.hrs)} h`;
   if (!o) {   // zárobok k dnešku (kalendár ďalej je len plán), plán celého mesiaca menším písmom
     const T = stats(y, m, todayKey()), ns = nextShift(); val = v(T); k = `${S.tax.on ? 'Čisto' : 'Hrubo'} k dnešku`;
+    // dni a hodiny tiež k dnešku, aby pasovali k sume: „8 z 13 dní“ (celý mesiac je len plán)
+    if (T.w !== R.w) rt = `${T.w} z ${R.w} ${R.w === 1 ? 'dňa' : 'dní'} · ${fmtH(T.hrs)} h`;
     if (Math.abs(v(R) - val) >= 0.005) pl = `<div class="k pl">z plánu ${fmt(v(R))}</div>`;
     if (ns) rt += '<br>' + esc(ns);
   } else { val = v(R); k = o > 0 ? `Plán na ${MN[m].toLowerCase()}` : `${S.tax.on ? 'Čisto' : 'Hrubo'} za ${MN[m].toLowerCase()}`; }
