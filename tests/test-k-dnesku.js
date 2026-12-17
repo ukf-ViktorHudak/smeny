@@ -50,6 +50,7 @@ const { chromium, devices } = require('playwright');
   let hm = await p.evaluate(() => document.querySelector('#hm').innerText);
   ok('Úvod Smeny: Čisto k dnešku 774,97 €', /Čisto k dnešku\s*774,97/.test(hm), hm);
   ok('Úvod Smeny: z plánu 1 524,97 € menším písmom', await p.evaluate(() => { const e = document.querySelector('#hm .wg.s .k.pl'); return e && /1\s?524,97/.test(e.textContent.replace(/[\u00a0\u202f]/g, ' ')); }), hm);
+  ok('Úvod Smeny: dni k dnešku „8 z 13 dní“', /8 z 13 dní/.test(hm), hm);
   ok('Úvod Financie: Ostáva počíta so zárobkom k dnešku', await p.evaluate(() => { const W = FIN.widget(); return W && Math.abs(W.left - (774.97 - W.spent)) < 0.01; }));
   // ručná faktúra má prednosť aj pri „k dnešku“
   await p.evaluate(() => { const id = String((S.cats.find(c => c.work) || S.cats[0]).id); BON.b['2026-11'] = { [id]:{ a:0, n:'', f:2000 } }; });
