@@ -493,10 +493,11 @@ const FIN = (() => {
     if (y === n.getFullYear() && m === n.getMonth()) { const T = stats(y, m, todayKey()); return { v:val(T), plan:val(R), cur:true, net:!!S.tax.on, tips:T.tips }; }
     return { v:val(R), net:!!S.tax.on, tips:R.tips };
   }
-  // súhrn aktuálneho mesiaca pre widget na Úvode (len čítanie)
-  function widget() {
+  // súhrn mesiaca pre widget na Úvode (len čítanie); bez argumentov aktuálny mesiac
+  function widget(y, m) {
     if (!all().length) return null;
-    const n = new Date(), y = n.getFullYear(), m = n.getMonth(), mk = `${y}-${String(m + 1).padStart(2, '0')}`;
+    const n = new Date(); if (y == null) { y = n.getFullYear(); m = n.getMonth(); }
+    const mk = `${y}-${String(m + 1).padStart(2, '0')}`;
     if (OFX.month(F.imp, y, m).st === 'none') return { none:true };
     const s = SUM.totals(P, mk), I = smInc(y, m);
     const top = Object.entries(s.byCat).filter(([, a]) => a > 0).sort((a, b) => b[1] - a[1])[0];
@@ -1416,6 +1417,11 @@ const FIN = (() => {
     });
   }
 
+  // mesiac zvonku (ťuknutie na widget na Úvode, návrat appky na aktuálny mesiac); redraw = prekresliť aj Prehľad
+  function setMonth(y, m, redraw) {
+    if (y === vy && m === vm) return; vy = y; vm = m; last = null;
+    if (drawn) { drawExp(); if (redraw) drawSum(); }
+  }
   function pickMonth(k) { const y = +k.slice(0, 4), m = +k.slice(5, 7) - 1; if (y === vy && m === vm) return; vy = y; vm = m; last = null; drawExp(); drawSum(); }
   function moveMonth(d) { const x = new Date(vy, vm + d, 1); vy = x.getFullYear(); vm = x.getMonth(); last = null; drawExp(); drawSum(); }
   // zóna mesiaca ide za prstom; po pustení odíde a nový mesiac priletí z druhej strany
@@ -1518,6 +1524,6 @@ const FIN = (() => {
     nav.addEventListener('click', e => { if (Date.now() - ptrAt < 500) return; const b = e.target.closest('.ftab'); if (b) setSub(+b.dataset.ftab); });
   })();
   addEventListener('resize', () => { if (PART === 'fin') { placeCap(); if (!fAnim) setFP(FP); } });
-  return { show, widget, KEY:FKEY, SCHEMA, syncOk:() => !broken, syncDoc:() => FSYNC.build(F), syncMerge, syncDone };
+  return { show, widget, setMonth, KEY:FKEY, SCHEMA, syncOk:() => !broken, syncDoc:() => FSYNC.build(F), syncMerge, syncDone };
 })();
 if (PART === 'fin') FIN.show(); else if (PART === 'home') renderHome();   // widget Financií potrebuje FIN
