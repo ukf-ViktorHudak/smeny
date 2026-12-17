@@ -53,7 +53,7 @@ const { chromium, devices } = require('playwright');
   ok('text na faktúru Hodinovej obsahuje sumu podľa faktúry', /Podľa faktúry = 175€/.test(mt[1]), mt[1]);
   { const sc = await p.evaluate(() => $('sumc').textContent); ok('lišta v kalendári ukazuje hrubý 1425,50', sp(sc).includes('1425,5'), sc); }
   ok('Financie berú upravený zárobok', await p.evaluate(() => { const R = stats(2026, 10); return Math.abs(R.earn - 1425.5) < 0.001; }));
-  ok('k dnešku (cutoff) sa faktúra nepoužije, bonus áno', await p.evaluate(() => Math.abs(stats(2026, 10, '2026-11-30').earn - 1410.5) < 0.001));
+  ok('k dnešku (cutoff) platí ručná faktúra aj bonus', await p.evaluate(() => Math.abs(stats(2026, 10, '2026-11-30').earn - 1425.5) < 0.001));
 
   // úložisko
   const st = await p.evaluate(() => ({ m:localStorage.getItem('planovac-m'), b:JSON.parse(localStorage.getItem('planovac-bonus')) }));

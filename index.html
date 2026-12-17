@@ -571,7 +571,7 @@ body[data-part=home] #homeb,body.multi #homeb{opacity:0;pointer-events:none;tran
 .wg .h .chev{margin-left:auto;color:rgba(255,255,255,.7)}
 .wg .row{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
 .wg .k{font-size:14px;opacity:.85;line-height:1.4}.wg .v{font-size:32px;font-weight:700;line-height:1.1;white-space:nowrap}
-.wg .row>.k{text-align:right}
+.wg .row>.k{text-align:right}.wg .k.pl{font-size:12px;opacity:.7;margin-top:2px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -1346,11 +1346,12 @@ function stats(y, m, cutoff) {
     const tp = c.tips && t ? +t.tip || 0 : 0; if (tp) { p.tip += tp; R.tips += tp; }
   }
   S.cats.forEach(c => { const p = R.P[c.id], f = cv(c, mk).fond; if (f && p.d) { p.fd = f; p.m -= f; R.earn -= f; } });
-  // úprava podľa faktúry (len pre celý mesiac, nie „k dnešku“) a bonus navrch (patrí celému mesiacu)
+  // úprava podľa faktúry a bonus navrch (patrí celému mesiacu); ručne zadaná faktúra platí aj pri „k dnešku“,
+  // lebo je to skutočná suma za mesiac (Viktor, 17. 12. 2026)
   R.bon = 0; R.adj = 0; const B = bonOf(mk);
   for (const id in B) {
     const x = B[id], p = R.P[id];
-    if (x.f && !cutoff) { const d = x.f - (p ? p.m : 0); if (p) { p.calc = p.m; p.fak = x.f; p.m = x.f; p.adj = d; } R.earn += d; R.adj += d; }
+    if (x.f) { const d = x.f - (p ? p.m : 0); if (p) { p.calc = p.m; p.fak = x.f; p.m = x.f; p.adj = d; } R.earn += d; R.adj += d; }
     if (x.a) { if (p) { p.bon = x.a; p.m += x.a; } R.bon += x.a; R.earn += x.a; }
   }
   const o = odv(mk); R.zp = o.zp; R.sp = o.sp; R.rz = Math.round(Math.max(0, R.earn) * S.tax.res) / 100; R.net = R.earn - o.zp - o.sp - R.rz;
@@ -2290,9 +2291,10 @@ function renderHome() {
   const n = new Date(), y = n.getFullYear(), m = n.getMonth(), R = stats(y, m), hr = n.getHours();
   const date = n.toLocaleDateString('sk-SK', { weekday:'long', day:'numeric', month:'long' }).replace(/^./, x => x.toUpperCase());
   const hi = hr < 10 ? 'Dobré ráno' : hr < 18 ? 'Dobrý deň' : 'Dobrý večer';
-  const ns = nextShift(), val = S.tax.on ? R.net : R.earn;
+  // zárobok k dnešku (kalendár ďalej je len plán), plán celého mesiaca menším písmom
+  const T = stats(y, m, todayKey()), ns = nextShift(), val = S.tax.on ? T.net : T.earn, plan = S.tax.on ? R.net : R.earn;
   let h = `<div class="hmt"><div class="lt">${esc(date)}</div><button id="appb" aria-label="Nastavenia appky">${ICO_GEAR}</button></div><h1>${hi}</h1>`;
-  if (!FINONLY) h += `<button class="wg s" data-go="smeny"><div class="h"><span>${ICO.cal}</span>Smeny${ICO.chev}</div><div class="row"><div><div class="k">${MN[m]} · ${S.tax.on ? 'čistý' : 'hrubý'} zárobok</div><div class="v">${fmt(val)}</div></div>
+  if (!FINONLY) h += `<button class="wg s" data-go="smeny"><div class="h"><span>${ICO.cal}</span>Smeny${ICO.chev}</div><div class="row"><div><div class="k">${S.tax.on ? 'Čisto' : 'Hrubo'} k dnešku</div><div class="v">${fmt(val)}</div>${Math.abs(plan - val) >= 0.005 ? `<div class="k pl">z plánu ${fmt(plan)}</div>` : ''}</div>
     <div class="k">${R.w} ${dniW(R.w)} · ${fmtH(R.hrs)} h${ns ? '<br>' + esc(ns) : ''}</div></div></button>`;
   const W = typeof FIN !== 'undefined' && FIN.widget ? FIN.widget() : null;
   h += `<button class="wg f" data-go="fin"><div class="h"><span>${ICO.wal}</span>Financie${ICO.chev}</div>` + (W && !W.none
