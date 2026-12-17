@@ -572,6 +572,13 @@ body[data-part=home] #homeb,body.multi #homeb{opacity:0;pointer-events:none;tran
 .wg .row{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
 .wg .k{font-size:14px;opacity:.85;line-height:1.4}.wg .v{font-size:32px;font-weight:700;line-height:1.1;white-space:nowrap}
 .wg .row>.k{text-align:right}.wg .k.pl{font-size:12px;opacity:.7;margin-top:2px}
+/* Úvod: widget sa dá potiahnuť na iný mesiac (každý zvlášť), susedný mesiac ide za prstom */
+.hvp{margin:-10px -14px -16px;padding:10px 14px 16px;overflow:hidden;touch-action:pan-y}
+.htrk{display:flex;gap:28px;transform:translate3d(calc(-100% - 28px),0,0)}
+.htrk>*{flex:0 0 100%}.htrk>.hph{visibility:hidden}
+.wg .h .mtag{margin-left:auto;font-style:normal;font-size:13px;font-weight:600;background:rgba(0,0,0,.22);padding:4px 10px;border-radius:20px;white-space:nowrap}
+.wg .h .mtag+.chev{margin-left:0}
+.hmnow{align-self:center;border:1px solid var(--glassB);background:var(--glass);box-shadow:inset 0 1px 0 var(--glassHi);color:var(--tx);font:inherit;font-size:15px;font-weight:600;min-height:40px;padding:0 18px;border-radius:20px;cursor:pointer}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -2286,22 +2293,98 @@ function homeLogin() {
     <button class="lnk" data-hl="sync">Pripojiť ručne tokenom</button>
     <button class="lnk" data-hl="local" style="color:var(--mut)">Používať bez prihlásenia (dáta len v tomto zariadení)</button></div>`;
 }
+// Úvod: každý widget ukazuje svoj mesiac (posun od aktuálneho, len v pamäti); po návrate na Úvod
+// a po dlhšom pobyte appky v pozadí je znova aktuálny mesiac
+let HMO = { s:0, f:0 }, hmSw = 0, hmAnim = false;
+const hmYM = o => { const n = new Date(), d = new Date(n.getFullYear(), n.getMonth() + o, 1); return [d.getFullYear(), d.getMonth()]; };
+const hmRange = () => { const m = new Date().getMonth(); return [-12 - m, 23 - m]; };   // január minulého – december budúceho roka
+const hmTag = (o, y, m) => o ? `<em class="mtag">${MN[m].toLowerCase()} ${y}</em>` : '';
+function wgS(o, d) {
+  const [y, m] = hmYM(o), R = stats(y, m), v = Q => S.tax.on ? Q.net : Q.earn, at = d ? ' tabindex="-1" aria-hidden="true"' : '';
+  let k, val, pl = '', rt = `${R.w} ${dniW(R.w)} · ${fmtH(R.hrs)} h`;
+  if (!o) {   // zárobok k dnešku (kalendár ďalej je len plán), plán celého mesiaca menším písmom
+    const T = stats(y, m, todayKey()), ns = nextShift(); val = v(T); k = `${S.tax.on ? 'Čisto' : 'Hrubo'} k dnešku`;
+    if (Math.abs(v(R) - val) >= 0.005) pl = `<div class="k pl">z plánu ${fmt(v(R))}</div>`;
+    if (ns) rt += '<br>' + esc(ns);
+  } else { val = v(R); k = o > 0 ? `Plán na ${MN[m].toLowerCase()}` : `${S.tax.on ? 'Čisto' : 'Hrubo'} za ${MN[m].toLowerCase()}`; }
+  return `<button class="wg s" data-go="smeny" data-mo="${o}"${at}><div class="h"><span>${ICO.cal}</span>Smeny${hmTag(o, y, m)}${ICO.chev}</div><div class="row"><div><div class="k">${k}</div><div class="v">${fmt(val)}</div>${pl}</div>
+    <div class="k">${rt}</div></div></button>`;
+}
+function wgF(o, d) {
+  const [y, m] = hmYM(o), at = d ? ' tabindex="-1" aria-hidden="true"' : '';
+  const W = typeof FIN !== 'undefined' && FIN.widget ? FIN.widget(y, m) : null;
+  return `<button class="wg f" data-go="fin" data-mo="${o}"${at}><div class="h"><span>${ICO.wal}</span>Financie${hmTag(o, y, m)}${ICO.chev}</div>` + (W && !W.none
+    ? `<div class="row"><div><div class="k">${FINONLY ? 'Výdavky' : 'Minul si'} v ${MNL[m]}</div><div class="v">${fmt(W.spent)}</div></div><div class="k">${W.left != null ? (W.left >= 0 ? (o ? 'Zostalo ' : 'Ostáva ') + fmt(W.left) : (FINONLY ? 'Nad príjem o ' : 'Nad zárobok o ') + fmt(-W.left)) : ''}${W.top ? '<br>Najviac: ' + esc(W.top) : ''}</div></div>`
+    : `<div class="k">${W ? `Výpis za ${MN[m].toLowerCase()} ešte nie je načítaný.` : 'Zatiaľ tu nie sú žiadne pohyby. Otvor Financie a načítaj výpis z banky.'}</div>`) + `</button>`;
+}
+function hmCar(w) {
+  const [lo, hi] = hmRange(), o = HMO[w], f = w === 's' ? wgS : wgF;
+  return `<div class="hvp" data-hw="${w}"><div class="htrk">${[-1, 0, 1].map(d => o + d < lo || o + d > hi ? '<div class="hph"></div>' : f(o + d, d)).join('')}</div></div>`;
+}
 function renderHome() {
   if (needLogin()) { if (!$('hlg') || loginAvail === false) homeLogin(); return; }
-  const n = new Date(), y = n.getFullYear(), m = n.getMonth(), R = stats(y, m), hr = n.getHours();
+  const n = new Date(), hr = n.getHours();
   const date = n.toLocaleDateString('sk-SK', { weekday:'long', day:'numeric', month:'long' }).replace(/^./, x => x.toUpperCase());
   const hi = hr < 10 ? 'Dobré ráno' : hr < 18 ? 'Dobrý deň' : 'Dobrý večer';
-  // zárobok k dnešku (kalendár ďalej je len plán), plán celého mesiaca menším písmom
-  const T = stats(y, m, todayKey()), ns = nextShift(), val = S.tax.on ? T.net : T.earn, plan = S.tax.on ? R.net : R.earn;
   let h = `<div class="hmt"><div class="lt">${esc(date)}</div><button id="appb" aria-label="Nastavenia appky">${ICO_GEAR}</button></div><h1>${hi}</h1>`;
-  if (!FINONLY) h += `<button class="wg s" data-go="smeny"><div class="h"><span>${ICO.cal}</span>Smeny${ICO.chev}</div><div class="row"><div><div class="k">${S.tax.on ? 'Čisto' : 'Hrubo'} k dnešku</div><div class="v">${fmt(val)}</div>${Math.abs(plan - val) >= 0.005 ? `<div class="k pl">z plánu ${fmt(plan)}</div>` : ''}</div>
-    <div class="k">${R.w} ${dniW(R.w)} · ${fmtH(R.hrs)} h${ns ? '<br>' + esc(ns) : ''}</div></div></button>`;
-  const W = typeof FIN !== 'undefined' && FIN.widget ? FIN.widget() : null;
-  h += `<button class="wg f" data-go="fin"><div class="h"><span>${ICO.wal}</span>Financie${ICO.chev}</div>` + (W && !W.none
-    ? `<div class="row"><div><div class="k">${FINONLY ? 'Výdavky' : 'Minul si'} v ${MNL[m]}</div><div class="v">${fmt(W.spent)}</div></div><div class="k">${W.left != null ? (W.left >= 0 ? 'Ostáva ' + fmt(W.left) : (FINONLY ? 'Nad príjem o ' : 'Nad zárobok o ') + fmt(-W.left)) : ''}${W.top ? '<br>Najviac: ' + esc(W.top) : ''}</div></div>`
-    : `<div class="k">${W ? `Výpis za ${MN[m].toLowerCase()} ešte nie je načítaný.` : 'Zatiaľ tu nie sú žiadne pohyby. Otvor Financie a načítaj výpis z banky.'}</div>`) + `</button>`;
+  if (!FINONLY) h += hmCar('s');
+  h += hmCar('f');
+  if ((!FINONLY && HMO.s) || HMO.f) h += `<button class="hmnow" data-hmnow>Späť na ${MN[n.getMonth()].toLowerCase()}</button>`;
   $('hm').innerHTML = h;
 }
+// ťuknutie na widget: appka sa otvorí v mesiaci, ktorý widget práve ukazuje
+function openMonth(p, o) {
+  const [y, m] = hmYM(o);
+  if (p === 'smeny') { if (V.getFullYear() !== y || V.getMonth() !== m) { V = new Date(y, m, 1); renderCal(); refreshSum(); } }
+  else if (p === 'fin' && typeof FIN !== 'undefined' && FIN.setMonth) FIN.setMonth(y, m);
+}
+// po dlhšom pobyte v pozadí (iná appka, zamknutý mobil) sa Úvod, Smeny aj Financie vrátia na aktuálny mesiac;
+// krátky odskok (výber súboru pri importe, skopírovanie čísla) mesiac nezmení, rozpracovaný panel sa nezatvára
+let hidAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hidAt = Date.now(); return; }
+  const away = hidAt && Date.now() - hidAt >= 60000; hidAt = 0; if (!away) return;
+  const n = new Date(); HMO = { s:0, f:0 }; if (PART === 'home') renderHome();
+  if (openSh || pushOpen || multi) return;
+  if (V.getFullYear() !== n.getFullYear() || V.getMonth() !== n.getMonth()) { V = new Date(n.getFullYear(), n.getMonth(), 1); renderCal(); refreshSum(); }
+  if (typeof FIN !== 'undefined' && FIN.setMonth) FIN.setMonth(n.getFullYear(), n.getMonth(), true);
+});
+// potiahnutie widgetu: susedný mesiac ide za prstom, po pustení sa dotiahne (rovnako ako karta Minuté vo Financiách)
+(() => {
+  const hm = $('hm'), GAP = 28; let g = null;
+  const setT = (t, d, tr) => { t.style.transition = tr || 'none'; t.style.transform = `translate3d(calc(-100% - ${GAP}px + ${d}px),0,0)`; };
+  hm.addEventListener('pointerdown', e => {
+    g = null; if (hmAnim || (e.pointerType === 'mouse' && e.button)) return;
+    const v = e.target.closest('.hvp'); if (!v) return;
+    g = { t:v.firstElementChild, w:v.dataset.hw, x:e.clientX, y:e.clientY, at:performance.now(), on:false, dx:0 };
+  });
+  hm.addEventListener('pointermove', e => {
+    if (!g) return; const dx = e.clientX - g.x, dy = e.clientY - g.y;
+    if (!g.on) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { g = null; return; }
+      if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) { g.on = true; hm.setPointerCapture && hm.setPointerCapture(e.pointerId); } else return;
+    }
+    const [lo, hi] = hmRange(), o = HMO[g.w]; let d = dx;
+    if ((d > 0 && o <= lo) || (d < 0 && o >= hi)) d *= .25;   // na okraji rozsahu len jemne pruží
+    g.dx = dx; setT(g.t, d);
+  });
+  const end = () => {
+    const st = g; g = null; if (!st || !st.on) return; hmSw = performance.now();
+    const [lo, hi] = hmRange(), dir = st.dx < 0 ? 1 : -1, n = HMO[st.w] + dir, sp = st.dx / Math.max(1, performance.now() - st.at);
+    const ok = (Math.abs(st.dx) > st.t.clientWidth * .25 || Math.abs(sp) > .4) && n >= lo && n <= hi;
+    const rm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!ok) { setT(st.t, 0, rm ? 'none' : 'transform .25s cubic-bezier(.2,.8,.2,1)'); return; }
+    if (rm) { HMO[st.w] = n; renderHome(); return; }
+    hmAnim = true; setT(st.t, -dir * (st.t.clientWidth + GAP), 'transform .26s cubic-bezier(.2,.8,.2,1)');
+    setTimeout(() => { HMO[st.w] = n; hmAnim = false; renderHome(); }, 260);
+  };
+  hm.addEventListener('pointerup', end);
+  hm.addEventListener('pointercancel', () => { if (g && g.on) end(); g = null; });
+  hm.addEventListener('click', e => {
+    if (performance.now() - hmSw < 350) { e.stopPropagation(); e.preventDefault(); return; }   // po potiahnutí neotvárať appku
+    if (e.target.closest('[data-hmnow]')) { HMO = { s:0, f:0 }; renderHome(); }
+  }, true);
+})();
 /* ---------- Nastavenia appky (ozubené koliesko na Úvode): účet, synchronizácia, režim, vzhľad ---------- */
 let syFromApp = false;
 function drawApp() {
@@ -2351,11 +2434,11 @@ function showPart(p) {
   $('home').inert = p !== 'home'; $('fin').inert = p !== 'fin';
   if (p === 'smeny') placeCap(tab);
   if (p === 'fin' && typeof FIN !== 'undefined') FIN.show();
-  if (p === 'home') renderHome();
+  if (p === 'home') { HMO = { s:0, f:0 }; renderHome(); }   // Úvod vždy začína aktuálnym mesiacom
   if (!FINONLY && UI.part !== p) { UI.part = p; saveUI(); }   // v režime iba Financie sa nepamätá (planovac-ui je spoločné pre prehliadač)
 }
 document.addEventListener('click', e => {
-  const b = e.target.closest('[data-go]'); if (b) { showPart(b.dataset.go); return; }
+  const b = e.target.closest('[data-go]'); if (b) { if (b.dataset.mo != null) openMonth(b.dataset.go, +b.dataset.mo); showPart(b.dataset.go); return; }
   if (e.target.closest('#appb')) { drawApp(); openPush('pApp'); checkLogin(); return; }
   const l = e.target.closest('[data-hl]'); if (!l) return;
   if (l.dataset.hl === 'local') { UI.local = 1; saveUI(); renderHome(); }
