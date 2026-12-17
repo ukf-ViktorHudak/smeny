@@ -172,6 +172,13 @@ const res = []; const ok = (n, v, d) => { res.push(!!v); console.log((v ? 'OK  '
   ok('Sync dokument vylety.json: 1 výlet', sd.kind === 'vylety' && Object.keys(sd.items).length === 1);
   ok('Záloha Financií: výlety sa dajú zálohovať a obnoviť', await p.evaluate(() => { const b = VYL.backup(); return VYL.restore(JSON.parse(JSON.stringify(b))) === 1; }));
 
+  // režim Iba Financie (mobil priateľky): Úvod má widget Financie aj Výlety
+  await p.evaluate(() => localStorage.setItem('planovac-prof', JSON.stringify({ mode:'fin' }))); await p.reload(); await p.waitForTimeout(800);
+  await p.evaluate(() => showPart('home')); await p.waitForTimeout(400);
+  ok('Iba Financie: na Úvode je widget Výlety, Smeny nie', !!(await p.$('#hm .wg.v')) && !(await p.$('#hm .wg.s')));
+  await p.click('#hm .wg.v'); await p.waitForTimeout(600);
+  ok('Iba Financie: widget otvorí Výlety', await p.evaluate(() => document.body.dataset.part) === 'vyl');
+  await p.evaluate(() => { localStorage.removeItem('planovac-prof'); }); await p.reload(); await p.waitForTimeout(800); await p.evaluate(() => showPart('vyl')); await p.waitForTimeout(400);
   // svetlý režim a malá obrazovka bez vodorovného posúvania
   await p.evaluate(() => { S.theme = 'light'; applyTheme(); });
   await p.click('#vlist [data-vopen]'); await p.waitForTimeout(500);
