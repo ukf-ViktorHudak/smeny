@@ -949,15 +949,52 @@ function buildDoc() {
   for (const x of ks) items[x] = { ts:S.mod[x] || 0, v:itemVal(x) };
   return { v:1, items };
 }
-// spojenie dát: pri každom dni (a pri prácach / odvodoch) vyhráva novšia zmena
+/* Práce sa spájajú po jednej, nie ako celý zoznam (inak by úprava na druhom zariadení zmazala novú prácu aj jej dni).
+   Na to treba vedieť, ako zoznam vyzeral pri poslednej synchronizácii: nový kľúč planovac-prace { repo, cats }, len v zariadení.
+   Tvar smeny.json ani planovac-m sa nemení. */
+const CBKEY = 'planovac-prace';
+function catBase() { try { const o = JSON.parse(ST.getItem(CBKEY) || 'null'); return o && SY && o.repo === SY.repo && Array.isArray(o.cats) ? o.cats : null; } catch (e) { return null; } }
+function setCatBase(cats) { if (!SY || !Array.isArray(cats)) return; try { const t = JSON.stringify({ repo:SY.repo, cats }); if (ST.getItem(CBKEY) !== t) ST.setItem(CBKEY, t); } catch (e) {} }
+// base = posledný spoločný stav (alebo null), loc = toto zariadenie, rem = GitHub, remWins = novší je zoznam z GitHubu,
+// used = id prác, ktoré sú v kalendári. Vráti spojený zoznam.
+function mergeCats(base, loc, rem, remWins, used) {
+  const by = l => new Map(l.map(c => [c.id, c])), eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const B = by(base || []), W = by(remWins ? rem : loc), O = by(remWins ? loc : rem), out = [];   // W = novší zoznam, O = starší
+  for (const id of new Set([...W.keys(), ...O.keys()])) {
+    const w = W.get(id), o = O.get(id), b = B.get(id); let c = w;
+    if (base) {
+      if (w && o) c = b && eq(w, b) ? o : w;          // zmenená len v staršom zozname → platí jeho zmena, inak novší
+      else c = b && eq(w || o, b) ? null : w || o;    // chýba v jednom: bez zmeny = tam ju zmazali, inak je nová alebo upravená
+    }
+    // práca, ktorá má dni v kalendári, sa nikdy nestratí (pri skutočnom zmazaní sa zmažú aj jej dni)
+    if (!c && used.has(id)) c = w || o;
+    if (c) out.push(c);
+  }
+  for (const id of used) if (!out.some(c => c.id === id)) out.push(B.get(id) || normCat({ id, name:'Neznáma práca', work:true, pay:'day', rate:0 }));
+  return out;
+}
+// spojenie dát: pri každom dni (a pri odvodoch) vyhráva novšia zmena, práce sa spájajú po jednej
 function mergeDoc(doc, first) {
   const it = doc && doc.items || {}, loc = keyMap(S); let newer = false, hit = false;
   for (const x of new Set([...Object.keys(loc), ...Object.keys(S.mod), ...Object.keys(it)])) {
     if (!/^([de]:\d{4}-\d{2}-\d{2}|cats|tax)$/.test(x)) continue;
+    if (x === 'cats' && it.cats && Array.isArray(it.cats.v)) continue;   // až po dňoch, nižšie
     const has = x in loc || x in S.mod, lt = !has ? -1 : x in S.mod ? S.mod[x] : first ? -0.5 : 0;
     const rt = x in it ? +it[x].ts || 0 : -1;
     if (rt > lt) { setItem(x, it[x].v); if (rt > 0) S.mod[x] = rt; hit = true; }
     else if (lt > rt) newer = true;
+    else if (rt > 0 && x.startsWith('d:')) {   // rovnaký čas, ale práca dňa na jednej strane chýba: staršia verzia appky ju zahodila
+      const a = itemVal(x), b = it[x].v, la = !!(a && a[0]), rb = !!(b && b[0]);
+      if (rb && !la) { setItem(x, b); hit = true; } else if (la && !rb) newer = true;
+    }
+  }
+  if (it.cats && Array.isArray(it.cats.v)) {
+    const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b), R = it.cats.v.filter(c => c && c.id != null).map(normCat);
+    const lt = S.mod.cats || (first ? -0.5 : 0), rt = +it.cats.ts || 0, M = mergeCats(catBase(), S.cats, R, rt > lt, new Set(Object.values(S.days)));
+    if (eq(M, R)) { if (rt > 0 && S.mod.cats !== rt) { S.mod.cats = rt; hit = true; } }
+    else { newer = true; if (!eq(M, S.cats) || lt <= rt) { S.mod.cats = Math.max(Date.now(), rt + 1, Math.floor(lt) + 1); hit = true; } }
+    if (M.length && !eq(M, S.cats)) { S.cats = M; hit = true; }
+    setCatBase(R);
   }
   let changed = false;
   if (hit) {
@@ -1036,7 +1073,8 @@ async function sync() {
       if (!SY.done) { SY.done = true; saveSY(); }
       if (!push) break;
       syDirty = false;
-      try { if (await ghPut(await encDoc(buildDoc()))) break; } catch (e) { syDirty = true; syEtag = null; throw e; }
+      const D = buildDoc(), sent = JSON.parse(JSON.stringify(D.items.cats.v));   // kópia: počas zápisu sa práce môžu ešte meniť
+      try { if (await ghPut(await encDoc(D))) { setCatBase(sent); break; } } catch (e) { syDirty = true; syEtag = null; throw e; }
       syDirty = true; syEtag = null;
     }
     // chyba v jednom súbore nesmie zastaviť ostatné; prvá chyba sa ukáže až na konci
@@ -1291,7 +1329,7 @@ async function logout() {
   // vždy ešte raz synchronizovať: neodoslané môžu byť aj zmeny spred posledného otvorenia appky
   if (SY) { await waitIdle(); await sync(); await waitIdle(); }
   if (SY && (unsent() || syErr || fiErr) && !confirm(`Niektoré zmeny sa možno neodoslali (${syErr || fiErr || 'synchronizácia sa nedokončila'}). Ak sa odhlásiš teraz, stratia sa. Odhlásiť aj tak?`)) return;
-  try { [TMPK, KEY, SKEY, 'planovac-fin', 'planovac-fin-vzhlad', 'planovac-fin-obdobie', 'planovac-vylety', 'planovac-fin-mesto', PKEY, BKEY].forEach(k => { sessionStorage.removeItem(k); localStorage.removeItem(k); }); } catch (e) {}
+  try { [TMPK, KEY, SKEY, 'planovac-fin', 'planovac-fin-vzhlad', 'planovac-fin-obdobie', 'planovac-vylety', 'planovac-fin-mesto', PKEY, BKEY, CBKEY].forEach(k => { sessionStorage.removeItem(k); localStorage.removeItem(k); }); } catch (e) {}
   if (UI.local) { delete UI.local; saveUI(); }
   location.reload();
 }

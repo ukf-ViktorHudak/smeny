@@ -1,4 +1,4 @@
-// Test synchronizácie so sieťou: zmena hesla, neúspešné odoslanie, odhlásenie (Playwright, vymyslené dáta).
+// Test synchronizácie so sieťou: zmena hesla, neúspešné odoslanie, odhlásenie, práce na dvoch zariadeniach (Playwright, vymyslené dáta).
 // GitHub je napodobený v pamäti (súbory, sha, ETag/304, konflikt 409), nič sa neodosiela.
 // Spustenie: v priečinku appky `python3 -m http.server 8765`, potom `node tests/test-sync-siet.js`.
 const { chromium } = require('playwright');
@@ -91,6 +91,42 @@ const res = []; const ok = (n, c, i = '') => { res.push(!!c); console.log((c ? '
     await p.evaluate(() => { drawSync(); openPush('pSync'); }); await p.waitForTimeout(500); await p.click('#bnforce'); await settle(p);
     const r = await read(p, g, NEW), s = await state(p); ok('Tlačidlo ich nahradí dátami zo zariadenia', r['bonusy.json'] && r['bonusy.json'].includes('2026-12') && !s.err, [r, s]);
   }
-  await Promise.all([heslo(), zapis(), odhlasenie(), stary()]);
+  // práce upravené na dvoch zariadeniach, kým je jedno bez internetu
+  async function prace() {
+    const g = hub(), A = await device(g), B = await device(g);
+    const off = v => B.context().setOffline(v);
+    const both = async () => { await off(false); for (const p of [B, A, B, A]) { await p.evaluate(async () => { await waitIdle(); await sync(); await waitIdle(); }); } };
+    const jobs = p => p.evaluate(() => ({ j: S.cats.map(c => `${c.id}:${c.name}:${c.rh[c.rh.length - 1].rate}`).sort().join('|'), d: Object.entries(S.days).map(x => x.join('=')).sort().join('|') }));
+    const add = (p, id, days) => p.evaluate(([id, days]) => { S.cats.push(normCat({ id, name: 'N-' + id, work: true, h: 20, pay: 'day', rate: 100 })); days.forEach(d => { S.days[d] = id; }); save(); }, [id, days]);
+    const same = async (n, f) => { const a = await jobs(A), c = await jobs(B); ok(n, a.j === c.j && a.d === c.d && f(a), [a, c]); };
+    await connect(A, OLD); await settle(A); await connect(B, OLD); await settle(B);
+    await off(true); await add(A, 'cnova', ['2026-12-03', '2026-12-04']); await settle(A);
+    await B.evaluate(() => { S.cats[0].name = 'Premenovaná'; save(); }); await both();
+    await same('Nová práca s dňami prežije premenovanie inej práce', x => /cnova/.test(x.j) && /Premenovaná/.test(x.j) && x.d === '2026-12-03=cnova|2026-12-04=cnova');
+    await off(true); await add(A, 'cbezdni', []); await settle(A); await add(B, 'cdruha', ['2026-12-08']); await both();
+    await same('Nové práce z oboch zariadení ostanú (aj bez dní)', x => /cbezdni/.test(x.j) && /cdruha/.test(x.j) && /08=cdruha/.test(x.d));
+    await off(true); await A.evaluate(() => { cat('a').rh[0].rate = 12; save(); }); await settle(A); await B.evaluate(() => { cat('b').rh[0].rate = 90; save(); }); await both();
+    await same('Sadzby dvoch rôznych prác zmenené naraz platia obe', x => /a:Premenovaná:12/.test(x.j) && /b:[^|]*:90/.test(x.j));
+    const del = (p, id) => p.evaluate(id => { S.cats = S.cats.filter(c => c.id !== id); for (const d in S.days) if (S.days[d] === id) delete S.days[d]; save(); }, id);
+    await off(true); await del(A, 'cnova'); await settle(A); await B.evaluate(() => { cat('b').name = 'Iná'; save(); }); await both();
+    await same('Zmazaná práca sa nevráti ani s dňami', x => !/cnova/.test(x.j + x.d) && /Iná/.test(x.j));
+    await off(true); await del(A, 'cdruha'); await settle(A); await B.evaluate(() => { S.days['2026-12-20'] = 'cdruha'; save(); }); await both();
+    await same('Zmazaná práca, ktorej medzitým pribudol deň, ostane', x => /cdruha/.test(x.j) && x.d === '2026-12-20=cdruha');
+    const sha = g.f['smeny.json'].sha; await both(); ok('Po zosúladení sa už nič neodosiela', g.f['smeny.json'].sha === sha);
+    // staršia verzia appky zapísala zoznam bez práce a dni s ňou vynulovala s rovnakým časom
+    await B.evaluate(async () => {
+      const d = buildDoc(), t = Date.now() + 5; d.items.cats = { ts: t, v: d.items.cats.v.filter(c => c.id !== 'cdruha') }; d.items['d:2026-12-20'].v = null;
+      await waitIdle(); syEtag = null; const x = await ghGet(SY.repo, SY.token, null); sySha = x.sha; await ghPut(await encDoc(d));
+    });
+    await A.evaluate(async () => { await waitIdle(); await sync(); await waitIdle(); }); await both();
+    await same('Dni zahodené staršou verziou appky sa obnovia', x => /cdruha/.test(x.j) && x.d === '2026-12-20=cdruha');
+    // prvá synchronizácia po aktualizácii (posledný spoločný stav ešte nie je známy) a deň s prácou, ktorá nikde nie je
+    const u = await A.evaluate(() => { const J = id => normCat({ id, name: id, rate: 5 }), n = l => l.map(c => c.id + ':' + c.name).join();
+      return [n(mergeCats(null, [J('a'), J('x')], [J('a'), J('y')], true, new Set(['x']))), n(mergeCats([J('a')], [J('a')], [J('a')], true, new Set(['q'])))]; });
+    ok('Bez spoločného stavu ostane novší zoznam a práce, ktoré majú dni', u[0] === 'a:a,y:y,x:x', u);
+    ok('Deň s neznámou prácou sa nezmaže', u[1] === 'a:a,q:Neznáma práca', u);
+    ok('Nový kľúč zmizne po odhlásení', await A.evaluate(() => !!localStorage.getItem('planovac-prace')) && (await Promise.all([A.waitForNavigation(), A.evaluate(() => { logout(); })]), await A.evaluate(() => !localStorage.getItem('planovac-prace'))));
+  }
+  await Promise.all([heslo(), zapis(), odhlasenie(), stary(), prace()]);
   await b.close(); console.log(`\n${res.filter(Boolean).length}/${res.length} OK`); process.exit(res.every(Boolean) ? 0 : 1);
 })().catch(e => { console.error(e); process.exit(1); });
