@@ -1011,6 +1011,11 @@ async function ghPut(txt) {
   const j = await r.json(); sySha = j.content && j.content.sha; syEtag = null; return true;
 }
 async function loadCK() { if (!CK && SY && SY.key) CK = await crypto.subtle.importKey('raw', b64d(SY.key), 'AES-GCM', false, ['encrypt', 'decrypt']); }
+// Pravidlá pre všetky štyri súbory (smeny, bonusy, vylety, financie):
+// – ETag sa zapamätá až po úspešnom prečítaní, inak by ďalšia odpoveď 304 zakryla chybu a appka by prepísala cudzie dáta;
+// – zmena prestane byť „neodoslaná“ (…Dirty) až po potvrdenom zápise.
+let syFails = 0, syWait = 0;
+const unsent = () => syDirty || fiDirty || bnDirty || vlDirty;
 async function sync() {
   if (!SY) return; if (syBusy) { syAgain = true; return; }
   syBusy = true; clearTimeout(syT); updSync();
@@ -1020,27 +1025,32 @@ async function sync() {
       const g = await ghGet(SY.repo, SY.token, i === 0 ? syEtag : null);
       let push = syDirty;
       if (g.st === 200) {
-        sySha = g.sha; syEtag = g.tag; let doc;
-        try { doc = await decDoc(g.txt); } catch (e) { if (CK_OLD) try { doc = await decDoc(g.txt, CK_OLD); } catch (e2) {} }
+        sySha = g.sha; syEtag = null; let doc;
+        try { doc = await decDoc(g.txt); } catch (e) { if (CK_OLD) try { doc = await decDoc(g.txt, CK_OLD); push = true; } catch (e2) {} }
         if (!doc) { syPw = true; throw new Error('Heslo sa zmenilo na inom zariadení. Zadaj nižšie nové heslo.'); }
         syPw = false;
-        const r = mergeDoc(doc, !SY.done);
+        const r = mergeDoc(doc, !SY.done); syEtag = g.tag;
         if (r.changed) onRemote();
         push = push || r.newer;
       } else if (g.st === 404) { sySha = null; syEtag = null; push = true; }
       if (!SY.done) { SY.done = true; saveSY(); }
       if (!push) break;
       syDirty = false;
-      if (await ghPut(await encDoc(buildDoc()))) break;
+      try { if (await ghPut(await encDoc(buildDoc()))) break; } catch (e) { syDirty = true; syEtag = null; throw e; }
       syDirty = true; syEtag = null;
     }
-    await syncBon();
-    await syncVyl();
+    // chyba v jednom súbore nesmie zastaviť ostatné; prvá chyba sa ukáže až na konci
+    let bad = null;
+    for (const f of [syncBon, syncVyl]) try { await f(); } catch (e) { if (!navigator.onLine) throw e; bad = bad || e; }
     try { await syncFin(); fiErr = ''; } catch (e) { fiErr = navigator.onLine ? (e && e.message) || String(e) : ''; if (!navigator.onLine) throw e; }
+    if (bad) throw bad;
+    if (!fiErr) CK_OLD = null;   // všetky súbory sú už pod novým heslom
     syLast = Date.now(); syErr = ''; if (TEMP()) try { sessionStorage.setItem(TMPK, String(syLast)); } catch (e) {}
   } catch (e) {
     syErr = !navigator.onLine ? 'Bez internetu – zmeny sa odošlú, keď bude pripojenie.' : (e && e.message) || String(e);
   } finally {
+    // po chybe skúšať znova čoraz redšie (6 s až 1 min), úprava alebo tlačidlo synchronizuje hneď
+    if (syErr || fiErr) { syFails++; syWait = Date.now() + Math.min(60e3, 3e3 * 2 ** syFails); } else syFails = syWait = 0;
     syBusy = false; updSync();
     if (syAgain) { syAgain = false; setTimeout(sync, 50); }
   }
@@ -1069,26 +1079,26 @@ async function syncFin() {
     const g = await ghGet(SY.repo, SY.token, i === 0 ? fiEtag : null, FFILE);
     let push = fiDirty;
     if (g.st === 200) {
-      fiSha = g.sha; fiEtag = g.tag; let doc = null;
+      fiSha = g.sha; fiEtag = null; let doc = null;
       try { doc = await decDoc(g.txt); } catch (e) { if (CK_OLD) try { doc = await decDoc(g.txt, CK_OLD); push = true; } catch (e2) {} }
       if (!doc && !fiForce) { fiKey = true; throw new Error('Financie na GitHube sú zašifrované iným heslom (asi bolo zmenené v staršej verzii appky).'); }
       fiKey = false;
       if (doc) {
         if (doc.kind !== 'fin' || !doc.items) throw new Error('Súbor financie.json na GitHube nemá správny tvar.');
         if (+doc.schema > FIN.SCHEMA) throw new Error('Financie na GitHube uložila novšia verzia appky. Zavri appku a otvor ju znova, aby sa aktualizovala.');
-        push = FIN.syncMerge(doc, SY.repo).newer || push;
+        push = FIN.syncMerge(doc, SY.repo).newer || push; fiEtag = g.tag;
       } else push = true;
     } else if (g.st === 404) { fiSha = null; fiEtag = null; push = true; }
     FIN.syncDone(SY.repo);
     if (!push) break;
     fiDirty = false;
-    if (await ghPutF(await encDoc(FIN.syncDoc()))) { fiForce = false; break; }
+    try { if (await ghPutF(await encDoc(FIN.syncDoc()))) { fiForce = false; break; } } catch (e) { fiDirty = true; fiEtag = null; throw e; }
     fiDirty = true; fiEtag = null;
   }
 }
 /* ---------- Bonusy: samostatný súbor bonusy.json (rovnaké šifrovanie, pri každom mesiaci vyhráva novšia zmena) ---------- */
 const BFILE = 'bonusy.json';
-let bnEtag = null, bnSha = null, bnDirty = false;
+let bnEtag = null, bnSha = null, bnDirty = false, bnKey = false, bnForce = false;
 function bonChanged() { if (!SY) return; bnDirty = true; clearTimeout(syT); syT = setTimeout(sync, 1200); }
 function bonDoc() {
   const items = {}; for (const mk of new Set([...Object.keys(BON.b), ...Object.keys(BON.mod)])) items[mk] = { ts:BON.mod[mk] || 0, v:BON.b[mk] || null };
@@ -1118,26 +1128,29 @@ async function ghPutB(txt) {
   const j = await r.json(); bnSha = j.content && j.content.sha; bnEtag = null; return true;
 }
 async function syncBon() {
-  if (FINONLY) return;
+  if (FINONLY && !CK_OLD) return;   // pri zmene hesla treba bonusy prešifrovať aj v režime Iba Financie
   for (let i = 0; i < 4; i++) {
     const g = await ghGet(SY.repo, SY.token, i === 0 ? bnEtag : null, BFILE);
     let push = bnDirty;
     if (g.st === 200) {
-      bnSha = g.sha; bnEtag = g.tag; let doc = null;
+      bnSha = g.sha; bnEtag = null; let doc = null;
       try { doc = await decDoc(g.txt); } catch (e) { if (CK_OLD) try { doc = await decDoc(g.txt, CK_OLD); push = true; } catch (e2) {} }
-      if (!doc) throw new Error('Bonusy na GitHube sú zašifrované iným heslom.');
-      if (doc.kind !== 'bonus' || !doc.items) throw new Error('Súbor bonusy.json na GitHube nemá správny tvar.');
-      const r = bonMerge(doc, !BON.done); if (r.changed) onRemote(); push = push || r.newer;
+      if (!doc && !bnForce) { bnKey = true; throw new Error('Bonusy na GitHube sú zašifrované iným heslom.'); }
+      bnKey = false;
+      if (doc) {
+        if (doc.kind !== 'bonus' || !doc.items) throw new Error('Súbor bonusy.json na GitHube nemá správny tvar.');
+        const r = bonMerge(doc, !BON.done); if (r.changed) onRemote(); push = push || r.newer; bnEtag = g.tag;
+      } else push = true;
     } else if (g.st === 404) { bnSha = null; bnEtag = null; push = push || Object.keys(BON.b).length > 0 || Object.keys(BON.mod).length > 0; }
     if (!push) break;
     bnDirty = false;
-    if (await ghPutB(await encDoc(bonDoc()))) break;
+    try { if (await ghPutB(await encDoc(bonDoc()))) { bnForce = false; break; } } catch (e) { bnDirty = true; bnEtag = null; throw e; }
     bnDirty = true; bnEtag = null;
   }
 }
 /* ---------- Výlety: samostatný súbor vylety.json (rovnaké šifrovanie, pri každom výlete vyhráva novšia zmena) ---------- */
 const VFILE = 'vylety.json';
-let vlEtag = null, vlSha = null, vlDirty = false;
+let vlEtag = null, vlSha = null, vlDirty = false, vlKey = false, vlForce = false;
 function vylChanged() { if (!SY) return; vlDirty = true; clearTimeout(syT); syT = setTimeout(sync, 1200); }
 async function ghPutV(txt) {
   const body = { message:'sync vylety', content:btoa(txt) }; if (vlSha) body.sha = vlSha;
@@ -1153,16 +1166,19 @@ async function syncVyl() {
     const g = await ghGet(SY.repo, SY.token, i === 0 ? vlEtag : null, VFILE);
     let push = vlDirty;
     if (g.st === 200) {
-      vlSha = g.sha; vlEtag = g.tag; let doc = null;
+      vlSha = g.sha; vlEtag = null; let doc = null;
       try { doc = await decDoc(g.txt); } catch (e) { if (CK_OLD) try { doc = await decDoc(g.txt, CK_OLD); push = true; } catch (e2) {} }
-      if (!doc) throw new Error('Výlety na GitHube sú zašifrované iným heslom.');
-      if (doc.kind !== 'vylety' || !doc.items) throw new Error('Súbor vylety.json na GitHube nemá správny tvar.');
-      push = VYL.syncMerge(doc, VYL.first()).newer || push;
+      if (!doc && !vlForce) { vlKey = true; throw new Error('Výlety na GitHube sú zašifrované iným heslom.'); }
+      vlKey = false;
+      if (doc) {
+        if (doc.kind !== 'vylety' || !doc.items) throw new Error('Súbor vylety.json na GitHube nemá správny tvar.');
+        push = VYL.syncMerge(doc, VYL.first()).newer || push; vlEtag = g.tag;
+      } else push = true;
     } else if (g.st === 404) { vlSha = null; vlEtag = null; push = push || VYL.has(); }
     VYL.syncDone();
     if (!push) break;
     vlDirty = false;
-    if (await ghPutV(await encDoc(VYL.syncDoc()))) break;
+    try { if (await ghPutV(await encDoc(VYL.syncDoc()))) { vlForce = false; break; } } catch (e) { vlDirty = true; vlEtag = null; throw e; }
     vlDirty = true; vlEtag = null;
   }
 }
@@ -1182,11 +1198,11 @@ async function syncConnect(repo, tok, pass) {
   const salt = g.st === 200 ? JSON.parse(g.txt).salt : b64e(crypto.getRandomValues(new Uint8Array(16)));
   const key = await deriveKey(pass, b64d(salt));
   if (g.st === 200) { try { await decDoc(g.txt, key); } catch (e) { throw new Error('Nesprávne heslo – nesedí s dátami, ktoré už sú na GitHube.'); } }
-  CK = key; syEtag = null; sySha = null; syErr = ''; fiEtag = null; fiSha = null; fiErr = ''; fiKey = false; bnEtag = null; bnSha = null; vlEtag = null; vlSha = null;
+  CK = key; syEtag = null; sySha = null; syErr = ''; fiEtag = null; fiSha = null; fiErr = ''; fiKey = false; bnEtag = null; bnSha = null; bnKey = false; vlEtag = null; vlSha = null; vlKey = false; CK_OLD = null;
   SY = { repo, token:tok, salt, key:b64e(await crypto.subtle.exportKey('raw', key)), done:false }; saveSY();
   await sync();
 }
-function syncOff() { SY = null; CK = null; syErr = ''; syLast = 0; syEtag = null; sySha = null; syPw = false; fiEtag = null; fiSha = null; fiErr = ''; fiKey = false; fiDirty = false; bnEtag = null; bnSha = null; bnDirty = false; vlEtag = null; vlSha = null; vlDirty = false; saveSY(); updSync(); }
+function syncOff() { SY = null; CK = null; syErr = ''; syLast = 0; syEtag = null; sySha = null; syPw = false; fiEtag = null; fiSha = null; fiErr = ''; fiKey = false; fiDirty = false; bnEtag = null; bnSha = null; bnDirty = false; bnKey = false; vlEtag = null; vlSha = null; vlDirty = false; vlKey = false; CK_OLD = null; saveSY(); updSync(); }
 const waitIdle = async () => { for (let i = 0; i < 100 && syBusy; i++) await new Promise(r => setTimeout(r, 100)); };
 
 /* ---------- Prihlásenie heslom z iného zariadenia ----------
@@ -1272,8 +1288,9 @@ async function loginPw(pass, remember) {
   location.reload();   // čistý štart: v pamäti neostane nič spred prihlásenia, Financie sa načítajú z úložiska prihláseného
 }
 async function logout() {
-  if (SY) { await waitIdle(); if (syDirty || fiDirty) await sync(); }
-  if (SY && (syDirty || fiDirty) && !confirm('Niektoré zmeny sa ešte neodoslali (asi nie je internet). Ak sa odhlásiš teraz, stratia sa. Odhlásiť aj tak?')) return;
+  // vždy ešte raz synchronizovať: neodoslané môžu byť aj zmeny spred posledného otvorenia appky
+  if (SY) { await waitIdle(); await sync(); await waitIdle(); }
+  if (SY && (unsent() || syErr || fiErr) && !confirm(`Niektoré zmeny sa možno neodoslali (${syErr || fiErr || 'synchronizácia sa nedokončila'}). Ak sa odhlásiš teraz, stratia sa. Odhlásiť aj tak?`)) return;
   try { [TMPK, KEY, SKEY, 'planovac-fin', 'planovac-fin-vzhlad', 'planovac-fin-obdobie', 'planovac-vylety', 'planovac-fin-mesto', PKEY, BKEY].forEach(k => { sessionStorage.removeItem(k); localStorage.removeItem(k); }); } catch (e) {}
   if (UI.local) { delete UI.local; saveUI(); }
   location.reload();
@@ -1281,20 +1298,23 @@ async function logout() {
 async function changePass(p1, p2) {
   if (p1 !== p2) throw new Error('Heslá sa nezhodujú.');
   if (p1.length < 6) throw new Error('Heslo musí mať aspoň 6 znakov.');
-  await waitIdle(); await sync(); if (syErr) throw new Error('Synchronizácia teraz nefunguje: ' + syErr);
-  const salt = b64e(crypto.getRandomValues(new Uint8Array(16))), key = await deriveKey(p1, b64d(salt));
-  CK_OLD = CK; CK = key; SY.salt = salt; SY.key = b64e(await crypto.subtle.exportKey('raw', key)); saveSY();
-  syDirty = true; syEtag = null; fiDirty = true; fiEtag = null; await waitIdle(); await sync();
+  await waitIdle(); await sync(); if (syErr || fiErr) throw new Error('Synchronizácia teraz nefunguje: ' + (syErr || fiErr));
+  const salt = b64e(crypto.getRandomValues(new Uint8Array(16))), key = await deriveKey(p1, b64d(salt)), raw = b64e(await crypto.subtle.exportKey('raw', key));
+  await waitIdle();
+  CK_OLD = CK; CK = key; SY.salt = salt; SY.key = raw; saveSY();
+  // bez ETagov sa každý súbor stiahne, prečíta starým heslom a zapíše novým
+  syDirty = true; fiDirty = true; syEtag = fiEtag = bnEtag = vlEtag = null; await sync(); await waitIdle();
   if (syErr) throw new Error(syErr);
   if (fiErr) throw new Error('Smeny sú uložené s novým heslom, ale Financie nie: ' + fiErr);
-  CK_OLD = null;
 }
 async function rekey(pass) {   // heslo zmenené na inom zariadení
   const g = await ghGet(SY.repo, SY.token, null); if (g.st !== 200) throw new Error('Na GitHube nie sú dáta.');
   const salt = JSON.parse(g.txt).salt, key = await deriveKey(pass, b64d(salt));
   try { await decDoc(g.txt, key); } catch (e) { throw new Error('Nesprávne heslo.'); }
-  CK = key; SY.salt = salt; SY.key = b64e(await crypto.subtle.exportKey('raw', key)); saveSY(); syPw = false; syErr = ''; syEtag = null; fiEtag = null;
-  await sync();
+  const raw = b64e(await crypto.subtle.exportKey('raw', key)); await loadCK(); await waitIdle();
+  if (raw !== SY.key) CK_OLD = CK;   // súbory, ktoré ostali pod starým heslom, sa ním ešte dajú prečítať
+  CK = key; SY.salt = salt; SY.key = raw; saveSY(); syPw = false; syErr = ''; syEtag = fiEtag = bnEtag = vlEtag = null;
+  await sync(); await waitIdle();
 }
 function updLoginCard() {   // prihlásenie a odhlásenie sú na Úvode a v Nastaveniach appky (ozubené koliesko)
   const el = $('loginc'), el2 = $('loginc2'); if (el && el.innerHTML) el.innerHTML = ''; if (el2 && el2.innerHTML) el2.innerHTML = '';
@@ -1326,7 +1346,7 @@ function drawSync(soft) {
     const st = $('systat'); if (st) { st.textContent = syStat(); st.style.color = syErr ? 'var(--red)' : ''; }
     const er = $('syerr'); if (er) er.textContent = syErr;
     const fe = $('fierr'); if (fe) fe.textContent = fiErr ? 'Financie: ' + fiErr : '';
-    if ((syPw === !!$('sypw') && fiKey === !!$('fikey')) || typing) return;
+    if ((syPw === !!$('sypw') && fiKey === !!$('fikey') && bnKey === !!$('bnkey') && vlKey === !!$('vlkey')) || typing) return;
   }
   const head = `<div class="ptop"><button class="back" data-back>${ICO.l}Nastavenia</button></div><div class="ph"><h1>Synchronizácia</h1></div>`;
   if (!SY) {
@@ -1356,6 +1376,8 @@ function drawSync(soft) {
     <p class="note" id="fierr" style="color:var(--red);margin-top:0">${fiErr ? 'Financie: ' + esc(fiErr) : ''}</p>
     ${fiKey ? `<div id="fikey" class="stack"><p class="note" style="margin-top:0">Smeny sa synchronizujú normálne. Financie z GitHubu sa nedajú prečítať, môžeš ich nahradiť Financiami z tohto zariadenia (čo je len na GitHube, sa stratí).</p>
       <button class="btn" id="fiforce">Nahradiť Financie na GitHube dátami z tohto zariadenia</button></div>` : ''}
+    ${[['bn', bnKey, 'Bonusy'], ['vl', vlKey, 'Výlety']].map(([id, on, n]) => on ? `<div id="${id}key" class="stack"><p class="note" style="margin-top:0">${n} na GitHube sú zamknuté starým heslom. Ak ich máš v tomto zariadení, nahraď nimi tie na GitHube (čo je len na GitHube, sa stratí).</p>
+      <button class="btn" id="${id}force">Nahradiť ${n} na GitHube dátami z tohto zariadenia</button></div>` : '').join('')}
     ${syPw ? `<div id="sypw" class="stack"><div><div class="fl">Nové heslo</div><input class="inp" id="rkpass" type="password" autocomplete="current-password"></div>
       <button class="btn blue" id="rkgo">Použiť nové heslo</button><p class="note" id="rkmsg"></p></div>` : ''}
     ${t ? '' : `
@@ -1397,6 +1419,8 @@ $('pSync').addEventListener('click', async e => {
   };
   if (b.id === 'synow') sync();
   else if (b.id === 'fiforce') { if (confirm('Nahradiť Financie na GitHube dátami z tohto zariadenia? Ostatné zariadenia potom dostanú tieto dáta.')) { fiForce = true; fiEtag = null; sync(); } }
+  else if (b.id === 'bnforce') { if (confirm('Nahradiť Bonusy na GitHube dátami z tohto zariadenia? Ostatné zariadenia potom dostanú tieto dáta.')) { bnForce = true; sync(); } }
+  else if (b.id === 'vlforce') { if (confirm('Nahradiť Výlety na GitHube dátami z tohto zariadenia? Ostatné zariadenia potom dostanú tieto dáta.')) { vlForce = true; sync(); } }
   else if (b.id === 'syoff') { if (confirm('Odpojiť synchronizáciu na tomto zariadení? Dáta v ňom ostanú.')) { syncOff(); drawSync(); } }
   else if (b.id === 'sylogout') { if (confirm('Odhlásiť sa a vymazať dáta z tohto zariadenia? Na GitHube aj v ostatných zariadeniach ostanú.')) logout(); }
   else if (b.id === 'chpopen') { syUi.chp = !syUi.chp; syUi.lf = false; drawSync(); }
@@ -1418,7 +1442,7 @@ $('pSync').addEventListener('click', async e => {
     catch (err) { msg.style.color = 'var(--red)'; msg.textContent = (err && err.message) || String(err); b.disabled = false; b.textContent = 'Pripojiť'; }
   }
 });
-setInterval(() => { if (SY && !document.hidden && navigator.onLine) sync(); else if (pushOpen === 'pSync') drawSync(true); }, 3000);
+setInterval(() => { if (SY && !document.hidden && navigator.onLine) { if (Date.now() >= syWait) sync(); } else if (pushOpen === 'pSync') drawSync(true); }, 3000);
 document.addEventListener('visibilitychange', () => { if (SY) sync(); });   // pri otvorení načítaj, pri odchode odošli
 addEventListener('online', () => { if (SY) sync(); });
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
