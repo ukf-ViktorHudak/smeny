@@ -954,8 +954,10 @@ function buildDoc(st = S) {
    Na to treba vedieť, ako zoznam vyzeral pri poslednej synchronizácii: nový kľúč planovac-prace { repo, cats }, len v zariadení.
    Tvar smeny.json ani planovac-m sa nemení. */
 const CBKEY = 'planovac-prace';
-function catBase() { try { const o = JSON.parse(ST.getItem(CBKEY) || 'null'); return o && SY && o.repo === SY.repo && Array.isArray(o.cats) ? o.cats : null; } catch (e) { return null; } }
-function setCatBase(cats) { if (!SY || !Array.isArray(cats)) return; try { const t = JSON.stringify({ repo:SY.repo, cats }); if (ST.getItem(CBKEY) !== t) ST.setItem(CBKEY, t); } catch (e) {} }
+let CB = null;   // text z úložiska; v pamäti je preto, aby sa pri dvoch oknách nezmenil skôr ako práce v S
+try { CB = ST.getItem(CBKEY); } catch (e) {}
+function catBase() { try { const o = JSON.parse(CB || 'null'); return o && SY && o.repo === SY.repo && Array.isArray(o.cats) ? o.cats : null; } catch (e) { return null; } }
+function setCatBase(cats) { if (!SY || !Array.isArray(cats)) return; try { const t = CB = JSON.stringify({ repo:SY.repo, cats }); if (ST.getItem(CBKEY) !== t) ST.setItem(CBKEY, t); } catch (e) {} }
 // base = posledný spoločný stav (alebo null), loc = toto zariadenie, rem = GitHub, remWins = novší je zoznam z GitHubu,
 // used = id prác, ktoré sú v kalendári. Vráti spojený zoznam.
 function mergeCats(base, loc, rem, remWins, used) {
@@ -977,7 +979,7 @@ function mergeCats(base, loc, rem, remWins, used) {
 // spojenie dát: pri každom dni (a pri odvodoch) vyhráva novšia zmena, práce sa spájajú po jednej
 // win = doc nie je z GitHubu, ale z iného okna tohto prehliadača (spoločný stav s GitHubom sa vtedy nemení)
 function mergeDoc(doc, first, win) {
-  const it = doc && doc.items || {}, loc = keyMap(S); let newer = false, hit = false;
+  const it = doc && doc.items || {}, loc = keyMap(S); let newer = false, hit = false, base = null;
   for (const x of new Set([...Object.keys(loc), ...Object.keys(S.mod), ...Object.keys(it)])) {
     if (!/^([de]:\d{4}-\d{2}-\d{2}|cats|tax)$/.test(x)) continue;
     if (x === 'cats' && it.cats && Array.isArray(it.cats.v)) continue;   // až po dňoch, nižšie
@@ -996,7 +998,7 @@ function mergeDoc(doc, first, win) {
     if (eq(M, R)) { if (rt > 0 && S.mod.cats !== rt) { S.mod.cats = rt; hit = true; } }
     else { newer = true; if (!eq(M, S.cats) || lt <= rt) { S.mod.cats = Math.max(Date.now(), rt + 1, Math.floor(lt) + 1); hit = true; } }
     if (M.length && !eq(M, S.cats)) { S.cats = M; hit = true; }
-    if (!win) setCatBase(R);
+    if (!win) base = JSON.parse(JSON.stringify(R));
   }
   let changed = false;
   if (hit) {
@@ -1004,6 +1006,7 @@ function mergeDoc(doc, first, win) {
     changed = Object.keys(now).length !== Object.keys(loc).length || Object.keys(now).some(x => now[x] !== loc[x]);
     SNAP = now; if (!win || newer) persist();   // z iného okna: ak tu nie je nič novšie, v úložisku to už je
   }
+  if (base) setCatBase(base);   // až po uložení dát
   return { changed, newer };
 }
 const LIT = 600000;   // pomalé odvodenie kľúča pre prihlasovací súbor = ťažké hádanie hesla
@@ -1132,7 +1135,8 @@ async function syncFin() {
     FIN.syncDone(SY.repo);
     if (!push) break;
     fiDirty = false;
-    try { if (await ghPutF(await encDoc(FIN.syncDoc()))) { fiForce = false; break; } } catch (e) { fiDirty = true; fiEtag = null; throw e; }
+    const D = FIN.syncDoc(), sent = FIN.baseTxt(D, SY.repo);   // text: počas zápisu sa Financie môžu ešte meniť
+    try { if (await ghPutF(await encDoc(D))) { FIN.setBase(sent); fiForce = false; break; } } catch (e) { fiDirty = true; fiEtag = null; throw e; }
     fiDirty = true; fiEtag = null;
   }
 }
@@ -1336,7 +1340,7 @@ async function logout() {
   // vždy ešte raz synchronizovať: neodoslané môžu byť aj zmeny spred posledného otvorenia appky
   if (SY) { await waitIdle(); await sync(); await waitIdle(); }
   if (SY && (unsent() || syErr || fiErr) && !confirm(`Niektoré zmeny sa možno neodoslali (${syErr || fiErr || 'synchronizácia sa nedokončila'}). Ak sa odhlásiš teraz, stratia sa. Odhlásiť aj tak?`)) return;
-  try { [TMPK, KEY, SKEY, 'planovac-fin', 'planovac-fin-vzhlad', 'planovac-fin-obdobie', 'planovac-vylety', 'planovac-fin-mesto', PKEY, BKEY, CBKEY].forEach(k => { sessionStorage.removeItem(k); localStorage.removeItem(k); }); } catch (e) {}
+  try { [TMPK, KEY, SKEY, 'planovac-fin', 'planovac-fin-vzhlad', 'planovac-fin-obdobie', 'planovac-vylety', 'planovac-fin-mesto', 'planovac-fin-spol', PKEY, BKEY, CBKEY].forEach(k => { sessionStorage.removeItem(k); localStorage.removeItem(k); }); } catch (e) {}
   if (UI.local) { delete UI.local; saveUI(); }
   location.reload();
 }
@@ -1514,7 +1518,8 @@ function fromWindow(key, txt) {
       for (const f of ['theme', 'cv', 'lastT', 'lastExport']) S[f] = o[f];   // bez času zmeny: platí posledné uloženie
       const r = mergeDoc(buildDoc(o), false, true); syEtag = null;
       if (th) applyTheme(); if (r.changed || vis) onRemote();
-    } else if (key === BKEY && txt) {
+    } else if (key === CBKEY) CB = txt;
+    else if (key === BKEY && txt) {
       if (bonMerge(bonDoc(normBon(JSON.parse(txt))), false).changed) onRemote(); bnEtag = null;
     } else if (typeof FIN !== 'undefined' && FIN.fromWindow(key, txt)) fiEtag = null;
     else if (typeof VYL !== 'undefined' && key === VYL.KEY && txt) { VYL.fromWindow(txt); vlEtag = null; }
@@ -1522,7 +1527,7 @@ function fromWindow(key, txt) {
 }
 addEventListener('storage', e => { if (e.storageArea === localStorage && e.key) fromWindow(e.key, e.newValue); });
 // okno, ktoré prehliadač uspal, mohlo správy zmeškať: pri návrate si uložené dáta prečíta znova
-const rereadAll = () => { if (!TEMP()) for (const x of [KEY, BKEY, 'planovac-fin', 'planovac-vylety']) { const t = ST.getItem(x); if (t) fromWindow(x, t); } };
+const rereadAll = () => { if (!TEMP()) for (const x of [KEY, CBKEY, BKEY, 'planovac-fin', 'planovac-fin-spol', 'planovac-vylety']) { const t = ST.getItem(x); if (t) fromWindow(x, t); } };
 addEventListener('pageshow', e => { if (e.persisted) rereadAll(); });
 document.addEventListener('resume', rereadAll);
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
