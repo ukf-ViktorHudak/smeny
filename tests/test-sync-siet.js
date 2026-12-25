@@ -1,8 +1,8 @@
-// Test synchronizácie so sieťou: zmena hesla, neúspešné odoslanie, odhlásenie, práce na dvoch zariadeniach (Playwright, vymyslené dáta).
+// Test synchronizácie so sieťou: zmena hesla, neúspešné odoslanie, odhlásenie, práce a Financie na dvoch zariadeniach (Playwright, vymyslené dáta).
 // GitHub je napodobený v pamäti (súbory, sha, ETag/304, konflikt 409), nič sa neodosiela.
 // Spustenie: v priečinku appky `python3 -m http.server 8765`, potom `node tests/test-sync-siet.js`.
 const { chromium } = require('playwright');
-const BASE = 'http://localhost:8765/', OLD = 'stare-heslo-1', NEW = 'nove-heslo-2';
+const BASE = process.env.BASE || 'http://localhost:8765/', OLD = 'stare-heslo-1', NEW = 'nove-heslo-2';
 const res = []; const ok = (n, c, i = '') => { res.push(!!c); console.log((c ? 'OK  ' : 'ZLE ') + n + (c ? '' : ' :: ' + JSON.stringify(i))); };
 (async () => {
   const b = await chromium.launch();
@@ -127,6 +127,36 @@ const res = []; const ok = (n, c, i = '') => { res.push(!!c); console.log((c ? '
     ok('Deň s neznámou prácou sa nezmaže', u[1] === 'a:a,q:Neznáma práca', u);
     ok('Nový kľúč zmizne po odhlásení', await A.evaluate(() => !!localStorage.getItem('planovac-prace')) && (await Promise.all([A.waitForNavigation(), A.evaluate(() => { logout(); })]), await A.evaluate(() => !localStorage.getItem('planovac-prace'))));
   }
-  await Promise.all([heslo(), zapis(), odhlasenie(), stary(), prace()]);
+  // Financie: kategórie, pravidlá, účty, prezývky a limity upravené na dvoch zariadeniach, kým je jedno bez internetu
+  async function financie() {
+    const g = hub(), A = await device(g), B = await device(g), off = v => B.context().setOffline(v), I1 = 'SK0000000000000000000001', I2 = 'SK0000000000000000000002';
+    const turn = p => p.evaluate(async () => { await waitIdle(); await sync(); await waitIdle(); });
+    const both = async () => { await off(false); for (const p of [B, A, B, A]) await turn(p); };
+    // úprava uložených Financií tak, ako ju spraví appka: zmena + čas zmeny položky, potom načítanie a odoslanie
+    const edit = (p, fn, arg) => p.evaluate(async ([fn, arg]) => {
+      await waitIdle(); const o = JSON.parse(localStorage.getItem('planovac-fin') || 'null') || {}; CAT.upgrade(o); o.tx = o.tx || {}; o.imp = o.imp || []; FSYNC.init(o);
+      const s = FSYNC.keyMap(o); (0, eval)('(' + fn + ')')(o, arg); FSYNC.stamp(o, s, Date.now()); const t = JSON.stringify(o); localStorage.setItem('planovac-fin', t); FIN.fromWindow('planovac-fin', t); finChanged();
+    }, [String(fn), arg]);
+    const st = p => p.evaluate(() => { const i = FIN.syncDoc().items, v = k => i[k].v; return { cats: v('cats').map(c => c.id + ':' + c.name), rules: v('rules').filter(r => !/^d\d/.test(r.id)).map(r => r.q + '>' + r.cat), def: v('rules').filter(r => /^d\d/.test(r.id)).length, nick: v('nick'), lim: v('lim'), accts: v('accts').map(a => a.iban + a.k), nm: v('notMine'), tr: v('trules') }; });
+    const same = async (n, f) => { const a = await st(A), c = await st(B); ok(n, JSON.stringify(a) === JSON.stringify(c) && f(a), [a, c]); };
+    await connect(A, OLD); await settle(A); await connect(B, OLD); await settle(B); await both();
+    await off(true);
+    await edit(A, (F, i) => { CAT.addCat(F, 'Zo zariadenia A'); CAT.addRule(F, 'OBCHOD-A', 'zab'); F.nick[i] = 'Prvý'; F.lim.jedlo = { a: 300 }; CAT.setAcct(F, i, 'A', 'sav'); F.trules[i] = { ty: 'exp', cat: 'jedlo' }; }, I1); await turn(A);
+    await edit(B, (F, i) => { CAT.addCat(F, 'Zo zariadenia B'); F.cats[0].name = 'Potraviny'; CAT.addRule(F, 'OBCHOD-B', 'jedlo'); F.nick[i] = 'Druhý'; F.lim.rest = { a: 80 }; CAT.setAcct(F, i, 'B', 'inv'); F.notMine.push('SK0000000000000000000003'); }, I2); await both();
+    await same('Financie: nové kategórie z oboch zariadení a premenovanie ostanú', x => /Zo zariadenia A/.test(x.cats) && /Zo zariadenia B/.test(x.cats) && /jedlo:Potraviny/.test(x.cats) && /^nez:/.test(x.cats[x.cats.length - 1]));
+    await same('Financie: pravidlá z oboch zariadení ostanú', x => /OBCHOD-A>zab/.test(x.rules) && /OBCHOD-B>jedlo/.test(x.rules) && x.rules.length === 2 && x.def > 5);
+    await same('Financie: prezývky, limity a účty z oboch zariadení ostanú', x => x.nick[I1] === 'Prvý' && x.nick[I2] === 'Druhý' && x.lim.jedlo.a === 300 && x.lim.rest.a === 80 && x.accts.length === 2 && x.nm.length === 1 && x.tr[I1].cat === 'jedlo');
+    await off(true); await edit(A, F => { F.rules = F.rules.filter(r => r.q !== 'OBCHOD-B'); CAT.delCat(F, F.cats.find(c => c.name === 'Zo zariadenia B').id); delete F.lim.rest; }); await turn(A);
+    await edit(B, F => { CAT.addRule(F, 'OBCHOD-C', 'zab'); F.lim.jedlo = { a: 350 }; F.cats[1].name = 'Jedlo vonku'; }); await both();
+    await same('Financie: zmazané sa nevráti, úpravy z druhého zariadenia ostanú', x => !/OBCHOD-B/.test(x.rules) && /OBCHOD-C/.test(x.rules) && !/zariadenia B/.test(x.cats) && /Jedlo vonku/.test(x.cats) && !x.lim.rest && x.lim.jedlo.a === 350);
+    await off(true); await edit(A, F => { CAT.delCat(F, F.cats.find(c => c.name === 'Zo zariadenia A').id); }); await turn(A);
+    await edit(B, F => { CAT.addRule(F, 'OBCHOD-D', F.cats.find(c => c.name === 'Zo zariadenia A').id); }); await both();
+    await same('Financie: zmazaná kategória, ku ktorej medzitým pribudlo pravidlo, ostane', x => /Zo zariadenia A/.test(x.cats) && /OBCHOD-D/.test(x.rules));
+    await off(true); await edit(A, F => { CAT.addRule(F, 'ROVNAKY', 'zab'); }); await turn(A); await edit(B, F => { CAT.addRule(F, 'Rovnaky', 'jedlo'); }); await both();
+    await same('Financie: to isté pravidlo z oboch zariadení je tam raz, platí novšie', x => x.rules.filter(r => /rovnaky/i.test(r)).join() === 'Rovnaky>jedlo');
+    const sha = g.f['financie.json'].sha; await both(); ok('Financie: po zosúladení sa už nič neodosiela', g.f['financie.json'].sha === sha);
+    ok('Financie: nový kľúč zmizne po odhlásení', await A.evaluate(() => !!localStorage.getItem('planovac-fin-spol')) && (await Promise.all([A.waitForNavigation(), A.evaluate(() => { logout(); })]), await A.evaluate(() => !localStorage.getItem('planovac-fin-spol'))));
+  }
+  await Promise.all([heslo(), zapis(), odhlasenie(), stary(), prace(), financie()]);
   await b.close(); console.log(`\n${res.filter(Boolean).length}/${res.length} OK`); process.exit(res.every(Boolean) ? 0 : 1);
 })().catch(e => { console.error(e); process.exit(1); });

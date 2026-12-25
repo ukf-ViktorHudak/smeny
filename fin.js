@@ -1358,13 +1358,23 @@ const FIN = (() => {
     redraw(); drawSum();
   }
   document.addEventListener('focusout', () => { if (pendDraw) setTimeout(() => { if (pendDraw && !typing()) remoteDraw(); }, 50); });
+  // posledný spoločný stav kategórií, pravidiel, účtov, prezývok a limitov s GitHubom: nový kľúč { repo, v }, len v zariadení
+  const SPK = 'planovac-fin-spol';
+  // SP je v pamäti spolu s F: iné okno ho zmení až po uložení svojich Financií (fromWindow), nikdy skôr
+  const readBase = t => { try { const o = JSON.parse(t || 'null'); return o && o.v && typeof o.v === 'object' ? o : null; } catch (e) { return null; } };
+  let SP = readBase(ST.getItem(SPK));
+  const baseTxt = (doc, repo) => JSON.stringify({ repo, v:FSYNC.baseOf(doc) });
+  function setBase(t) { SP = readBase(t); try { if (ST.getItem(SPK) !== t) ST.setItem(SPK, t); } catch (e) {} }
   function syncMerge(doc, repo) {
-    const was = all().length, r = FSYNC.merge(F, doc, F.fsync !== repo);
-    if (r.changed) { CAT.upgrade(F); snap = FSYNC.keyMap(F); write(); re(); if (!was) initMonth(); remoteDraw(); }
+    const was = all().length, b = baseTxt(doc, repo), r = FSYNC.merge(F, doc, F.fsync !== repo, SP && SP.repo === repo ? SP.v : null);
+    let done = true;
+    if (r.changed) { CAT.upgrade(F); snap = FSYNC.keyMap(F); done = write(); re(); if (!was) initMonth(); remoteDraw(); }
+    if (done) setBase(b);   // spoločný stav nesmie predbehnúť uložené dáta, chýbajúci riadok by vyzeral ako zmazaný
     return r;
   }
   // iné okno toho istého prehliadača uložilo Financie alebo mestá platieb (index.html: fromWindow); vráti, či kľúč patrí sem
   function fromWindow(key, txt) {
+    if (key === SPK) { SP = readBase(txt); return true; }
     if (key === MSK) { MESTA = JSON.parse(txt || '{}'); return true; }
     if (key !== FKEY || !txt || broken) return key === FKEY;
     const o = JSON.parse(txt);
@@ -1555,6 +1565,6 @@ const FIN = (() => {
   // len čítanie pre Výlety (vylety.js): pohyby, ich mesačná kategória a zobrazovaný názov
   const txs = () => F.tx;
   const catName = id => { const c = F.tx[id] && CAT.cls(P, id); return c && c.cat ? catOf(c.cat).name : c ? TY[c.ty] || '' : ''; };
-  return { show, widget, setMonth, KEY:FKEY, SCHEMA, syncOk:() => !broken, syncDoc:() => FSYNC.build(F), syncMerge, syncDone, fromWindow, txs, catName, name:shown, city, kind:id => { const c = F.tx[id] && CAT.cls(P, id); return c ? c.ty : ''; } };
+  return { show, widget, setMonth, KEY:FKEY, SCHEMA, syncOk:() => !broken, syncDoc:() => FSYNC.build(F), syncMerge, syncDone, baseTxt, setBase, fromWindow, txs, catName, name:shown, city, kind:id => { const c = F.tx[id] && CAT.cls(P, id); return c ? c.ty : ''; } };
 })();
 if (PART === 'fin') FIN.show(); else if (PART === 'home') renderHome();   // widget Financií potrebuje FIN
