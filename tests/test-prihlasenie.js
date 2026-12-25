@@ -35,7 +35,7 @@ const res = []; const ok = (n, c, i = '') => { res.push([n, !!c]); console.log((
   ok('Úvod ukazuje pole na heslo', await p.$('#hlg'));
   ok('Pred prihlásením nie sú na Úvode widgety', !(await p.$('#hm .wg')));
   await p.screenshot({ path: require('os').tmpdir() + '/1-uvod-login.png' });
-  await p.fill('#hlgpass', 'zle-heslo'); await p.click('#hlg button');
+  await p.waitForTimeout(800); await p.fill('#hlgpass', 'zle-heslo'); await p.click('#hlg button');
   await p.waitForFunction(() => $('hlgmsg').textContent, null, { timeout: 20000 });
   ok('Zlé heslo odmietnuté', /Nesprávne heslo/.test(await p.textContent('#hlgmsg')), await p.textContent('#hlgmsg'));
   // 2. heslo priateľky: jej repozitár, iba Financie, nič v localStorage
@@ -50,7 +50,7 @@ const res = []; const ok = (n, c, i = '') => { res.push([n, !!c]); console.log((
   ok('Do repa test-a nešlo nič', !puts.some(x => /test-a/.test(x)));
   await p.screenshot({ path: require('os').tmpdir() + '/2-ona-financie.png' });
   await p.click('[data-go="home"]').catch(() => p.evaluate(() => showPart('home'))); await p.waitForTimeout(300);
-  ok('V režime iba Financie Úvod nemá widget Smien', !(await p.$('#hm .wg.s')) && !!(await p.$('#hm .wg.f')));
+  ok('V režime iba Financie Úvod nemá widget Smien', !(await p.$('#hm .wg.s:not([aria-hidden])')) && !!(await p.$('#hm .wg.f:not([aria-hidden])')));
   await p.click('#appb'); await p.waitForTimeout(400);
   ok('Nastavenia appky ukazujú dočasné prihlásenie', /dočasne/.test(await p.evaluate(() => $('app').innerText)));
   await p.screenshot({ path: require('os').tmpdir() + '/6-nastavenia-appky.png' });
@@ -77,9 +77,9 @@ const res = []; const ok = (n, c, i = '') => { res.push([n, !!c]); console.log((
   // 5. mobil priateľky: prepnutie na iba Financie + príjem z výpisu
   c = await mk(); p = await c.newPage(); p.on('dialog', d => d.accept()); await p.goto(BASE); await p.waitForTimeout(800);
   await p.click('[data-hl="local"]'); await p.waitForTimeout(300);
-  ok('Bez prihlásenia sa Úvod ukáže s widgetmi', !!(await p.$('#hm .wg.s')));
+  ok('Bez prihlásenia sa Úvod ukáže s widgetmi', !!(await p.$('#hm .wg.s:not([aria-hidden])')));
   ok('Nastavenia Smien už nemajú synchronizáciu ani vzhľad', await p.evaluate(() => { renderSet(); return !$('set').querySelector('[data-push=pSync], #theme'); }));
-  await p.click('.wg.f'); await p.waitForTimeout(500);
+  await p.click('.wg.f:not([aria-hidden])'); await p.waitForTimeout(500);
   await p.click('#fexp [data-fimp]'); await p.waitForTimeout(400);
   const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#fimp [data-fpick]')]);
   ok('Našiel som import výpisu', fc);

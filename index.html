@@ -17,14 +17,14 @@
 <style>
 /* ============ Farby a premenné (tmavý režim je predvolený) ============ */
 :root{
-  --bg:#05060a; --tx:#f5f5f7; --mut:rgba(235,235,245,.6); --mut2:rgba(235,235,245,.4);
+  --bg:#05060a; --tx:#f5f5f7; --mut:rgba(235,235,245,.65); --mut2:rgba(235,235,245,.53);
   --line:rgba(255,255,255,.08); --glass:rgba(255,255,255,.07); --glassB:rgba(255,255,255,.13); --glassHi:rgba(255,255,255,.16);
   --bar:rgba(40,40,48,.55); --sheet:rgba(30,30,36,.88); --field:rgba(255,255,255,.06); --fieldB:rgba(255,255,255,.12);
   --empty:rgba(255,255,255,.04); --emptyB:rgba(255,255,255,.08);
   --acc:#0A84FF; --green:#30D158; --red:#FF6961; --we:#ff8a80; --glow:1; --shadow:rgba(0,0,0,.5);
 }
 body.light{
-  --bg:#f2f2f7; --tx:#0b0b0f; --mut:rgba(60,60,67,.62); --mut2:rgba(60,60,67,.45);
+  --bg:#f2f2f7; --tx:#0b0b0f; --mut:rgba(60,60,67,.84); --mut2:rgba(60,60,67,.75);
   --line:rgba(60,60,67,.12); --glass:rgba(255,255,255,.75); --glassB:rgba(0,0,0,.06); --glassHi:rgba(255,255,255,.9);
   --bar:rgba(255,255,255,.72); --sheet:rgba(246,246,250,.94); --field:rgba(118,118,128,.1); --fieldB:rgba(0,0,0,.08);
   --empty:rgba(255,255,255,.7); --emptyB:rgba(0,0,0,.06);
@@ -907,7 +907,8 @@ const PKEY = 'planovac-prof';
 let PROF = {}; try { const o = JSON.parse(ST.getItem(PKEY) || 'null'); if (o && typeof o === 'object' && !Array.isArray(o)) PROF = o; } catch (e) {}
 const FINONLY = PROF.mode === 'fin';
 function setMode(m) { try { if (m === 'fin') ST.setItem(PKEY, JSON.stringify({ mode:'fin' })); else ST.removeItem(PKEY); } catch (e) {} }
-function persist() { try { ST.setItem(KEY, JSON.stringify(S)); if (TEMP()) sessionStorage.setItem(TMPK, String(Date.now())); } catch (e) { toast('Uloženie zlyhalo!'); } }
+let winEnd = false;   // iné okno sa odhlásilo alebo prihlásilo: toto sa práve načítava znova a už nesmie nič uložiť
+function persist() { if (winEnd) return; try { ST.setItem(KEY, JSON.stringify(S)); if (TEMP()) sessionStorage.setItem(TMPK, String(Date.now())); } catch (e) { toast('Uloženie zlyhalo!'); } }
 // uloženie + zapamätanie, čo presne sa zmenilo (každý deň má vlastný čas zmeny) + odoslanie na GitHub
 function save() {
   const m = keyMap(S), now = Date.now(); let ch = false;
@@ -933,10 +934,10 @@ function keyMap(st) {
   for (const x in st.ev || {}) m['e:' + x] = JSON.stringify(st.ev[x]);
   m.cats = JSON.stringify(st.cats); m.tax = JSON.stringify(st.tax); return m;
 }
-function itemVal(x) {
-  if (x.startsWith('d:')) { const d = x.slice(2); return S.days[d] || S.t[d] ? [S.days[d] || null, S.t[d] || null] : null; }
-  if (x.startsWith('e:')) return S.ev[x.slice(2)] || null;
-  return x === 'cats' ? S.cats : x === 'tax' ? S.tax : null;
+function itemVal(x, st = S) {
+  if (x.startsWith('d:')) { const d = x.slice(2); return st.days[d] || st.t[d] ? [st.days[d] || null, st.t[d] || null] : null; }
+  if (x.startsWith('e:')) return st.ev[x.slice(2)] || null;
+  return x === 'cats' ? st.cats : x === 'tax' ? st.tax : null;
 }
 function setItem(x, v) {
   if (x.startsWith('d:')) { const d = x.slice(2); if (v && v[0]) S.days[d] = String(v[0]); else delete S.days[d]; if (v && v[1]) S.t[d] = v[1]; else delete S.t[d]; }
@@ -944,9 +945,9 @@ function setItem(x, v) {
   else if (x === 'cats' && Array.isArray(v) && v.length) S.cats = v;
   else if (x === 'tax' && v && typeof v === 'object') S.tax = v;
 }
-function buildDoc() {
-  const items = {}, ks = new Set([...Object.keys(keyMap(S)), ...Object.keys(S.mod)]);
-  for (const x of ks) items[x] = { ts:S.mod[x] || 0, v:itemVal(x) };
+function buildDoc(st = S) {
+  const items = {}, ks = new Set([...Object.keys(keyMap(st)), ...Object.keys(st.mod)]);
+  for (const x of ks) items[x] = { ts:st.mod[x] || 0, v:itemVal(x, st) };
   return { v:1, items };
 }
 /* Práce sa spájajú po jednej, nie ako celý zoznam (inak by úprava na druhom zariadení zmazala novú prácu aj jej dni).
@@ -974,7 +975,8 @@ function mergeCats(base, loc, rem, remWins, used) {
   return out;
 }
 // spojenie dát: pri každom dni (a pri odvodoch) vyhráva novšia zmena, práce sa spájajú po jednej
-function mergeDoc(doc, first) {
+// win = doc nie je z GitHubu, ale z iného okna tohto prehliadača (spoločný stav s GitHubom sa vtedy nemení)
+function mergeDoc(doc, first, win) {
   const it = doc && doc.items || {}, loc = keyMap(S); let newer = false, hit = false;
   for (const x of new Set([...Object.keys(loc), ...Object.keys(S.mod), ...Object.keys(it)])) {
     if (!/^([de]:\d{4}-\d{2}-\d{2}|cats|tax)$/.test(x)) continue;
@@ -990,17 +992,17 @@ function mergeDoc(doc, first) {
   }
   if (it.cats && Array.isArray(it.cats.v)) {
     const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b), R = it.cats.v.filter(c => c && c.id != null).map(normCat);
-    const lt = S.mod.cats || (first ? -0.5 : 0), rt = +it.cats.ts || 0, M = mergeCats(catBase(), S.cats, R, rt > lt, new Set(Object.values(S.days)));
+    const lt = S.mod.cats || (first ? -0.5 : 0), rt = +it.cats.ts || 0, M = mergeCats(win ? null : catBase(), S.cats, R, rt > lt, new Set(Object.values(S.days)));
     if (eq(M, R)) { if (rt > 0 && S.mod.cats !== rt) { S.mod.cats = rt; hit = true; } }
     else { newer = true; if (!eq(M, S.cats) || lt <= rt) { S.mod.cats = Math.max(Date.now(), rt + 1, Math.floor(lt) + 1); hit = true; } }
     if (M.length && !eq(M, S.cats)) { S.cats = M; hit = true; }
-    setCatBase(R);
+    if (!win) setCatBase(R);
   }
   let changed = false;
   if (hit) {
     S = normalize(S); const now = keyMap(S);
     changed = Object.keys(now).length !== Object.keys(loc).length || Object.keys(now).some(x => now[x] !== loc[x]);
-    SNAP = now; persist();
+    SNAP = now; if (!win || newer) persist();   // z iného okna: ak tu nie je nič novšie, v úložisku to už je
   }
   return { changed, newer };
 }
@@ -1138,8 +1140,8 @@ async function syncFin() {
 const BFILE = 'bonusy.json';
 let bnEtag = null, bnSha = null, bnDirty = false, bnKey = false, bnForce = false;
 function bonChanged() { if (!SY) return; bnDirty = true; clearTimeout(syT); syT = setTimeout(sync, 1200); }
-function bonDoc() {
-  const items = {}; for (const mk of new Set([...Object.keys(BON.b), ...Object.keys(BON.mod)])) items[mk] = { ts:BON.mod[mk] || 0, v:BON.b[mk] || null };
+function bonDoc(o = BON) {
+  const items = {}; for (const mk of new Set([...Object.keys(o.b), ...Object.keys(o.mod)])) items[mk] = { ts:o.mod[mk] || 0, v:o.b[mk] || null };
   return { v:1, kind:'bonus', items };
 }
 // vráti { changed, newer }; pri prvom spojení (first) majú lokálne bonusy bez času prednosť pred „prázdnom“ na GitHube
@@ -1221,18 +1223,22 @@ async function syncVyl() {
   }
 }
 function onRemote() { renderAll(); if (openSh && typeof dKey !== 'undefined' && dKey && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#sDay'))) drawDay(); }
+// Najkratšie nové heslo. Prihlasovací súbor je verejný, krátke heslo by sa dalo uhádnuť skúšaním. Už používané kratšie heslo platí ďalej.
+const PASSMIN = 12;
+function checkNew(pass) { if (pass.length < PASSMIN) throw new Error(`Nové heslo musí mať aspoň ${PASSMIN} znakov, napr. 3 – 4 náhodné slová.`); }
 async function syncConnect(repo, tok, pass) {
   repo = repo.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/\/+$/, '');
   tok = tok.trim();
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error('Repozitár zadaj v tvare meno/repozitar, napr. ukf-ViktorHudak/smeny-data.');
   if (!tok) throw new Error('Chýba token.');
-  if (pass.length < 6) throw new Error('Heslo musí mať aspoň 6 znakov.');
+  if (!pass) throw new Error('Zadaj heslo.');
   const r = await fetch(`https://api.github.com/repos/${repo}`, { headers:ghH(tok), cache:'no-store' });
   if (r.status === 404) throw new Error('Repozitár sa nenašiel alebo k nemu token nemá prístup.');
   if (!r.ok) throw new Error(ghErr(r.status));
   const info = await r.json();
   if (!info.private) throw new Error('Repozitár musí byť súkromný (Private), inak by ho videl ktokoľvek.');
   const g = await ghGet(repo, tok, null);
+  if (g.st !== 200) checkNew(pass);   // nové dáta = nové heslo; k existujúcim sa pripojí aj staršie kratšie heslo
   const salt = g.st === 200 ? JSON.parse(g.txt).salt : b64e(crypto.getRandomValues(new Uint8Array(16)));
   const key = await deriveKey(pass, b64d(salt));
   if (g.st === 200) { try { await decDoc(g.txt, key); } catch (e) { throw new Error('Nesprávne heslo – nesedí s dátami, ktoré už sú na GitHube.'); } }
@@ -1288,6 +1294,7 @@ async function makeLoginFile(pass, name) {
   if (!LOGINS.includes(name)) name = LOGINS[0];
   const k1 = await deriveKey(pass, b64d(SY.salt));
   if (b64e(await crypto.subtle.exportKey('raw', k1)) !== SY.key) throw new Error('Toto nie je heslo synchronizácie (to, ktoré si zadal pri pripájaní).');
+  if (pass.length < PASSMIN) throw new Error(`Na verejný prihlasovací súbor je toto heslo krátke. Najprv si ho zmeň na aspoň ${PASSMIN} znakov.`);
   // to isté heslo nesmie otvárať aj iný prihlasovací súbor – inak by sa na spoločnom PC otvorili cudzie dáta
   for (const f of LOGINS) if (f !== name && await readLogin(f, pass)) throw new Error(`Toto heslo už otvára prihlásenie ${f}. Každý používateľ musí mať iné heslo – zmeň si heslo synchronizácie.`);
   const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
@@ -1335,7 +1342,7 @@ async function logout() {
 }
 async function changePass(p1, p2) {
   if (p1 !== p2) throw new Error('Heslá sa nezhodujú.');
-  if (p1.length < 6) throw new Error('Heslo musí mať aspoň 6 znakov.');
+  checkNew(p1);
   await waitIdle(); await sync(); if (syErr || fiErr) throw new Error('Synchronizácia teraz nefunguje: ' + (syErr || fiErr));
   const salt = b64e(crypto.getRandomValues(new Uint8Array(16))), key = await deriveKey(p1, b64d(salt)), raw = b64e(await crypto.subtle.exportKey('raw', key));
   await waitIdle();
@@ -1421,10 +1428,16 @@ function drawSync(soft) {
     ${t ? '' : `
     <div class="sec">Heslo</div>
     <div class="list"><button class="li blue" id="chpopen"><span class="f">Zmeniť heslo</span>${ICO.chev}</button></div>
-    ${syUi.chp ? `<div class="stack"><div><div class="fl">Nové heslo (aspoň 6 znakov)</div><input class="inp" id="chp1" type="password" autocomplete="new-password" placeholder="napr. modry-bicykel-pod-mostom"></div>
+    ${syUi.chp ? `<div class="stack"><div><div class="fl">Nové heslo (aspoň ${PASSMIN} znakov)</div><input class="inp" id="chp1" type="password" autocomplete="new-password" placeholder="napr. modry-bicykel-pod-mostom"></div>
       <div><div class="fl">Nové heslo ešte raz</div><input class="inp" id="chp2" type="password" autocomplete="new-password"></div>
       <button class="btn blue" id="chpgo">Uložiť nové heslo</button><p class="note" id="chpmsg"></p>
       <p class="note">Na ostatných zariadeniach ťa appka potom vyzve zadať nové heslo. Prihlasovací súbor login.json treba vytvoriť a nahrať znova.</p></div>` : ''}
+    ${syUi.tok ? `<div class="card" id="toktip" style="padding:14px 16px;font-size:15px;line-height:1.45"><b>Heslo je zmenené. Vymeň aj token.</b><br>
+      Starý prihlasovací súbor ostáva v histórii GitHubu a staré heslo v ňom stále otvára starý token.<br>
+      1. Na GitHube vytvor nový token (rovnaké práva, len k repozitáru s dátami).<br>
+      2. Tu daj <b>Odpojiť</b> a pripoj sa ručne novým tokenom a novým heslom. To isté sprav na ostatných svojich zariadeniach, dáta v nich ostanú.<br>
+      3. Vytvor nový prihlasovací súbor a nahraj ho na GitHub.<br>
+      4. Až nakoniec starý token na GitHube zruš.</div>` : ''}
     <div class="sec">Prihlásenie z iných zariadení</div>
     <div class="list">
       <div class="li"><span class="f">Prihlásenie heslom</span><span class="r" style="font-size:14px">${loginAvail ? LOGINS.filter(f => loginHas[f]).join(', ') : loginAvail === false ? 'vypnuté' : '…'}</span></div>
@@ -1463,7 +1476,7 @@ $('pSync').addEventListener('click', async e => {
   else if (b.id === 'sylogout') { if (confirm('Odhlásiť sa a vymazať dáta z tohto zariadenia? Na GitHube aj v ostatných zariadeniach ostanú.')) logout(); }
   else if (b.id === 'chpopen') { syUi.chp = !syUi.chp; syUi.lf = false; drawSync(); }
   else if (b.id === 'lfopen') { syUi.lf = !syUi.lf; syUi.chp = false; drawSync(); }
-  else if (b.id === 'chpgo') { if (await busy('chpmsg', () => changePass($('chp1').value, $('chp2').value), 'Ukladám…')) { syUi.chp = false; syUi.lfDone = false; drawSync(); toast('Heslo zmenené'); } }
+  else if (b.id === 'chpgo') { if (await busy('chpmsg', () => changePass($('chp1').value, $('chp2').value), 'Ukladám…')) { syUi.chp = false; syUi.lfDone = false; syUi.tok = !!loginAvail; drawSync(); toast('Heslo zmenené'); } }
   else if (b.id === 'rkgo') { if (await busy('rkmsg', () => rekey($('rkpass').value), 'Overujem…')) { drawSync(); toast('Heslo prijaté'); } }
   else if (b.id === 'lfgo') {
     let txt = null; const r0 = document.querySelector('input[name=lfs]:checked'), nm = r0 ? r0.value : LOGINS[0];
@@ -1483,6 +1496,35 @@ $('pSync').addEventListener('click', async e => {
 setInterval(() => { if (SY && !document.hidden && navigator.onLine) { if (Date.now() >= syWait) sync(); } else if (pushOpen === 'pSync') drawSync(true); }, 3000);
 document.addEventListener('visibilitychange', () => { if (SY) sync(); });   // pri otvorení načítaj, pri odchode odošli
 addEventListener('online', () => { if (SY) sync(); });
+
+/* ---------- Appka otvorená vo viacerých oknách toho istého prehliadača ----------
+   Každé okno má dáta v pamäti. Keď jedno niečo uloží, ostatné si zmenu hneď načítajú a spoja so svojimi dátami
+   (pri každej položke vyhráva novšia zmena), inak by ju pri svojom najbližšom uložení prepísali.
+   Dočasné prihlásenie sa netýka: má vlastné úložisko v každom okne. */
+function fromWindow(key, txt) {
+  if (TEMP() || winEnd) return;
+  const again = () => { winEnd = true; location.reload(); };
+  try {
+    if (key === SKEY) {   // prihlásenie, odhlásenie alebo nové heslo v inom okne: začať odznova s novým stavom
+      const o = JSON.parse(txt || 'null'), id = x => x ? [x.repo, x.token, x.salt, x.key].join() : '';
+      if (id(o) !== id(SY)) again();
+    } else if (key === KEY) {
+      if (txt == null) { again(); return; }   // odhlásenie
+      const o = normalize(JSON.parse(txt)), th = S.theme !== o.theme, vis = th || S.cv !== o.cv;
+      for (const f of ['theme', 'cv', 'lastT', 'lastExport']) S[f] = o[f];   // bez času zmeny: platí posledné uloženie
+      const r = mergeDoc(buildDoc(o), false, true); syEtag = null;
+      if (th) applyTheme(); if (r.changed || vis) onRemote();
+    } else if (key === BKEY && txt) {
+      if (bonMerge(bonDoc(normBon(JSON.parse(txt))), false).changed) onRemote(); bnEtag = null;
+    } else if (typeof FIN !== 'undefined' && FIN.fromWindow(key, txt)) fiEtag = null;
+    else if (typeof VYL !== 'undefined' && key === VYL.KEY && txt) { VYL.fromWindow(txt); vlEtag = null; }
+  } catch (e) {}   // nečitateľný zápis z iného okna sa ignoruje
+}
+addEventListener('storage', e => { if (e.storageArea === localStorage && e.key) fromWindow(e.key, e.newValue); });
+// okno, ktoré prehliadač uspal, mohlo správy zmeškať: pri návrate si uložené dáta prečíta znova
+const rereadAll = () => { if (!TEMP()) for (const x of [KEY, BKEY, 'planovac-fin', 'planovac-vylety']) { const t = ST.getItem(x); if (t) fromWindow(x, t); } };
+addEventListener('pageshow', e => { if (e.persisted) rereadAll(); });
+document.addEventListener('resume', rereadAll);
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
 
 /* ---------- Výpočty ---------- */
