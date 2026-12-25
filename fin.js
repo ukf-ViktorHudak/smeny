@@ -1363,6 +1363,19 @@ const FIN = (() => {
     if (r.changed) { CAT.upgrade(F); snap = FSYNC.keyMap(F); write(); re(); if (!was) initMonth(); remoteDraw(); }
     return r;
   }
+  // iné okno toho istého prehliadača uložilo Financie alebo mestá platieb (index.html: fromWindow); vráti, či kľúč patrí sem
+  function fromWindow(key, txt) {
+    if (key === MSK) { MESTA = JSON.parse(txt || '{}'); return true; }
+    if (key !== FKEY || !txt || broken) return key === FKEY;
+    const o = JSON.parse(txt);
+    if (+o.schema > SCHEMA) { location.reload(); return true; }   // v druhom okne už beží novšia verzia appky
+    const n = norm(o), was = all().length;
+    for (const k of ['fsync', 'lastExport']) if (n[k] !== undefined) F[k] = n[k];
+    const r = FSYNC.merge(F, FSYNC.build(n), false);
+    if (r.changed) { CAT.upgrade(F); snap = FSYNC.keyMap(F); re(); if (!was) initMonth(); remoteDraw(); if (PART === 'home') renderHome(); }
+    if (r.newer) write();
+    return true;
+  }
   function syncDone(repo) { if (F.fsync !== repo) { F.fsync = repo; write(); } }
 
   /* ---------- Navigácia ---------- */
@@ -1542,6 +1555,6 @@ const FIN = (() => {
   // len čítanie pre Výlety (vylety.js): pohyby, ich mesačná kategória a zobrazovaný názov
   const txs = () => F.tx;
   const catName = id => { const c = F.tx[id] && CAT.cls(P, id); return c && c.cat ? catOf(c.cat).name : c ? TY[c.ty] || '' : ''; };
-  return { show, widget, setMonth, KEY:FKEY, SCHEMA, syncOk:() => !broken, syncDoc:() => FSYNC.build(F), syncMerge, syncDone, txs, catName, name:shown, city, kind:id => { const c = F.tx[id] && CAT.cls(P, id); return c ? c.ty : ''; } };
+  return { show, widget, setMonth, KEY:FKEY, SCHEMA, syncOk:() => !broken, syncDoc:() => FSYNC.build(F), syncMerge, syncDone, fromWindow, txs, catName, name:shown, city, kind:id => { const c = F.tx[id] && CAT.cls(P, id); return c ? c.ty : ''; } };
 })();
 if (PART === 'fin') FIN.show(); else if (PART === 'home') renderHome();   // widget Financií potrebuje FIN

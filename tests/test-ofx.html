@@ -111,7 +111,7 @@ const wrap = (from, to, body) => `<?xml version="1.0" encoding="UTF-8"?><OFX><ST
     const ne = OFX.parse(wrap('', '', STT({ d:3, a:'1.00', n:'TEST', m:'x' }) + STT({ d:6, a:'2.00', n:'TEST', m:'y' })));
     eq('Bez DTSTART/DTEND: obdobie odhadnuté z pohybov', [ne.from, ne.to, ne.est], ['2026-12-03', '2026-12-06', true]);
     let err = ''; try { OFX.parse('<html>nie</html>'); } catch (e) { err = e.message; }
-    const mm = OFX.toTx({ TRNTYPE:'DEBIT', DTPOSTED:'20261211', TRNAMT:'7.84', NAME:'TEST OBCHOD', MEMO:'Platba kartou 4405**1722', IBAN:'', ACCTID:'0', CURRENCY:'EUR' }, 'EUR');
+    const mm = OFX.toTx({ TRNTYPE:'DEBIT', DTPOSTED:'20261211', TRNAMT:'7.84', NAME:'TEST OBCHOD', MEMO:'Platba kartou 4000**0000', IBAN:'', ACCTID:'0', CURRENCY:'EUR' }, 'EUR');
     eq('Maskovaná karta v MEMO sa neuloží', mm.memo, 'Platba kartou');
     const rt = OFX.toTx({ TRNTYPE:'DEBIT', DTPOSTED:'20261212', TRNAMT:'18.63', NAME:'400000******0000 BRATISLAVA PE 20261210 19:49:39 BILLA 113', MEMO:'Platba kartou 4000**0000', IBAN:'', ACCTID:'0', CURRENCY:'EUR' }, 'EUR');
     eq('Reálny formát Tatra banky (bez sumy a mena): obchod, dátum a čas platby', [rt.card, rt.shop, rt.pd, rt.tm, rt.fcur, rt.memo], [1, 'BILLA 113', '2026-12-10', '19:49', undefined, 'Platba kartou']);

@@ -11,7 +11,7 @@ const OFX = (() => {
   const unent = s => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) =>
     e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : +e.slice(1)) : (ENT[e.toLowerCase()] ?? m));
   const clean = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
-  // maskované číslo karty (napr. 4405**1722, 400000******0000) sa nikdy neukladá ani nezobrazuje
+  // maskované číslo karty (napr. 4000**0000, 400000******0000) sa nikdy neukladá ani nezobrazuje
   const nocard = s => clean(String(s == null ? '' : s).replace(/\b\d{4,6}\*{2,}\d{2,4}\b/g, ''));
 
   /* ---------- Súbor → text (UTF-8, prípadne kódovanie z hlavičky) ---------- */

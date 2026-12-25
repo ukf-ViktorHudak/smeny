@@ -79,9 +79,9 @@ const res = []; const ok = (n, v, d) => { res.push(!!v); console.log((v ? 'OK  '
   HR = V.report(V.normTrip(Object.assign({}, H2, { rate:{ USD:1.25 } })), HX, null, '2027-01-20');
   ok('Hotovosť: ručný kurz USD (1 € = 1,25 USD) → 80 €', HR.cash.spent === 100 && !HR.cash.norate.length && HR.rates.USD.src === 'man');
   // mesto platby kartou (fin-ofx.js)
-  const O = require('../fin-ofx.js'), NM = (c, d) => ({ NAME:`400000******0000 ${c} HUDAK JOZEF ${d} 10:00:00 8240.00LKR SHOP` });
+  const O = require('../fin-ofx.js'), NM = (c, d) => ({ NAME:`400000******0000 ${c} NOVAK JAN ${d} 10:00:00 8240.00LKR SHOP` });
   ok('Mesto: meno držiteľa sa zistí zo súboru (viac miest)', O.cities([NM('NUWARA ELIYA', '20261101'), NM('KANDY', '20261102'), { NAME:'NIEKTO' }], '').join('|') === 'NUWARA ELIYA|KANDY|');
-  ok('Mesto: jedno mesto v súbore – len podľa Moje meno, inak nič', O.cities([NM('KANDY', '20261101'), NM('KANDY', '20261102')], '').join('|') === '|' && O.cities([NM('KANDY', '20261101')], 'Jozef Hudák')[0] === 'KANDY');
+  ok('Mesto: jedno mesto v súbore – len podľa Moje meno, inak nič', O.cities([NM('KANDY', '20261101'), NM('KANDY', '20261102')], '').join('|') === '|' && O.cities([NM('KANDY', '20261101')], 'Ján Novák')[0] === 'KANDY');
   ok('záloha: restore vráti len platné výlety', Object.keys(V.restore({ trips:{ v3cccc:T, zle:{ name:'x' } } })).join() === 'v3cccc');
 }
 

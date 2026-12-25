@@ -584,6 +584,12 @@ const VYL = (() => {
     if (r.changed) { write(); if (PART === 'vyl') show(); else if (PART === 'home') renderHome(); }
     return r;
   }
+  // iné okno toho istého prehliadača uložilo výlety (index.html: fromWindow)
+  function fromWindow(txt) {
+    if (broken) return;
+    const o = VYLC.norm(JSON.parse(txt)); if (o.done) D.done = true;
+    if (syncMerge(VYLC.doc(o), false).newer) write();
+  }
   function syncDone() { if (!D.done) { D.done = true; write(); } }
   const has = () => Object.keys(D.trips).length > 0 || Object.keys(D.mod).length > 0;
   // záloha: výlety idú do zálohy Financií (pole vylety)
@@ -596,6 +602,6 @@ const VYL = (() => {
     return Object.keys(trips).length;
   }
   const count = () => Object.keys(D.trips).length;
-  return { show, open:id => openTrip(id, true), wg, syncOk, syncDoc:() => VYLC.doc(D), syncMerge, syncDone, first:() => !D.done, has, backup, restore, count, KEY:VKEY };
+  return { show, open:id => openTrip(id, true), wg, syncOk, syncDoc:() => VYLC.doc(D), syncMerge, syncDone, fromWindow, first:() => !D.done, has, backup, restore, count, KEY:VKEY };
 })();
 if (PART === 'vyl') VYL.show(); else if (PART === 'home') renderHome();   // widget Výletov potrebuje VYL
