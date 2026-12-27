@@ -116,6 +116,15 @@ const { chromium, devices } = require('playwright');
   await p.click('[data-vopen=v2bbbb]'); await p.waitForTimeout(200);
   ok('Výlety: ťuknutie na iný výlet', /Druhý/.test(await p.txt('#vdet h1')) && await p.evaluate(() => document.querySelector('.vrow.pick').dataset.vopen === 'v2bbbb'));
 
+  // výberové zoznamy: písmo musí byť čitateľné v tmavom aj svetlom režime (kontrast aspoň 7)
+  const con = () => p.evaluate(() => {
+    const e = document.body.appendChild(document.createElement('select')), o = e.appendChild(document.createElement('option')), c = getComputedStyle(o);
+    const L = s => { const [r, g, b] = s.match(/[\d.]+/g).map(x => (x /= 255) <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+    const a = L(c.color), b = L(c.backgroundColor), out = [(Math.max(a, b) + .05) / (Math.min(a, b) + .05), getComputedStyle(e).colorScheme]; e.remove(); return out; });
+  let q = await con(); ok('zoznamy sú v tmavom režime čitateľné', q[0] >= 7 && q[1] === 'dark', q.join());
+  await p.evaluate(() => document.body.classList.add('light')); q = await con(); ok('zoznamy sú vo svetlom režime čitateľné', q[0] >= 7 && q[1] === 'light', q.join());
+  await p.evaluate(() => document.body.classList.remove('light'));
+
   // Nastavenia appky
   await p.nav('app'); ok('Nastavenia appky z menu', await p.vis('#pApp') && await p.evaluate(() => document.querySelector('#side .on').dataset.nav === 'app'));
   await p.nav('home'); ok('späť na Úvod', await p.evaluate(() => PART === 'home' && !pushOpen));

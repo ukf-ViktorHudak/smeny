@@ -42,6 +42,9 @@ body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-system,Bli
 input,textarea,select{-webkit-user-select:text;user-select:text}
 button{font:inherit;color:inherit}
 a{color:var(--acc)}
+/* výberové zoznamy, kalendáriky a posuvníky prehliadača v tej istej téme (na Windows boli biele so svetlým písmom) */
+body{color-scheme:dark}body.light{color-scheme:light}
+select option{background:#1e1e24;color:#f5f5f7}body.light select option{background:#fff;color:#0b0b0f}
 .glow{position:fixed;inset:0;pointer-events:none;opacity:var(--glow);z-index:0}
 .glow i{position:absolute;border-radius:50%;opacity:0;background-color:transparent;-webkit-mask-image:radial-gradient(circle closest-side,#000 0%,rgba(0,0,0,.55) 45%,transparent 100%);mask-image:radial-gradient(circle closest-side,#000 0%,rgba(0,0,0,.55) 45%,transparent 100%);transition:background-color 1s ease,opacity 1s ease}
 .mut{color:var(--mut)}
