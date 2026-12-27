@@ -361,6 +361,24 @@ const FIN = (() => {
     return `<div class="fchips" id="fchips">${L.map(([v, l, cid]) => `<button class="chip gray${flt.c === v ? ' fon' : ''}" data-fflt="${esc(v)}">${cid ? sq(cid) : ''}${esc(l)}${am(v) > 0 ? ` <small>${eur0(am(v))}</small>` : ''}</button>`).join('')}</div>`;
   }
 
+  /* počítač: detail platby stojí vedľa zoznamu; v zozname je vždy jedna vybraná (po zmene mesiaca alebo filtra prvá) */
+  const docked = () => isPC() && PART === 'fin' && sub === 0 && !!F.tx[txId];
+  let pickKey = '', ptr = false;
+  addEventListener('pointerdown', () => { ptr = true; }, true);
+  for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, () => { ptr = false; }, true);
+  // poznámka sa uloží pri kliknutí inam; zoznam sa prekreslí až po kliknutí, inak by sa kliknutie stratilo
+  function redrawSoon() { if (isPC() && ptr) addEventListener('pointerup', () => setTimeout(redraw, 30), { once:true }); else redraw(); }
+  function markTx() { $('flist').querySelectorAll('[data-id]').forEach(r => r.classList.toggle('pick', docked() && r.dataset.id === txId)); }
+  function pickTx(ids) {
+    if (!isPC() || openSh === 'sFTx') return;
+    const k = [mkey(), flt.c, flt.q].join('|');
+    if (k !== pickKey || !F.tx[txId]) {
+      pickKey = k;
+      if (!ids.includes(txId)) { const r = $('flist').querySelector('[data-id]'); txId = r ? r.dataset.id : ids[0] || null; }
+      if (txId) { drawTx(); $('ftxb').scrollTop = 0; }
+    }
+    markTx(); syncPC();
+  }
   function drawList() {
     if (!flt.s) flt.s = VZ.sort || 'd';
     const mk = mkey(), q = CAT.nrm(flt.q), srt = flt.s;
@@ -369,6 +387,7 @@ const FIN = (() => {
     if (q) list = list.filter(([, t]) => CAT.nrm([t.shop, CAT.label(F, t), shown(t), t.memo, t.note].join(' ')).includes(q));
     const tk = t => txDay(t) + (t.tm || '');
     list.sort(srt === 'a' ? (a, b) => b[1].a - a[1].a : srt === 'n' ? (a, b) => shown(a[1]).localeCompare(shown(b[1]), 'sk') || tk(b[1]).localeCompare(tk(a[1])) : (a, b) => tk(b[1]).localeCompare(tk(a[1])));
+    const ids = list.map(x => x[0]);
     let h = '';
     if (flt.c && flt.c[0] === 'c') { const v = CAT.month(P, mk).byCat[flt.c.slice(2)]; if (v) h += `<div class="note">${esc(catOf(flt.c.slice(2)).name)}: spolu ${eur(v)} v tomto mesiaci</div>`; }
     if (flt.c === 'c:' + NEZ) h += zarBtn();
@@ -404,7 +423,7 @@ const FIN = (() => {
     }
     if (!list.length && !h.includes('finb')) h = `<div class="note" style="text-align:center;margin:14px 4px">${flt.q || flt.c ? 'Nič sa nenašlo.' : 'V tomto mesiaci nie sú žiadne pohyby.'}</div>`;
     $('flist').innerHTML = h;
-    bindSw();
+    bindSw(); pickTx(ids);
   }
   // potiahnutie riadku v „Na zaradenie“: doprava = navrhnutá kategória, doľava = vybrať inú (detail)
   let swUsed = 0;
@@ -488,7 +507,7 @@ const FIN = (() => {
     const fc = $('fchips').querySelector('.fon'); if (fc && fc.offsetLeft > $('fchips').clientWidth - 40) $('fchips').scrollLeft = fc.offsetLeft - 16;
     drawList();
   }
-  function redraw() { re(); const y = $('vFExp').scrollTop, ys = $('vFSum').scrollTop; drawExp(); drawSum(); $('vFExp').scrollTop = y; $('vFSum').scrollTop = ys; if (txId && openSh === 'sFTx') drawTx(); const on = id => $(id).classList.contains('on'); if (on('pFSet')) drawSet(); if (on('pFSub')) drawSub(); if (on('pFImp') && !impRes) drawImp(); if (on('pFZar')) drawZar(); if (on('pFLim')) drawLim(); if (on('pFRep')) drawRep(); }
+  function redraw() { re(); const y = $('vFExp').scrollTop, ys = $('vFSum').scrollTop; drawExp(); drawSum(); $('vFExp').scrollTop = y; $('vFSum').scrollTop = ys; if (txId && (openSh === 'sFTx' || docked())) drawTx(); const on = id => $(id).classList.contains('on'); if (on('pFSet')) drawSet(); if (on('pFSub')) drawSub(); if (on('pFImp') && !impRes) drawImp(); if (on('pFZar')) drawZar(); if (on('pFLim')) drawLim(); if (on('pFRep')) drawRep(); }
 
   /* ---------- Prehľad: záložky Mesiac | Kategórie | Trendy ---------- */
   // príjem zo smien za mesiac: to isté číslo ako v Prehľade smien (čistý odhad, bez daní hrubý),
@@ -526,7 +545,7 @@ const FIN = (() => {
     const age = to ? Math.round((Date.UTC(...todayKey().split('-').map((x, i) => i === 1 ? x - 1 : +x)) - Date.UTC(...to.split('-').map((x, i) => i === 1 ? x - 1 : +x))) / 864e5) : 0;
     return { to, age, un:I ? { n:I.L.length, names:I.L.slice(0, 2).map(([, t]) => shown(t)), m:I.m, now:I.now } : null };
   }
-  let ptab = 0, selDay = null, opn = {};   // opn = rozbalené časti Prehľadu (len v pamäti)
+  let ptab = 0, selDay = null, opn = { cum:isPC() };   // opn = rozbalené časti Prehľadu (len v pamäti)
   const PTABS = ['Mesiac', 'Trendy', 'Obdobie'];
   const MS = ['jan', 'feb', 'mar', 'apr', 'máj', 'jún', 'júl', 'aug', 'sep', 'okt', 'nov', 'dec'];
   const DWS = ['Po', 'Ut', 'St', 'Št', 'Pi', 'So', 'Ne'];
@@ -582,6 +601,7 @@ const FIN = (() => {
     const H = histMks(mk), A = H.length ? SUM.catAvg(P, H) : null;
     return { mk, pk, pm, n, cov, s, I, hasP, upTo, cats, A, full:cov.st === 'full' || cov.st === 'wait' };
   }
+  const colBr = () => isPC() ? '</div><div class="stack">' : '';   // počítač: odtiaľto druhý stĺpec
   function drawSum() {
     if (!all().length) {
       $('fsum').innerHTML = abar + `<div class="hd"><h1>Prehľad</h1></div>` + empty(ICO.stat, 'Zatiaľ nie je čo zobraziť', 'Grafy a štatistiky sa ukážu po importe výpisu vo Výdavkoch.');
@@ -590,7 +610,8 @@ const FIN = (() => {
     const X = ctx();
     // Obdobie nepatrí k mesiacu: bez hlavičky mesiaca a bez pásu mesiacov
     let h = (ptab === 2 ? abar + `<div class="hd c"><h1>Za obdobie</h1></div>` : monthHd(false) + strip()) + `<div class="seg fseg">${PTABS.map((l, i) => `<button data-ptab="${i}"${i === ptab ? ' class="on"' : ''}>${l}</button>`).join('')}</div>`;
-    h += `<div class="stack" id="fpb">${[tabMonth, tabTrend, tabRange][ptab](X)}</div>`;
+    const tb = [tabMonth, tabTrend, tabRange][ptab](X);
+    h += `<div class="stack" id="fpb">${isPC() ? `<div class="pc2"><div class="stack">${tb}</div></div>` : tb}</div>`;
     const sl = $('fsum').querySelector('.fstrip'), sx = sl ? sl.scrollLeft : null;
     $('fsum').innerHTML = h; centerStrip($('fsum'), sx);
     const hc = ptab === 0 && $('fpb').querySelector('.fhero'); if (hc) hc.classList.add('fmz');   // v záložke Mesiac aj horná karta
@@ -668,6 +689,7 @@ const FIN = (() => {
       return h + statLine(X);
     }
     h += statLine(X);
+    const top0 = h; h = '';
 
     // kategórie: top 5, ostatné po ťuknutí
     const nL = Object.keys(LIM.list(P)).length;
@@ -703,8 +725,8 @@ const FIN = (() => {
       () => `<div class="fdl2">${shopsAll.slice(0, 5).map(o => `<div class="li fsh">${sq(o.cat)}<span class="f">${esc(o.name)}<small>${cnt(o.n, 'nákup', 'nákupy', 'nákupov')}</small></span><span class="r">${eur(o.a)}</span></div>`).join('')}</div>`);
     if (W) v += acc('work', PIC.clock, '#5E5CE6', 'Koľko práce to stojí', `výdavky = ${SUM.workTxt(W)} práce`,
       () => `<p class="fsub" style="margin:0">Za výdavky tohto mesiaca by si musel odpracovať <b>${SUM.workTxt(W)}</b> pri ${J.pay === 'hour' ? 'hodinovej' : 'dennej'} sadzbe ${eur(J.rate)} (${esc(J.name)}), hrubá suma zo Smien.</p>`);
-    if (v) h += `<div class="fh2">Viac o mesiaci</div><div class="list facc">${v}</div>`;
-    return h;
+    if (v) v = `<div class="fh2">Viac o mesiaci</div><div class="list facc">${v}</div>`;
+    return isPC() ? top0 + v + colBr() + h : top0 + h + v;
   }
   // výdavky po dňoch (kalendár)
   function heat(X, dd) {
@@ -758,6 +780,7 @@ const FIN = (() => {
     }
     // reporty mesiacov: všetky mesiace s výpisom za posledný rok
     const R = SUM.lastMks(mk, 12).filter(x => x >= first).map(mon).filter(o => o.has).reverse();
+    h += colBr();
     if (R.length) h += `<div class="fh2">Reporty mesiacov</div><div class="list">${R.map(o => `<button class="li frow2" data-frep="${o.x}"><span class="f">${MN[o.m]}${o.y !== vy ? ` ${o.y}` : ''}<small>${o.part ? 'zatiaľ · ' : ''}${o.inc != null ? `príjem ${eur0(o.inc)} · ` : ''}výdavky ${eur0(o.exp)}</small></span>${o.bal != null ? `<span class="r ${o.bal < 0 ? 'neg' : 'pos'}">${eur0(o.bal)}</span>` : ''}${chev}</button>`).join('')}</div>`;
     if (Q.length) {
       const sm = r2(Q.reduce((a, o) => a + o.mon, 0));
@@ -802,7 +825,7 @@ const FIN = (() => {
     const span = cv.days + cv.gap, mon = span / 30.44, pm = v => span >= 28 ? `≈ ${eur0(v / mon)}/mes.` : '';
     h += `<div class="card fhero"><div class="k">Minuté za obdobie${OB.noRec ? ' (bez pravidelných platieb)' : ''}</div><div class="v">${eur(X.net)}</div>
       <div class="s">${span >= 28 ? `Priemerne <b>${eur0(X.net / mon)}</b> mesačne · ` : ''}${cnt(X.n, 'platba', 'platby', 'platieb')}</div></div>`;
-    h += `<div class="fh2">Kde míňaš najviac</div><div class="seg fseg"><button data-fob="shop"${OB.by !== 'cat' ? ' class="on"' : ''}>Obchody</button><button data-fob="cat"${OB.by === 'cat' ? ' class="on"' : ''}>Kategórie</button></div>
+    h += colBr() + `<div class="fh2">Kde míňaš najviac</div><div class="seg fseg"><button data-fob="shop"${OB.by !== 'cat' ? ' class="on"' : ''}>Obchody</button><button data-fob="cat"${OB.by === 'cat' ? ' class="on"' : ''}>Kategórie</button></div>
       <div class="list"><label class="li fobr"><span class="f">Bez pravidelných platieb<small>skryje nájom, predplatné a pod.</small></span><input type="checkbox" class="sw" id="fobrec"${OB.noRec ? ' checked' : ''}></label></div>`;
     if (!X.rows.length) return h + `<div class="card fempty" style="padding:18px"><span>V tomto období nie sú žiadne výdavky.</span></div>`;
     const mx = X.rows[0].a, N = obAll ? X.rows.length : 8;
@@ -984,7 +1007,11 @@ const FIN = (() => {
   });
 
   let txId = null;
-  function openTx(id) { txId = id; drawTx(); $('ftxb').scrollTop = 0; openSheet('sFTx'); }
+  function openTx(id) {
+    txId = id; drawTx(); $('ftxb').scrollTop = 0;
+    if (docked() && !openSh && !pushOpen) { markTx(); syncPC(); return; }
+    openSheet('sFTx');
+  }
   function drawTx() {
     const t = F.tx[txId]; if (!t) { txId = null; return; }
     const c = CAT.cls(P, txId), isC = c.ty === 'exp' || c.ty === 'ref';
@@ -1015,7 +1042,7 @@ const FIN = (() => {
     h += `<div><div class="fl">Poznámka</div><textarea class="inp" id="fnote" rows="1" placeholder="Voliteľná poznámka">${esc(t.note || '')}</textarea></div>
       <label class="list li" style="padding:0 16px;font-size:15px"><span class="f">Nezapočítavať<span class="s" style="display:block">Pohyb sa nezapočíta do žiadnych súčtov.</span></span><input type="checkbox" class="sw" id="foff"${t.off ? ' checked' : ''}></label>`;
     $('ftxb').innerHTML = h;
-    $('ftxr').style.visibility = t.ty || t.cat || t.rtx ? '' : 'hidden';
+    $('ftxr').style.visibility = t.ty || t.cat || t.rtx ? '' : 'hidden'; $('sFTx').classList.toggle('nor', !(t.ty || t.cat || t.rtx));
   }
   const OFX_dn = d => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 864e5;
   // uloží pravidlo pre IBAN podľa aktuálneho zaradenia pohybu
@@ -1051,8 +1078,8 @@ const FIN = (() => {
       save(); redraw(); return;
     }
     if (el.id === 'frtx') { if (el.value) { t.rtx = el.value; delete t.cat; } else delete t.rtx; save(); redraw(); return; }
-    if (el.id === 'fnick') { const v = el.value.trim().slice(0, 40); if (v) F.nick[t.iban] = v; else delete F.nick[t.iban]; save(); redraw(); return; }
-    if (el.id === 'fnote') { const v = el.value.trim().slice(0, 300); if (v) t.note = v; else delete t.note; save(); redraw(); return; }
+    if (el.id === 'fnick') { const v = el.value.trim().slice(0, 40); if (v) F.nick[t.iban] = v; else delete F.nick[t.iban]; save(); redrawSoon(); return; }
+    if (el.id === 'fnote') { const v = el.value.trim().slice(0, 300); if (v) t.note = v; else delete t.note; save(); redrawSoon(); return; }
     if (el.id === 'foff') { if (el.checked) t.off = 1; else delete t.off; save(); redraw(); return; }
     if (el.id === 'ftrule') { if (el.checked) setTRule(t); else delete F.trules[t.iban]; save(); redraw(); }
   });
@@ -1451,7 +1478,7 @@ const FIN = (() => {
   }
   function setSub(i, how) {   // how: nič = s animáciou, 'drag' = po potiahnutí, 'now' = bez animácie
     if (i === sub && Math.abs(FP - i) < .001 && $(SUBS[i][0]).classList.contains('on')) {
-      placeCap(); if (!how) $(SUBS[i][0]).scrollTo({ top:0, behavior:'smooth' }); return;
+      placeCap(); if (!how) $(SUBS[i][0]).scrollTo({ top:0, behavior:'smooth' }); if (isPC()) repick(); return;
     }
     sub = i;
     SUBS.forEach(([id], j) => $(id).classList.toggle('on', j === i));
@@ -1459,9 +1486,11 @@ const FIN = (() => {
     placeCap(); navFull();
     if (UI.fin !== i) { UI.fin = i; saveUI(); }
     const rem = Math.abs(i - FP);
-    if (how === 'now' || PART !== 'fin') { cancelAnimationFrame(fRaf); fAnim = false; setFP(i); }
+    if (how === 'now' || PART !== 'fin' || isPC()) { cancelAnimationFrame(fRaf); fAnim = false; setFP(i); if (isPC()) repick(); }
     else animFP(i, how === 'drag' ? 240 + 320 * Math.min(1, rem) : 380 + 90 * rem, how === 'drag' ? easeO : easeIO);
   }
+  // počítač: po príchode do Výdavkov musí vybraná platba patriť do zobrazeného zoznamu
+  function repick() { if (sub === 0 && $('flist')) { pickKey = ''; drawList(); } else syncPC(); }
   function show() { if (!drawn) draw(); else drawSum(); setSub(sub, 'now'); placeCap(); }   // príjem zo smien sa mohol zmeniť
 
   // záložky Prehľadu (Mesiac / Kategórie / Trendy): obsah ide za prstom, potom sa vymení
@@ -1537,6 +1566,7 @@ const FIN = (() => {
       if (!g.on) {
         if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { g = null; return; }
         if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+          if (isPC() && !g.mz) { g = null; return; }   // na počítači sa časti prepínajú v menu, myšou sa ťahá len mesiac
           g.on = true; FV.setPointerCapture && FV.setPointerCapture(e.pointerId);
           // v Prehľade sa najprv listuje medzi jeho záložkami, z Mesiaca doprava sa ide späť na Výdavky
           const hasPB = sub === 1 && $('fpb');
@@ -1598,6 +1628,10 @@ const FIN = (() => {
   // len čítanie pre Výlety (vylety.js): pohyby, ich mesačná kategória a zobrazovaný názov
   const txs = () => F.tx;
   const catName = id => { const c = F.tx[id] && CAT.cls(P, id); return c && c.cat ? catOf(c.cat).name : c ? TY[c.ty] || '' : ''; };
-  return { show, widget, home, openZar, openImp:() => openImp(false), setMonth, KEY:FKEY, SCHEMA, syncOk:() => !broken, syncDoc:() => FSYNC.build(F), syncMerge, syncDone, baseTxt, setBase, fromWindow, txs, catName, name:shown, city, kind:id => { const c = F.tx[id] && CAT.cls(P, id); return c ? c.ty : ''; } };
+  // počítač: posledné platby mesiaca na Úvode
+  const last6 = (y, m, n) => { const mk = `${y}-${String(m + 1).padStart(2, '0')}`, k = t => txDay(t) + (t.tm || '');
+    return all().filter(([, t]) => t.t === 'D' && !t.off && txDay(t).slice(0, 7) === mk).sort((a, b) => k(b[1]).localeCompare(k(a[1]))).slice(0, n).map(x => txRow(x[0])).join(''); };
+  function layout() { opn.cum = isPC(); if (drawn) draw(); setSub(sub, 'now'); }
+  return { docked, sub:() => sub, go:i => setSub(i, 'now'), open:openTx, last:last6, layout, show, widget, home, openZar, openImp:() => openImp(false), setMonth, KEY:FKEY, SCHEMA, syncOk:() => !broken, syncDoc:() => FSYNC.build(F), syncMerge, syncDone, baseTxt, setBase, fromWindow, txs, catName, name:shown, city, kind:id => { const c = F.tx[id] && CAT.cls(P, id); return c ? c.ty : ''; } };
 })();
 if (PART === 'fin') FIN.show(); else if (PART === 'home') renderHome();   // widget Financií potrebuje FIN
