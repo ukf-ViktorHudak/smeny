@@ -27,7 +27,7 @@ Obe časti majú pôsobiť ako samostatné „aplikácie“ v jednej. Časť Sme
 - **Hlavné menu** s dvoma veľkými voľbami: **Smeny** (kalendár) a **Financie**. Z oboch častí sa dá jedným ťuknutím vrátiť do menu alebo prepnúť do druhej časti.
 - **Smeny** vyzerajú a fungujú presne ako teraz, pribudne len cesta späť do menu.
 - **Financie** majú vlastnú navigáciu medzi podsekciami **Výdavky | Prehľad** a vlastné nastavenia (kategórie, pravidlá). Nastavenia smien sa s nimi nemiešajú.
-- Aplikácia si pamätá, ktorú časť mal používateľ otvorenú naposledy, a pri spustení sa vráti tam. *(Alternatíva: vždy začať v menu. Navrhni, čo je na iPhone praktickejšie, a opýtaj sa.)*
+- Aplikácia sa vždy otvorí na Úvode. *(Zmenené 27. 12. 2026, pôvodne si pamätala naposledy otvorenú časť.)*
 - Kód každej časti drž oddelený (vlastné súbory alebo moduly), aby zmena v jednej časti nerozbila inú. Spoločné sú len štýly, synchronizácia a čítanie príjmov zo smien pre Prehľad.
 
 ## Časť Výdavky

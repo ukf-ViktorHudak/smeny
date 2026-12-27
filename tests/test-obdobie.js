@@ -21,7 +21,7 @@ const { chromium, devices } = require('playwright');
     const o = JSON.parse(JSON.stringify(S)), w = o.cats.find(c => c.work) || o.cats[0]; w.pay = 'day'; w.rh = [{ from:'2000-01', rate:150, soloB:0, fond:0 }];
     for (const mo of ['09', '10', '11']) for (let d = 2; d <= 26; d += 2) o.days[`2026-${mo}-${String(d).padStart(2, '0')}`] = String(w.id);
     localStorage.setItem('planovac-m', JSON.stringify(o)); });
-  await p.reload(); await p.waitForTimeout(800);
+  await p.reload(); await p.waitForTimeout(800); await p.evaluate(() => showPart('fin')); await p.waitForTimeout(400);
 
   const fin0 = await p.evaluate(() => localStorage.getItem('planovac-fin'));
   const E = v => v.toLocaleString('sk-SK', { style:'currency', currency:'EUR' }).replace(/\s/g, '');
@@ -73,7 +73,7 @@ const { chromium, devices } = require('playwright');
   await p.fill('#fobod', '2026-08-01'); await p.dispatchEvent('#fobod', 'change'); await p.waitForTimeout(250);
   ok('upozornenie, keď výpisy začínajú neskôr', /Výpisy máš až od 1\. 9\. 2026/.test(await txt('#fpb')));
   ok('voľba sa uloží len do planovac-fin-obdobie', await p.evaluate(() => { const o = JSON.parse(localStorage.getItem('planovac-fin-obdobie')); return o.p === 'own' && o.od === '2026-08-01' && o.do === '2026-11-30' && o.by === 'cat'; }));
-  await p.reload(); await p.waitForTimeout(800);
+  await p.reload(); await p.waitForTimeout(800); await p.evaluate(() => showPart('fin')); await p.waitForTimeout(400);
   if (!(await p.$('#fsum [data-ptab]'))) { await p.click('[data-ftab="1"]'); await p.waitForTimeout(400); }
   await p.click('[data-ptab="2"]'); await p.waitForTimeout(300);
   ok('po znovuotvorení ostane Vlastné', await p.evaluate(() => document.querySelector('[data-fobp="own"]').classList.contains('on') && $('fobod').value === '2026-08-01'));

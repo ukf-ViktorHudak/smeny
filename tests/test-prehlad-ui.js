@@ -21,7 +21,7 @@ const { chromium, devices } = require('playwright');
     const o = JSON.parse(JSON.stringify(S)), w = o.cats.find(c => c.work) || o.cats[0]; w.pay = 'day'; w.rh = [{ from:'2000-01', rate:150, soloB:0, fond:0 }];
     for (const mo of ['09', '10', '11']) for (let d = 2; d <= 26; d += 2) o.days[`2026-${mo}-${String(d).padStart(2, '0')}`] = String(w.id);
     localStorage.setItem('planovac-m', JSON.stringify(o)); });
-  await p.reload(); await p.waitForTimeout(800);
+  await p.reload(); await p.waitForTimeout(800); await p.evaluate(() => showPart('fin')); await p.waitForTimeout(400);
   await p.click('#fexp .fstrip [data-fmi="2026-11"]'); await p.waitForTimeout(300);
   await p.click('[data-ftab="1"]'); await p.waitForTimeout(600);
 
