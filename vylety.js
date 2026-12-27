@@ -609,6 +609,6 @@ const VYL = (() => {
     return Object.keys(trips).length;
   }
   const count = () => Object.keys(D.trips).length;
-  return { show, layout, open:id => openTrip(id, true), wg, running, syncOk, syncDoc:() => VYLC.doc(D), syncMerge, syncDone, fromWindow, first:() => !D.done, has, backup, restore, count, KEY:VKEY };
+  return { V:49, show, layout, open:id => openTrip(id, true), wg, running, syncOk, syncDoc:() => VYLC.doc(D), syncMerge, syncDone, fromWindow, first:() => !D.done, has, backup, restore, count, KEY:VKEY };
 })();
 if (PART === 'vyl') VYL.show(); else if (PART === 'home') renderHome();   // widget Výletov potrebuje VYL
