@@ -1428,11 +1428,11 @@ const FIN = (() => {
   /* ---------- Navigácia ---------- */
   function draw() {
     drawExp(); drawSum();
-    document.querySelectorAll('.ftab').forEach((b, i) => { b.innerHTML = SUBS[i][2] + SUBS[i][1]; });
+    document.querySelectorAll('.ftab').forEach((b, i) => { b.innerHTML = SUBS[i][2] + `<span class="lb">${SUBS[i][1]}</span>`; });
     drawn = true;
   }
-  function capW() { return ($('ftabs').clientWidth - 12) / 2; }
-  function placeCap(px) { const c = $('fcap'); c.style.width = capW() + 'px'; c.style.transform = `translateX(${px != null ? px : sub * capW()}px)`; }
+  function capW() { return ($('ftabs').clientWidth - NAVX - 6) / 2; }
+  function placeCap(px) { const c = $('fcap'); navHi('.ftab', px != null ? Math.round(px / capW()) : sub); c.style.width = capW() + 'px'; c.style.transform = `translateX(${px != null ? px : sub * capW()}px)`; }
   // karty sa prelínajú rovnako ako v Smenách: posun + zmenšenie + stmievanie do pozadia
   let FP = sub, fRaf = 0, fAnim = false;
   function setFP(P) {
@@ -1460,7 +1460,7 @@ const FIN = (() => {
     sub = i;
     SUBS.forEach(([id], j) => $(id).classList.toggle('on', j === i));
     document.querySelectorAll('.ftab').forEach((b, j) => b.classList.toggle('on', j === i));
-    placeCap();
+    placeCap(); navFull();
     if (UI.fin !== i) { UI.fin = i; saveUI(); }
     const rem = Math.abs(i - FP);
     if (how === 'now' || PART !== 'fin') { cancelAnimationFrame(fRaf); fAnim = false; setFP(i); }
@@ -1592,7 +1592,7 @@ const FIN = (() => {
     });
     nav.addEventListener('pointerup', e => {
       if (sx == null) return; const r = nav.getBoundingClientRect(); sx = null; ptrAt = Date.now(); $('fcap').classList.remove('drag');
-      setSub(Math.max(0, Math.min(1, Math.floor((e.clientX - r.left - 6) / capW()))), moved ? 'drag' : undefined);
+      setSub(Math.max(0, Math.min(1, Math.floor((e.clientX - r.left - NAVX) / capW()))), moved ? 'drag' : undefined);
     });
     nav.addEventListener('pointercancel', () => { sx = null; $('fcap').classList.remove('drag'); setSub(sub, 'drag'); });
     // klávesnica (Enter/medzerník na tlačidle) – ťuknutie už vybavil pointerup

@@ -196,17 +196,28 @@ body.light .seg button.on{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.15)}
 .per .del{width:36px;height:40px;border:0;background:none;color:var(--red);cursor:pointer;font-size:18px}
 
 /* ============ Spodná lišta ============ */
-#tabs,#ftabs{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 14px);width:min(342px,calc(100% - 48px));height:64px;border-radius:32px;border:1px solid var(--glassHi);
+/* Úvod je súčasťou lišty: vľavo má lišta voľné miesto (74 px) a na ňom leží tlačidlo #homeb, za ním sú karty (NAVX v kóde) */
+#tabs,#ftabs{--nw:min(344px,calc(100% - 28px));position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 14px);width:var(--nw);height:64px;border-radius:32px;border:1px solid var(--glassHi);
   background:var(--bar);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);box-shadow:inset 0 1px 0 var(--glassHi),0 10px 30px var(--shadow);
-  display:grid;grid-template-columns:repeat(3,1fr);padding:6px;z-index:10;touch-action:none;transition:transform .3s,opacity .3s}
+  display:grid;grid-template-columns:repeat(3,1fr);padding:6px 6px 6px 74px;z-index:10;touch-action:none;transition:transform .3s,opacity .3s,height .25s}
+#ftabs{--nw:min(290px,calc(100% - 28px));grid-template-columns:repeat(2,1fr)}
 #tabs.hide{transform:translate(-50%,140%);opacity:0;pointer-events:none}
-#cap,#fcap{position:absolute;top:6px;left:6px;height:50px;border-radius:25px;background:rgba(255,255,255,.14);transition:transform .35s cubic-bezier(.2,.9,.25,1.15)}
-body.light #cap,body.light #fcap{background:rgba(0,0,0,.07)}
+#cap,#fcap{position:absolute;top:6px;bottom:6px;left:74px;border-radius:26px;background:var(--acc);transition:transform .35s cubic-bezier(.2,.9,.25,1.15)}
+body.light #cap,body.light #fcap{background:color-mix(in srgb,var(--acc) 90%,#000)}
 #cap.drag,#fcap.drag{transition:none}
-.tab,.ftab{position:relative;border:0;background:none;color:var(--mut);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:600;cursor:pointer;transition:color .2s}
-.tab svg,.ftab svg{width:22px;height:22px}
-.tab.on,.ftab.on{color:var(--acc)}
-#ftabs{grid-template-columns:repeat(2,1fr);width:min(240px,calc(100% - 48px))}
+.tab,.ftab,#homeb{border:0;background:none;color:var(--mut);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;font-weight:600;cursor:pointer;padding:0;min-width:0}
+.tab,.ftab{position:relative;transition:color .2s}
+.tab svg,.ftab svg,#homeb svg{width:22px;height:22px;flex:none}
+.tab.hi,.ftab.hi{color:#090a12}body.light .tab.hi,body.light .ftab.hi{color:#fff}
+.lb{line-height:14px;height:14px;margin-top:2px;white-space:nowrap;transition:height .25s,margin .25s,opacity .15s}
+#homeb{position:fixed;bottom:calc(env(safe-area-inset-bottom) + 14px);width:72px;height:64px;padding-left:4px;z-index:13;transition:transform .3s,opacity .3s,height .25s}
+#homeb::after{content:"";position:absolute;right:3px;top:26%;bottom:26%;width:1px;background:var(--line)}
+body[data-part=smeny] #homeb{left:calc(50% - min(344px,calc(100% - 28px)) / 2)}
+body[data-part=fin] #homeb{left:calc(50% - min(290px,calc(100% - 28px)) / 2)}
+/* pri posúvaní obsahu nadol sa lišta stenčí na ikonky, posunutím nahor sa vráti */
+body.nmin #tabs,body.nmin #ftabs,body.nmin #homeb{height:50px}body.nmin .lb{height:0;margin:0;opacity:0}
+@media(max-width:350px){.tab,.ftab,#homeb{font-size:10px;letter-spacing:-.01em}}
+@media (prefers-reduced-motion:reduce){#tabs,#ftabs,#homeb,#cap,#fcap,.lb{transition:none}}
 
 /* ============ Hlavné menu a prepínanie častí (Smeny / Financie) ============ */
 body:not([data-part=smeny]) #views,body:not([data-part=smeny]) #tabs{opacity:0!important;pointer-events:none}
@@ -624,15 +635,6 @@ body.light .vsw>.li{background:#fff}
 #vtoast.on{transform:none}#vtoast span{flex:1;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #vtoast button{border:0;background:none;color:#FFB070;font:inherit;font-size:15px;font-weight:700;padding:0 12px;min-height:40px;cursor:pointer}
 @media (prefers-reduced-motion:reduce){#vVL,#vVD,#vtoast,.vsw.gone{transition:none!important}}
-/* tlačidlo Úvod vedľa spodnej lišty */
-#tabs{--bw:min(300px,calc(100% - 122px));width:var(--bw);left:calc(50% + 37px)}
-#ftabs{--bw:min(240px,calc(100% - 122px));width:var(--bw);left:calc(50% + 37px)}
-#homeb{position:fixed;bottom:calc(env(safe-area-inset-bottom) + 14px);width:64px;height:64px;border-radius:32px;border:1px solid var(--glassHi);background:var(--bar);
-  backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);box-shadow:inset 0 1px 0 var(--glassHi),0 10px 30px var(--shadow);
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:600;color:var(--mut);z-index:13;cursor:pointer;padding:0;transition:transform .3s,opacity .3s}
-#homeb svg{width:22px;height:22px;color:var(--tx)}
-body[data-part=smeny] #homeb{left:calc(50% + 37px - min(300px,calc(100% - 122px)) / 2 - 74px)}
-body[data-part=fin] #homeb{left:calc(50% + 37px - min(240px,calc(100% - 122px)) / 2 - 74px)}
 body[data-part=home] #homeb,body[data-part=vyl] #homeb,body.multi #homeb{opacity:0;pointer-events:none;transform:translateY(140%)}
 /* gesto späť na Úvod: počas ťahania od ľavého okraja je Úvod viditeľný pod appkou */
 body.bk #home{visibility:visible;opacity:1;transition:none;z-index:13}
@@ -2443,9 +2445,12 @@ $('fi').onchange = async e => {
    ===================================================================== */
 const TABS = [['vCal', 'Kalendár', ICO.cal], ['vSum', 'Zárobok', ICO.stat], ['vSet', 'Nastavenia', ICO.set]];
 let tab = 0;
-document.querySelectorAll('.tab').forEach((b, i) => { b.innerHTML = TABS[i][2] + TABS[i][1]; });
-function capW() { const nav = $('tabs'); return (nav.clientWidth - 12) / 3; }
-function placeCap(i, px) { const cap = $('cap'); cap.style.width = capW() + 'px'; cap.style.transform = `translateX(${px != null ? px : i * capW()}px)`; }
+document.querySelectorAll('.tab').forEach((b, i) => { b.innerHTML = TABS[i][2] + `<span class="lb">${TABS[i][1]}</span>`; });
+const NAVX = 74;   // šírka miesta pre Úvod na začiatku lišty (padding-left v CSS), karty sú za ním
+function capW() { return ($('tabs').clientWidth - NAVX - 6) / 3; }
+// farebná kapsula; .hi = karta, nad ktorou kapsula práve je (tmavý / biely text na farbe), aj počas ťahania
+const navHi = (sel, n) => document.querySelectorAll(sel).forEach((b, j) => b.classList.toggle('hi', j === n));
+function placeCap(i, px) { const cap = $('cap'); navHi('.tab', px != null ? Math.round(px / capW()) : i); cap.style.width = capW() + 'px'; cap.style.transform = `translateX(${px != null ? px : i * capW()}px)`; }
 // karty sa prelínajú rovnako ako mesiace: posun + zmenšenie + stmievanie do pozadia
 let TP = 0, tabRaf = 0, tabAnim = false;
 function setTP(P) {
@@ -2478,7 +2483,7 @@ function setTab(i, dragged) {
   prepTabs(Math.min(Math.floor(TP), i), Math.max(Math.ceil(TP), i));
   TABS.forEach(([id], j) => $(id).classList.toggle('on', j === i));
   document.querySelectorAll('.tab').forEach((b, j) => b.classList.toggle('on', j === i));
-  tab = i; placeCap(i);
+  tab = i; placeCap(i); navFull();
   const rem = Math.abs(i - TP);
   animTab(i, dragged ? 240 + 320 * Math.min(1, rem) : 380 + 90 * rem, dragged ? easeO : easeIO);
 }
@@ -2493,13 +2498,22 @@ function setTab(i, dragged) {
   });
   const end = e => {
     if (sx == null) return; const r = nav.getBoundingClientRect(); sx = null; $('cap').classList.remove('drag');
-    const i = Math.max(0, Math.min(2, Math.floor((e.clientX - r.left - 6) / capW())));
+    const i = Math.max(0, Math.min(2, Math.floor((e.clientX - r.left - NAVX) / capW())));
     setTab(i, moved);
   };
   nav.addEventListener('pointerup', end);
   nav.addEventListener('pointercancel', () => { sx = null; $('cap').classList.remove('drag'); setTab(tab, true); });
 })();
 addEventListener('resize', () => { placeCap(tab); fitLabels(); if (!tabAnim) setTP(TP); });
+
+/* ---------- Stenčenie lišty: posúvanie obsahu nadol schová popisy, nahor (alebo na začiatku a konci) ich vráti ---------- */
+const navFull = () => document.body.classList.remove('nmin');
+{ const last = new WeakMap();
+  document.addEventListener('scroll', e => {
+    const v = e.target; if (!v.matches || !v.matches('.view.on,.fview.on')) return;
+    const y = v.scrollTop, l = last.has(v) ? last.get(v) : 0; if (Math.abs(y - l) < 6) return; last.set(v, y);
+    document.body.classList.toggle('nmin', y > l && y > 30 && y < v.scrollHeight - v.clientHeight - 4);
+  }, { capture:true, passive:true }); }
 
 /* ---------- Potiahnutie prstom medzi kartami (mimo kalendárnej mriežky) ---------- */
 (() => {
@@ -2563,7 +2577,7 @@ document.querySelectorAll('.ico-l').forEach(e => { e.outerHTML = ICO.l; });
 document.querySelectorAll('.ico-r').forEach(e => { e.outerHTML = ICO.r; });
 document.querySelectorAll('.ico-c').forEach(e => { e.outerHTML = ICO.chev; });
 document.querySelectorAll('.ico-cal').forEach(e => { e.innerHTML = ICO.cal; });
-$('homeb').innerHTML = ICO.home + 'Úvod';
+$('homeb').innerHTML = ICO.home + '<span class="lb">Úvod</span>';
 /* Úvod: koľko zostáva, úlohy, Smeny, Financie a Výlety (len čítanie dát) */
 const MNL = ['januári', 'februári', 'marci', 'apríli', 'máji', 'júni', 'júli', 'auguste', 'septembri', 'októbri', 'novembri', 'decembri'];
 const ICO_GEAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
@@ -2805,7 +2819,7 @@ function showPart(p) {
   if (FINONLY && p === 'smeny') p = 'fin';
   if (p !== 'home' && needLogin()) p = 'home';
   if (p !== 'smeny') { if (openSh) closeSheet(); if (pushOpen) closePush(); if (multi) setMulti(false); }
-  PART = p; document.body.dataset.part = p;
+  PART = p; document.body.dataset.part = p; navFull();
   $('views').inert = $('tabs').inert = p !== 'smeny';
   $('home').inert = p !== 'home'; $('fin').inert = p !== 'fin'; $('vyl').inert = p !== 'vyl';
   if (p === 'smeny') placeCap(tab);
