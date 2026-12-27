@@ -40,7 +40,7 @@ const { chromium, devices } = require('playwright');
 
   await drag('s', 200);   // doprava = predošlý mesiac
   t = await txt(cur('s'));
-  ok('po potiahnutí: Smeny 1 400 € Hrubo za november (14 dní), bez „z plánu“', /1 400 €\s*Hrubo za november/.test(t) && !t.includes('z plánu') && t.includes('14 dní'), t);
+  ok('po potiahnutí: Smeny 1 400 € Hrubo za november, bez ďalšieho textu', /1 400 €\s*Hrubo za november/.test(t) && !/plánu|dní/.test(t), t);
   t = await txt(cur('f'));
   ok('Financie idú na november spolu so Smenami', t.includes('Minuté v novembri'), t);
   const W = await p.evaluate(() => FIN.widget(2026, 10));
@@ -65,7 +65,7 @@ const { chromium, devices } = require('playwright');
   await drag('s', -200); t = await txt(P0);
   ok('január 2027: Plán na január', t.includes('Plán na január 2027'), t);
   await arrow(-1); await arrow(-1); await arrow(-1); t = await txt(cur('f'));
-  ok('Financie október 2026 bez výpisu', t.includes('Výpis za október ešte nie je načítaný.'), t);
+  ok('Financie október 2026 bez výpisu', t.includes('Výpis nie je načítaný'), t);
   await arrow(1);
   await p.click(cur('f')); await p.waitForTimeout(600);
   ok('ťuknutie otvorí Financie v novembri 2026', await p.evaluate(() => PART === 'fin' && !!document.querySelector('#fexp .fstrip [data-fmi="2026-11"].on')));

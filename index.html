@@ -660,7 +660,7 @@ body.bk #home{visibility:visible;opacity:1;transition:none;z-index:13}
 .wg .h .chev{margin-left:auto;color:rgba(255,255,255,.7)}
 .wg .row{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
 .wg .k{font-size:14px;opacity:.85;line-height:1.4}.wg .v{font-size:32px;font-weight:700;line-height:1.1;white-space:nowrap}
-.wg .row>.k{text-align:right}.wg .k.pl{font-size:12px;opacity:.7;margin-top:2px}
+.wg .row>.k{text-align:right}
 /* Úvod: potiahnutím do strany sa prepne mesiac (číslo aj karty naraz), susedný mesiac ide za prstom */
 .hvp{margin:-10px -14px -16px;padding:10px 14px 16px;overflow:hidden;touch-action:pan-y}
 .htrk{position:relative}
@@ -677,7 +677,7 @@ body.bk #home{visibility:visible;opacity:1;transition:none;z-index:13}
 .tsk .f{flex:1;min-width:0}.tsk .f b{display:block;font-size:16px;font-weight:600}.tsk .f span{display:block;font-size:13.5px;color:var(--mut)}.tsk .chev{color:var(--mut2)}
 .hm2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.hm2.one{grid-template-columns:minmax(0,1fr)}
 .hm2 .wg{gap:2px;padding:14px;border-radius:22px;justify-content:flex-start}.hm2 .wg .h{font-size:16px;gap:8px;margin-bottom:8px}.hm2 .wg .h span{width:30px;height:30px;border-radius:9px}.hm2 .wg .h svg{width:17px;height:17px}
-.hm2 .wg .v{font-size:23px;letter-spacing:-.02em}.hm2 .wg .k{font-size:13px;opacity:.9}.hm2 .wg .k.pl{font-size:12px;opacity:.8;margin:0}.hm2 .wg .k.b{font-weight:600;margin-top:2px;opacity:1}
+.hm2 .wg .v{font-size:23px;letter-spacing:-.02em}.hm2 .wg .k{font-size:13px;opacity:.9}
 .wg.v.sm{flex-direction:row;align-items:center;gap:12px;min-height:58px;padding:9px 14px;border-radius:20px;background:var(--glass);border:1px solid var(--glassB);color:var(--tx);box-shadow:inset 0 1px 0 var(--glassHi)}
 .wg.v.sm .ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;color:#fff;background:linear-gradient(150deg,#ffa24d,#c2531a);flex:none}.wg.v.sm .ic svg{width:21px;height:21px}
 .wg.v.sm .f{flex:1;min-width:0}.wg.v.sm .f b{display:block;font-size:16px;font-weight:600}.wg.v.sm .k{color:var(--mut);opacity:1;font-size:13.5px}.wg.v.sm .vwk{margin:0;color:var(--tx)}.wg.v.sm .chev{color:var(--mut2)}
@@ -2531,14 +2531,6 @@ document.querySelectorAll('.ico-c').forEach(e => { e.outerHTML = ICO.chev; });
 document.querySelectorAll('.ico-cal').forEach(e => { e.innerHTML = ICO.cal; });
 $('homeb').innerHTML = ICO.home + 'Úvod';
 /* Úvod: koľko zostáva, úlohy, Smeny, Financie a Výlety (len čítanie dát) */
-function nextShift() {
-  const n = new Date();
-  for (let i = 0; i < 45; i++) {
-    const d = new Date(n.getFullYear(), n.getMonth(), n.getDate() + i), c = cat(S.days[kd(d)]);
-    if (c && c.work) return (i === 0 ? 'Dnes ' : i === 1 ? 'Zajtra ' : d.toLocaleDateString('sk-SK', { weekday:'long', day:'numeric', month:'numeric' }) + ': ') + c.name;
-  }
-  return '';
-}
 const MNL = ['januári', 'februári', 'marci', 'apríli', 'máji', 'júni', 'júli', 'auguste', 'septembri', 'októbri', 'novembri', 'decembri'];
 const ICO_GEAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
 // Úvod pred prihlásením: iba prihlásenie, žiadne čísla ani widgety
@@ -2630,20 +2622,15 @@ function hmTasks(X) {
   const u = X.un; if (u) h += row('data-hzar', u.n, u.n === 1 ? 'Platba čaká na zaradenie' : u.n < 5 ? 'Platby čakajú na zaradenie' : 'Platieb čaká na zaradenie', (u.now ? '' : MN[u.m] + ': ') + esc(u.names.join(', ')) + (u.n > u.names.length ? ' a ďalšie' : ''));
   return h;
 }
+// karty majú len číslo a jeden riadok (Viktor, 27. 12. 2026: menej textu); plán, dni a hodiny sú v Smenách, platby a kategórie vo Financiách
 function wgS(D, at) {
-  const { o, y, m, R, T } = D, ns = o ? '' : nextShift(); let k, val = D.net(T), L = `${R.w} ${dniW(R.w)} · ${fmtH(R.hrs)} h`, pl = '';
-  if (!o) {   // zárobok k dnešku (kalendár ďalej je len plán), dni a hodiny tiež k dnešku: „8 z 13 dní“
-    k = `${D.tax && !D.odv ? 'Čisto' : 'Hrubo'} k dnešku`; if (D.odv) val = T.earn;
-    if (T.w !== R.w) L = `${T.w} z ${R.w} ${R.w === 1 ? 'dňa' : 'dní'} · ${fmtH(T.hrs)} h`;
-    if (Math.abs(D.net(R) - D.net(T)) >= 0.005) pl = `<div class="k pl">z plánu ${fmt(D.net(R))}${D.odv ? ' čisto' : ''}</div>`;
-  } else k = o > 0 ? `Plán na ${MN[m].toLowerCase()}` : `${D.tax ? 'Čisto' : 'Hrubo'} za ${MN[m].toLowerCase()}`;
-  return `<button class="wg s" data-go="smeny" data-mo="${o}"${at}><div class="h"><span>${ICO.cal}</span>Smeny</div>${D.has ? `<div class="v">${fmt(val)}</div><div class="k">${k}</div>${pl}<div class="k b">${L}</div>` : `<div class="k">V kalendári nie sú za ${MN[m].toLowerCase()} žiadne smeny.</div>`}${ns ? `<div class="k b">${esc(ns)}</div>` : ''}</button>`;
+  const { o, m, T } = D, mon = MN[m].toLowerCase();
+  const k = o > 0 ? `Plán na ${mon}` : `${D.tax && !D.odv ? 'Čisto' : 'Hrubo'} ${o ? 'za ' + mon : 'k dnešku'}`;
+  return `<button class="wg s" data-go="smeny" data-mo="${o}"${at}><div class="h"><span>${ICO.cal}</span>Smeny</div>${D.has ? `<div class="v">${fmt(D.odv ? T.earn : D.net(T))}</div><div class="k">${k}</div>` : '<div class="v">—</div><div class="k">Žiadne smeny</div>'}</button>`;
 }
 function wgF(D, at) {
   const { o, m, W } = D;
-  return `<button class="wg f" data-go="fin" data-mo="${o}"${at}><div class="h"><span>${ICO.wal}</span>Financie</div>` + (W
-    ? `<div class="v">${fmt(W.spent)}</div><div class="k">Minuté v ${MNL[m]}</div>${W.n ? `<div class="k b">${W.n} ${W.n === 1 ? 'platba' : W.n < 5 ? 'platby' : 'platieb'}</div>` : ''}${W.top ? `<div class="k b">Najviac: ${esc(W.top)}</div>` : ''}`
-    : `<div class="k">${D.none ? `Výpis za ${MN[m].toLowerCase()} ešte nie je načítaný.` : 'Zatiaľ tu nie sú žiadne pohyby.'}</div>`) + `</button>`;
+  return `<button class="wg f" data-go="fin" data-mo="${o}"${at}><div class="h"><span>${ICO.wal}</span>Financie</div>${W ? `<div class="v">${fmt(W.spent)}</div><div class="k">Minuté v ${MNL[m]}</div>` : `<div class="v">—</div><div class="k">${D.none ? 'Výpis nie je načítaný' : 'Žiadne pohyby'}</div>`}</button>`;
 }
 // jeden mesiac Úvodu; d = −1 / 1 sú susedné mesiace vedľa obrazovky (ukážu sa pri ťahaní)
 function hmPane(o, d) {
