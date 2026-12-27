@@ -135,10 +135,13 @@ details.man[open] summary{margin-bottom:8px}
 .sumc .big{font-size:20px;font-weight:700;color:var(--green)}
 
 /* ============ Prehľad ============ */
-.box3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.box{border-radius:18px;padding:10px 12px}
-.box .l{font-size:12px;color:var(--mut)}
-.box b{display:block;font-size:21px;font-weight:700;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sumc .zc{display:flex;align-items:center;gap:6px;flex:none}.sumc .zr{text-align:right}.sumc .l{white-space:nowrap}.sumc .big{font-variant-numeric:tabular-nums}
+#kop[hidden],body.multi #kop{display:none}
+.zhr{padding-bottom:4px}.zhr .c{display:block}
+#kopb .chip{width:100%;min-height:50px;font-size:16px;flex-shrink:0}
+.zmo{display:flex;align-items:center;gap:10px;width:100%;min-height:58px;padding:10px 16px;text-align:left;color:var(--tx);font:inherit;cursor:pointer}.zmo .f{flex:1;min-width:0}.zmo b{font-size:16px;font-weight:600;display:block}.zmo .f span{font-size:13px;color:var(--mut)}.zmo svg{transition:transform .2s;flex:none}.zmo.open svg{transform:rotate(90deg)}
+.ztab{padding:2px 16px;font-size:15px}.ztab>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line)}.ztab>div:last-child{border-bottom:0}.ztab.dva{font-size:14px}.ztab.dva>div{grid-template-columns:minmax(0,1fr) 86px 86px;gap:6px}@media(max-width:350px){.ztab{padding:2px 12px}.ztab.dva{font-size:13px}.ztab.dva>div{grid-template-columns:minmax(0,1fr) 78px 78px;gap:4px}}
+.ztab b{font-weight:500;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.ztab small{display:block;font-size:12.5px;color:var(--mut)}.ztab .zh b{font-size:12.5px;color:var(--mut)}.ztab .minus b{color:var(--red)}.ztab .tot,.ztab .tot b{font-weight:700}.ztab .tot b{color:var(--green)}.ztab .tot b.neg{color:var(--red)}
 .prog{height:8px;border-radius:4px;background:var(--line);margin-top:8px;overflow:hidden;display:flex}
 .prog span{display:block;height:100%}
 .lines{padding:2px 16px;font-size:15px}
@@ -151,7 +154,6 @@ details.man[open] summary{margin-bottom:8px}
 .jc .nm{font-size:16px;font-weight:700}
 .jc small{display:block;font-size:13px;opacity:.88;margin-top:1px}
 .jc .am{font-size:20px;font-weight:700;white-space:nowrap}
-.cpy{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .chip{min-height:44px;border-radius:22px;border:1px solid var(--cbd);background:var(--cb);color:var(--ct);font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 12px;cursor:pointer;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .chip.on{box-shadow:0 0 0 2px var(--tx)}
 .chip.gray{--cb:var(--field);--cbd:var(--fieldB);--ct:var(--mut)}
@@ -300,7 +302,7 @@ body.light .fheat .hx{background:rgba(215,0,21,calc(var(--a) * .7))}
 /* Financie – prehľadnejšie Výdavky a Prehľad */
 .fbig,.fhero{padding:16px 18px 14px}.fbig .k,.fhero .k{font-size:14px;color:var(--mut)}
 .fbig .v,.fhero .v{font-size:38px;font-weight:700;line-height:1.12;margin:2px 0 4px;font-variant-numeric:tabular-nums;letter-spacing:-.01em;overflow-wrap:anywhere}
-.fhero .v.pos{color:var(--green)}.fhero .v.neg{color:var(--red)}.fhero .v.vt{font-size:32px}
+.fhero .v small{font-size:20px;font-weight:600;color:var(--mut)}.fhero .prog{margin:4px 0 10px;height:10px;border-radius:5px}.fhero .v.pos{color:var(--green)}.fhero .v.neg{color:var(--red)}.fhero .v.vt{font-size:32px}
 .fbig .s,.fhero .s{font-size:14px;color:var(--mut);line-height:1.45}.fhero .s b{color:var(--tx);font-weight:600}
 .fbig .s2{font-size:12.5px;color:var(--mut2);line-height:1.45;margin-top:4px}.fok{color:var(--green)}
 .fsplit{display:flex;height:12px;gap:2px;margin:14px 0 8px}.fsplit i{display:block;height:100%;min-width:2px}.fsplit i:first-child{border-radius:6px 0 0 6px}.fsplit i:last-child{border-radius:0 6px 6px 0}
@@ -707,7 +709,7 @@ body.bk #home{visibility:visible;opacity:1;transition:none;z-index:13}
         <button class="gb" data-mv="1" aria-label="Ďalší mesiac"></button>
       </div>
     </div>
-    <div class="row2"><button class="lnk" id="today">Dnes</button><div class="seg" id="cvt" role="group" aria-label="V kalendári zobraziť"><button data-cv="h">h</button><button data-cv="e">€</button></div><button class="lnk" id="ms">Vybrať dni</button></div>
+    <div class="row2"><button class="lnk" id="today">Dnes</button><div class="seg" id="cvt" role="group" aria-label="V kalendári zobraziť"><button data-cv="h">h</button><button data-cv="e">€</button></div><button class="lnk" id="kop" aria-label="Kopírovať mesiac">Kopírovať</button><button class="lnk" id="ms">Vybrať dni</button></div>
     <div class="grid" id="dowr"></div>
     <div class="calwrap" id="cw"><div class="track" id="trk"><div class="grid mon" id="gP"></div><div class="grid mon" id="g"></div><div class="grid mon" id="gN"></div></div></div>
     <button class="card sumc" id="sumc" aria-label="Otvoriť prehľad mesiaca"></button>
@@ -788,6 +790,11 @@ body.bk #home{visibility:visible;opacity:1;transition:none;z-index:13}
   <div class="shd" data-grab><h2 id="odh"></h2></div>
   <div class="sbody" id="odb"></div>
   <div class="sfoot one"><button class="btn gray" id="odi">Načítať nový výpis</button><button class="btn blue" id="odok">Hotovo</button></div>
+</div>
+<div class="sheet" id="sKop" role="dialog" aria-label="Kopírovať mesiac">
+  <div class="grab" data-grab><i></i></div>
+  <div class="shd" data-grab><h2>Kopírovať mesiac</h2></div>
+  <div class="sbody" id="kopb"></div>
 </div>
 <div id="toast" role="status"></div>
 <input type="file" id="fi" style="display:none">
@@ -1625,6 +1632,14 @@ function stats(y, m, cutoff) {
   return R;
 }
 
+// mesiac pre Kalendár, Zárobok aj Úvod: R = celý mesiac, T = k dnešku (minulý a budúci mesiac = celý), o = posun od dneška.
+// odv = začiatok mesiaca: zárobok k dnešku ešte nepokryl mesačné odvody, preto sa namiesto mínusu ukáže, koľko z nich už je
+function monD(y, m) {
+  const n = new Date(), o = (y - n.getFullYear()) * 12 + m - n.getMonth(), R = stats(y, m), T = o ? R : stats(y, m, todayKey());
+  const has = S.cats.some(c => R.P[c.id].d) || !!R.bon || !!R.adj, tax = !!S.tax.on, od = T.zp + T.sp;
+  return { o, y, m, R, T, has, tax, od, odv:!o && has && tax && od > 0 && T.earn < od, net:Q => tax ? Q.net : Q.earn };
+}
+
 /* ---------- Téma ---------- */
 const mq = matchMedia('(prefers-color-scheme: dark)');
 function applyTheme() {
@@ -1693,9 +1708,13 @@ function renderCal() {
   $('gN').innerHTML = gridHTML(N.getFullYear(), N.getMonth(), false);
   fitLabels(); updateGlow(y, m); if (!anim) setProg(0);
   updUpc();
-  const R = stats(y, m);
-  $('sumc').innerHTML = `<div><div class="l">Tento mesiac</div><div class="v">${R.w} ${dniW(R.w)} · ${fmtH(R.hrs)} h · hrubý ${fmt(R.earn)}</div></div>` +
-    `<div style="display:flex;align-items:center;gap:6px">${S.tax.on ? `<div style="text-align:right"><div class="l">Čistý</div><div class="big"${R.net < 0 ? ' style="color:var(--red)"' : ''}>${fmt(R.net)}</div></div>` : ''}${ICO.chev}</div>`;
+  // karta pod mesiacom: vľavo dni a jeden riadok, vpravo zelené čisté číslo
+  const D = monD(y, m), { R:A, T } = D, n = (A.w !== T.w ? `${T.w} z ${A.w} ${A.w === 1 ? 'dňa' : 'dní'}` : `${A.w} ${dniW(A.w)}`) + ` · ${fmtH(T.hrs)} h`;
+  const pl = !D.o && Math.abs(D.net(A) - D.net(T)) >= 0.005, [v, l, bl, big] = D.odv ? [`${fmt(Math.round(T.earn))} / ${fmt(Math.round(D.od))}`, 'najprv odvody', 'Čistý plán mesiaca', D.net(A)]
+    : [n, pl ? 'plán ' + fmt(D.net(A)) : D.tax ? 'hrubý ' + fmt(T.earn) : '', D.o > 0 ? (D.tax ? 'Čistý plán' : 'Plán') : (D.tax ? 'Čisto' : 'Hrubo') + (D.o ? '' : ' k dnešku'), D.net(T)];
+  $('sumc').innerHTML = D.has ? `<div><div class="v">${v}</div>${l ? `<div class="l">${l}</div>` : ''}</div><div class="zc"><div class="zr"><div class="l">${bl}</div><div class="big"${big < 0 ? ' style="color:var(--red)"' : ''}>${fmt(big)}</div></div>${ICO.chev}</div>`
+    : `<div class="v">Zatiaľ žiadne smeny</div>${ICO.chev}`;
+  $('kop').hidden = !copyJobs(y, m).length;
 }
 // farebné žiary v pozadí podľa prác v zobrazenom mesiaci (plynulý prechod farieb)
 function updateGlow(y, m) {
@@ -2058,45 +2077,60 @@ $('mg').onclick = e => { const b = e.target.closest('.mo'); if (!b) return; V = 
 /* =====================================================================
    PREHĽAD
    ===================================================================== */
+let zarMo = false;   // rozbalené „Viac o mesiaci“, len v pamäti
+// hlavné číslo mesiaca: čisto k dnešku; kým zárobok nepokryje mesačné odvody, koľko z nich už je
+function zarHero(D) {
+  const { o, m, R, T } = D, mon = MN[m].toLowerCase(), val = D.net(T);
+  let c, v = fmt(val), cls = val < 0 ? 'neg' : 'pos', s;
+  if (!D.has) { c = MN[m]; v = '—'; cls = ''; s = 'V kalendári nie sú žiadne smeny.'; }
+  else if (D.odv) { c = 'Najprv zarábaš na odvody'; v = `${euro0(T.earn)} <small>/ ${euro0(D.od)}</small>`; cls = ''; s = jobSegs(T.P, D.od) + odvTxt(D) + `<span class="q">Plán mesiaca ${fmt(D.net(R))}</span>`; }
+  else if (!o) { c = `${D.tax ? 'Čisto' : 'Hrubo'} k dnešku`; s = jobSegs(T.P, Math.max(R.earn, 0.01)) + (T.w !== R.w || Math.abs(D.net(R) - val) >= 0.005 ? `${T.w} z ${R.w} ${R.w === 1 ? 'dňa' : 'dní'} · plán ${fmt(D.net(R))}` : `${R.w} ${dniW(R.w)}`); }
+  else { c = o > 0 ? `Plán na ${mon}` : `${D.tax ? 'Čisto' : 'Hrubo'} za ${mon}`; s = jobSegs(R.P, Math.max(R.earn, 0.01)) + `${R.w} ${dniW(R.w)} · ${fmtH(R.hrs)} h${o > 0 && D.tax ? ' · čistý odhad' : ''}`; }
+  return `<div class="card hro zhr"><div class="c">${c}</div><div class="v ${cls}">${v}</div><div class="s">${s}</div></div>`;
+}
+// „Viac o mesiaci“: všetky čísla mesiaca, v aktuálnom mesiaci k dnešku aj za celý mesiac podľa plánu
+function zarTab(D, two) {
+  const { R, T, o } = D, Q = two ? [T, R] : [R], sg = v => (v > 0 ? '+' : '−') + fmt(Math.abs(v));
+  const row = (a, f, cls) => `<div${cls ? ` class="${cls}"` : ''}><span>${a}</span>${Q.map(x => { const v = f(x); return `<b${cls === 'tot' && x.net < 0 ? ' class="neg"' : ''}>${v}</b>`; }).join('')}</div>`;
+  // priemer na odpracovaný deň: len práce (nie voľno/dovolenka), v aktuálnom mesiaci len dni do dneška,
+  // hodinové dni bez vyplneného času sa nepočítajú (zárobok z nich ešte nie je známy); bez tringeltov a bonusu
+  let ad = 0, ae = 0; S.cats.forEach(c => { if (!c.work) return; const p = T.P[c.id]; ad += p.d - p.miss; ae += p.m - (p.bon || 0) - (p.adj || 0); });
+  return `<div class="card ztab${two ? ' dva' : ''}">${two ? '<div class="zh"><span></span><b>k dnešku</b><b>plán</b></div>' : ''}` +
+    (two ? S.cats.filter(c => R.P[c.id].m > 0).map(c => row(esc(c.name), x => fmt(x.P[c.id].m))).join('') : '') +
+    row(`Hrubý zárobok${R.adj ? `<small>úprava podľa faktúry ${sg(R.adj)}</small>` : ''}${R.bon ? `<small>z toho bonus ${fmt(R.bon)}</small>` : ''}`, x => fmt(x.earn)) +
+    (S.tax.on ? row('Zdravotné + sociálne', x => '−' + fmt(x.zp + x.sp), 'minus') + (S.tax.res ? row(`Rezerva na daň ${fmtH(S.tax.res)} %`, x => '−' + fmt(x.rz), 'minus') : '') + row('Čistý odhad', x => fmt(x.net), 'tot') : '') +
+    row('Pracovné dni', x => x.w) + row('Hodiny', x => fmtH(x.hrs) + ' h') + row('Tringelty', x => (x.tips ? '+ ' : '') + fmt(x.tips)) +
+    (ad > 0 ? `<div><span>Priemer na deň${o > 0 ? ' (plán)' : ''}</span><b>${fmt(ae / ad)}</b>${two ? '<b></b>' : ''}</div>` : '') + '</div>';
+}
+// práce, ktoré majú v mesiaci čo kopírovať na faktúru
+function copyJobs(y, m) { const R = stats(y, m); return S.cats.filter(c => (R.P[c.id].d || R.P[c.id].bon || R.P[c.id].fak) && c.work); }
+$('kop').onclick = () => {
+  const L = copyJobs(V.getFullYear(), V.getMonth()); if (L.length === 1) { copyRich(monthText(L[0].id)); return; }
+  $('kopb').innerHTML = `<p class="note" style="margin:0">${MN[V.getMonth()]} ${V.getFullYear()}. Skopíruje sa zoznam dní aj súčet vybranej práce.</p>` + L.map(c => `<button class="chip" style="--h:${c.h}" data-mcp="${esc(c.id)}">${ICO.copy}${esc(c.name)}</button>`).join(''); openSheet('sKop');
+};
+$('kopb').onclick = e => { const b = e.target.closest('[data-mcp]'); if (b) { copyRich(monthText(b.dataset.mcp)); closeSheet(); } };
 function renderSum() {
   const y = V.getFullYear(), m = V.getMonth(), mk = mkOf(y, m), R = stats(y, m), now = new Date(), tk = todayKey();
-  const cur = now.getFullYear() === y && now.getMonth() === m, past = mk < mkOf(now.getFullYear(), now.getMonth());
-  let h = `<div class="hd c"><h1>${MN[m]} <small>${y}</small></h1><div class="mp"><button class="gb" data-smv="-1" aria-label="Predchádzajúci mesiac">${ICO.l}</button><button class="gb" data-smv="1" aria-label="Ďalší mesiac">${ICO.r}</button></div></div>`;
-  // zarobené k dnešku
-  if (R.earn > 0 || cur) {
-    const T = cur ? stats(y, m, tk) : R, val = cur ? T.earn : R.earn, plan = Math.max(R.earn, 0.0001);
-    const segs = S.cats.filter(c => T.P[c.id].m > 0).map(c => `<span style="width:${Math.min(100, T.P[c.id].m / plan * 100)}%;background:hsl(${c.h},75%,60%)"></span>`).join('');
-    h += `<div class="card" style="padding:14px 16px"><div class="row2" style="padding:0"><span class="mut" style="font-size:14px">${cur ? 'Zarobené k dnešku' : past ? 'Zarobené v mesiaci' : 'Plán mesiaca'}</span>${cur ? `<span class="mut" style="font-size:12px">${now.getDate()}. ${now.getMonth() + 1}.</span>` : ''}</div>
-      <div class="row2" style="padding:0;align-items:baseline;margin-top:2px"><span style="font-size:28px;font-weight:700;letter-spacing:-.02em">${fmt(val)}</span>${cur ? `<span class="mut" style="font-size:13px">z plánu ${fmt(R.earn)}</span>` : ''}</div>
-      <div class="prog">${segs}</div></div>`;
-  }
-  h += `<div class="box3"><div class="card box"><div class="l">Prac. dni</div><b>${R.w}</b></div><div class="card box"><div class="l">Hodiny</div><b>${fmtH(R.hrs)} h</b></div><div class="card box"><div class="l">Tringelty</div><b>${R.tips ? '+ ' : ''}${fmt(R.tips)}</b></div></div>`;
-  h += `<div class="card lines"><div><span>Hrubý zárobok${R.adj ? `<small class="mut" style="display:block;font-size:13px">úprava podľa faktúry ${R.adj > 0 ? '+' : '−'}${fmt(Math.abs(R.adj))}</small>` : ''}${R.bon ? `<small class="mut" style="display:block;font-size:13px">z toho bonus ${fmt(R.bon)}</small>` : ''}</span><span>${fmt(R.earn)}</span></div>` +
-    (S.tax.on ? `<div class="minus"><span>Zdravotné + sociálne</span><span>−${fmt(R.zp + R.sp)}</span></div>${S.tax.res ? `<div class="minus"><span>Rezerva na daň ${fmtH(S.tax.res)} %</span><span>−${fmt(R.rz)}</span></div>` : ''}<div class="tot"><span>Čistý odhad</span><span${R.net < 0 ? ' style="color:var(--red)"' : ''}>${fmt(R.net)}</span></div>` : '') + '</div>';
-  // priemer na odpracovaný deň: len práce (nie voľno/dovolenka), v aktuálnom mesiaci len dni do dneška,
-  // hodinové dni bez vyplneného času sa nepočítajú (zárobok z nich ešte nie je známy); bez tringeltov
-  {
-    const fut = !cur && !past, B = cur ? stats(y, m, tk) : R; let ad = 0, ae = 0;
-    S.cats.forEach(c => { if (!c.work) return; const p = B.P[c.id]; ad += p.d - p.miss; ae += p.m - (p.bon || 0) - (p.adj || 0); });
-    if (ad > 0) h += `<div class="card lines"><div><span>Priemer na odpracovaný deň${fut ? ' (plán)' : ''}</span><span>${fmt(ae / ad)}</span></div></div>`;
-  }
+  const cur = now.getFullYear() === y && now.getMonth() === m;
+  const D = monD(y, m), T = D.T, two = cur && Math.abs(R.earn - T.earn) + Math.abs(R.w - T.w) + Math.abs(R.tips - T.tips) + Math.abs(R.hrs - T.hrs) > 0.004;
+  let h = `<div class="hd c"><h1>${MN[m]} <small>${y}</small></h1><div class="mp"><button class="gb" data-smv="-1" aria-label="Predchádzajúci mesiac">${ICO.l}</button><button class="gb" data-smv="1" aria-label="Ďalší mesiac">${ICO.r}</button></div></div>` + zarHero(D);
   const paid = S.cats.filter(c => (R.P[c.id].d && (cv(c, mk).rate > 0 || R.P[c.id].tip > 0 || c.work)) || R.P[c.id].bon || R.P[c.id].fak);
   paid.forEach(c => {
-    const p = R.P[c.id], v = cv(c, mk), parts = [];
-    if (p.d) parts.push(c.pay === 'hour' ? `${p.d} ${dniW(p.d)} · ${fmtH(p.h)} h × ${fmt(v.rate)}` : `${p.d} × ${fmt(v.rate)}${tracks(c) ? ` · ${fmtH(p.h)} h` : ''}`);
+    const p = T.P[c.id], q = R.P[c.id], v = cv(c, mk), parts = [];   // k dnešku, plán práce je vo „Viac o mesiaci“
+    if (p.d) parts.push(c.pay === 'hour' ? `${p.d} ${dniW(p.d)} · ${fmtH(p.h)} h × ${fmt(v.rate)}` : `${p.d} × ${fmt(v.rate)}${tracks(c) && p.h ? ` · ${fmtH(p.h)} h` : ''}`);
     if (p.solo) parts.push(`sám ${p.solo}×`); if (p.fd) parts.push(`fond −${fmt(p.fd)}`);
+    if (!parts.length && q.d) parts.push('zatiaľ nič');
     h += `<div class="jc" style="--h:${c.h}"><div style="min-width:0"><div class="nm">${esc(c.name)}</div><small>${parts.join(' · ')}</small>${p.fak ? `<small data-bon="${esc(c.id)}" style="cursor:pointer">podľa faktúry ${fmt(p.fak)} (vypočítané ${fmt(p.calc)}) ›</small>` : ''}${p.bon ? `<small data-bon="${esc(c.id)}" style="cursor:pointer">+ bonus ${fmt(p.bon)}${bonOf(mk)[c.id].n ? ' · ' + esc(bonOf(mk)[c.id].n) : ''} ›</small>` : ''}${p.tip ? `<small>tringelty navyše ${fmt(p.tip)}</small>` : ''}${p.miss ? `<small style="color:#ffb340">⚠ ${p.miss} ${dniW(p.miss)} bez času</small>` : ''}</div><div class="am">${fmt(p.m)}</div></div>`;
   });
   { const lost = Object.keys(bonOf(mk)).filter(id => !cat(id));   // bonus práce, ktorá bola medzitým zmazaná
     lost.forEach(id => { const x = bonOf(mk)[id]; h += `<div class="card lines"><div data-bon="${esc(id)}" style="cursor:pointer"><span>Zmazaná práca${x.n ? ' · ' + esc(x.n) : ''}</span><span>${fmt((x.f || 0) + x.a)}</span></div></div>`; }); }
   if (S.cats.some(c => c.work)) h += `<button class="lnk" data-bon="" style="align-self:flex-start;padding:0 4px">Upraviť podľa faktúry / pridať bonus</button>`;
-  const cp = S.cats.filter(c => (R.P[c.id].d || R.P[c.id].bon || R.P[c.id].fak) && c.work);
-  if (cp.length) h += `<div class="sec">Kopírovať mesiac</div><div class="cpy">${cp.map(c => `<button class="chip" style="--h:${c.h}" data-mcp="${c.id}">${ICO.copy}${esc(c.name)}</button>`).join('')}</div>`;
+  if (D.has) h += `<button class="card zmo${zarMo ? ' open' : ''}" data-zmo aria-expanded="${zarMo}"><span class="f"><b>Viac o mesiaci</b><span>plán, hrubý, hodiny, tringelty</span></span>${ICO.chev}</button>` + (zarMo ? zarTab(D, two) : '');
   h += `<p class="note">${S.tax.on ? 'Odhad. Daň sa reálne platí raz ročne v daňovom priznaní.' : 'Hrubý odhad, bez daní a odvodov.'}</p>`;
   $('sum').innerHTML = h;
 }
 $('sum').addEventListener('click', e => {
-  const b = e.target.closest('[data-mcp]'); if (b) { copyRich(monthText(b.dataset.mcp)); return; }
+  if (e.target.closest('[data-zmo]')) { zarMo = !zarMo; renderSum(); return; }
   const bn = e.target.closest('[data-bon]'); if (bn) { openBon(bn.dataset.bon); return; }
   const mv = e.target.closest('[data-smv]'); if (mv) { V = new Date(V.getFullYear(), V.getMonth() + +mv.dataset.smv, 1); renderCal(); refreshSum(); }
 });
@@ -2558,11 +2592,9 @@ const hmYr = y => y === new Date().getFullYear() ? '' : ' ' + y;
 const ICO_IMP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 11l5 5 5-5M4 21h16"/></svg>';
 // čísla mesiaca pre Úvod: R = celý mesiac, T = k dnešku (minulý a budúci mesiac = celý), W = Financie
 function hmData(o) {
-  const [y, m] = hmYM(o), R = FINONLY ? null : stats(y, m), T = R && !o ? stats(y, m, todayKey()) : R;
+  const [y, m] = hmYM(o), B = monD(y, m);
   const W = typeof FIN !== 'undefined' && FIN.widget ? FIN.widget(y, m) : null, X = !o && typeof FIN !== 'undefined' && FIN.home ? FIN.home() : null;
-  const has = !!R && (S.cats.some(c => R.P[c.id].d) || !!R.bon || !!R.adj), tax = !FINONLY && S.tax.on, od = T ? T.zp + T.sp : 0;
-  // začiatok mesiaca: zárobok k dnešku ešte nepokryl mesačné odvody, preto sa namiesto mínusu ukáže, koľko z nich už je
-  return { o, y, m, R, T, has, tax, od, X, W:W && !W.none ? W : null, none:!!W && !!W.none, odv:!o && has && tax && od > 0 && T.earn < od, net:Q => tax ? Q.net : Q.earn };
+  return Object.assign(B, FINONLY ? { R:null, T:null, has:false, tax:false, od:0, odv:false } : {}, { X, W:W && !W.none ? W : null, none:!!W && !!W.none });
 }
 // deň, keď zárobok podľa kalendára pokryje odvody; hodinová smena bez vyplneného času sa odhadne podľa priemeru (est).
 // null = podľa kalendára sa tento mesiac nepokryjú, undefined = nedá sa povedať (chýbajú časy a nie je z čoho odhadnúť)
@@ -2586,6 +2618,7 @@ function covDay(D) {
 }
 const jobSegs = (P, max) => `<div class="prog">${S.cats.filter(c => P[c.id].m > 0).map(c => `<span style="width:${Math.min(100, P[c.id].m / max * 100)}%;background:hsl(${c.h},75%,60%)"></span>`).join('')}</div>`;
 const euro0 = v => fmt(Math.round(v));
+function odvTxt(D) { const q = covDay(D), m = D.m; return q ? `Pokryješ ich ${q.est ? 'približne ' : ''}o <b>${q.w} ${q.w === 1 ? 'smenu' : smenW(q.w)}</b>, ${NADEN[q.wd].replace(' ', '\u00a0')} ${q.d}.\u00a0${m + 1}.` : q === null ? 'Podľa kalendára ich tento mesiac nepokryješ.' : 'Doplň do kalendára časy smien a ukážem, kedy ich pokryješ.'; }
 function hmHero(D) {
   const { o, y, m, R, T, W, X, has } = D, [lo, hi] = hmRange(), mon = MNG[m] + hmYr(y);
   let c, v, cls = '', s = '', btn = true;
@@ -2593,9 +2626,8 @@ function hmHero(D) {
     c = `Plán na ${MN[m].toLowerCase()}${hmYr(y)}`; btn = false;
     if (has) { v = fmt(D.net(R)); s = `${R.w} ${dniW(R.w)} · ${D.tax ? 'čistý odhad' : 'hrubý zárobok'} podľa kalendára`; } else { v = '—'; s = FINONLY ? 'Tento mesiac ešte nezačal.' : 'V kalendári zatiaľ nie sú žiadne smeny.'; }
   } else if (D.odv) {
-    const q = covDay(D);
     c = 'Najprv zarábaš na odvody'; v = `${euro0(T.earn)} <small>/ ${euro0(D.od)}</small>`;
-    s = jobSegs(T.P, D.od) + (q ? `Pokryješ ich ${q.est ? 'približne ' : ''}o <b>${q.w} ${q.w === 1 ? 'smenu' : smenW(q.w)}</b>, ${NADEN[q.wd].replace(' ', '\u00a0')} ${q.d}.\u00a0${m + 1}.` : q === null ? 'Podľa kalendára ich tento mesiac nepokryješ.' : 'Doplň do kalendára časy smien a ukážem, kedy ich pokryješ.')
+    s = jobSegs(T.P, D.od) + odvTxt(D)
       + `<span class="q">${W ? `Potom sa tu ukáže, koľko ti zostáva. Minuté zatiaľ ${euro0(W.spent)}.` : 'Potom sa tu ukáže, koľko ti zostáva.'}</span>`;
   } else if (W && W.left != null) {
     const neg = W.left < 0; cls = neg ? 'neg' : 'pos';
