@@ -2,7 +2,7 @@
 // Nová verzia sa stiahne na pozadí celá naraz a prejaví sa pri ďalšom otvorení. Súbory rôznych verzií sa nesmú
 // miešať (27. 12. 2026: nový index.html so starým fin.js), preto sa jednotlivo neobnovujú.
 // Pri každej zmene appky treba zvýšiť číslo tu aj APPV v index.html, fin.js a vylety.js (stráži tests/test-verzia.js).
-const C='smeny-v49';
+const C='smeny-v50';
 const FILES=['./','index.html','fin-ofx.js','fin-cat.js','fin-sync.js','fin-sum.js','fin-lim.js','fin.js','vyl-core.js','vylety.js','manifest.json','icon-180.png','icon-192.png','icon-512.png'];
 // cache:'reload' = priamo z webu, nie z pamäte prehliadača, v ktorej môže byť ešte stará verzia
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))))});
