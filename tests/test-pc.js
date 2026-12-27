@@ -91,7 +91,7 @@ const { chromium, devices } = require('playwright');
   ok('zmena kategórie: platba ostane vybraná, zoznam neskočí', await pick() === ids[2] && await p.evaluate(() => $('vFExp').scrollTop) === y0);
   await p.evaluate(() => { $('vFExp').scrollTop = 0; }); await p.fill('#fq', 'lidl'); await p.waitForTimeout(200);
   ok('hľadanie vyberie prvú nájdenú platbu', /Lidl/i.test(await p.txt('#ftxh')) && await p.evaluate(() => document.activeElement.id === 'fq'));
-  await p.fill('#fq', 'zzzz'); await p.waitForTimeout(200); ok('bez výsledku detail zmizne', !(await p.vis('#sFTx')));
+  await p.fill('#fq', 'zzzz'); await p.waitForTimeout(200); ok('bez výsledku je namiesto detailu prázdna karta, zoznam sa neposunie', !(await p.vis('#sFTx')) && await p.vis('#fnone') && (await p.box('#fexp')).l === a.l);
   await p.fill('#fq', ''); await p.waitForTimeout(200); ok('po zmazaní hľadania je detail späť', await p.vis('#sFTx'));
   await p.click('#fexp [data-fset]'); await p.waitForTimeout(500); a = await p.box('#pFSet');
   ok('nastavenia sa otvoria vedľa menu', a.l === 216 && await p.vis('#side'));
@@ -132,7 +132,12 @@ const { chromium, devices } = require('playwright');
   ok('Iba Financie: v menu nie sú Smeny', !/Smeny|Kalendár/.test(await p.txt('#side')) && await p.vis('#side'));
   for (const k of ['fin:0', 'fin:1', 'vyl']) { await p.nav(k); ok('1000 px, ' + k + ': nič nepretŕča', await p.wide() === '', await p.wide()); }
   p = await open(data, { w:2560, h:1300 }); await p.nav('fin:0'); a = await p.box('#fexp'); c = await p.box('#sFTx');
-  ok('veľký monitor: obsah je v strede a nerozťahuje sa', c.r - a.l < 1250 && Math.abs((a.l - 216) - (2560 - c.r)) < 20, JSON.stringify([a, c]));
+  ok('veľký monitor: obsah je v strede a využije šírku', c.r - a.l > 1500 && c.r - a.l < 1700 && Math.abs((a.l - 240) - (2560 - c.r)) < 20, JSON.stringify([a, c]));
+
+  await p.nav('smeny:0'); a = await p.box('#cw'); c = await p.box('#sDay');
+  ok('veľký monitor: kalendár s detailom je v strede', Math.abs((a.l + 14 - 240) - (2560 - c.r)) < 20, JSON.stringify([a, c]));
+  // pásik Minuté / Odložené / Voľné má všetky časti v jednej rovine
+  await p.nav('fin:1'); ok('časti pásika v Prehľade sú v rovine', await p.evaluate(() => { const h = document.querySelector('.fhero'), d = h.appendChild(document.createElement('div')); d.className = 'fsplit'; d.innerHTML = '<i class="e"></i><i class="v"></i><i class="z"></i>'; const t = [...d.children].map(i => i.getBoundingClientRect().top); d.remove(); return t[0] === t[1] && t[1] === t[2]; }));
 
   // mobil je bez zmeny
   p = await open(data, { dev:'iPhone 13' });

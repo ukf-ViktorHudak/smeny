@@ -22,6 +22,8 @@
    pri dočasnom prihlásení idú aj Financie len do sessionStorage.
    Používa spoločné pomôcky z index.html ($, esc, ICO, MN, UI, saveUI, ST).
    ===================================================================== */
+// starší index.html z pamäte prehliadača tieto funkcie nepozná: do opravy verzie funguj ako na mobile
+if (typeof isPC === 'undefined') { window.isPC = () => false; window.syncPC = () => {}; }
 const FIN = (() => {
   const FKEY = 'planovac-fin', SCHEMA = CAT.SCHEMA;
   const ICO_RC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>';
@@ -363,6 +365,7 @@ const FIN = (() => {
 
   /* počítač: detail platby stojí vedľa zoznamu; v zozname je vždy jedna vybraná (po zmene mesiaca alebo filtra prvá) */
   const docked = () => isPC() && PART === 'fin' && sub === 0 && !!F.tx[txId];
+  const nopick = () => isPC() && PART === 'fin' && sub === 0 && !F.tx[txId] && all().length > 0;
   let pickKey = '', ptr = false;
   addEventListener('pointerdown', () => { ptr = true; }, true);
   for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, () => { ptr = false; }, true);
@@ -1632,6 +1635,6 @@ const FIN = (() => {
   const last6 = (y, m, n) => { const mk = `${y}-${String(m + 1).padStart(2, '0')}`, k = t => txDay(t) + (t.tm || '');
     return all().filter(([, t]) => t.t === 'D' && !t.off && txDay(t).slice(0, 7) === mk).sort((a, b) => k(b[1]).localeCompare(k(a[1]))).slice(0, n).map(x => txRow(x[0])).join(''); };
   function layout() { opn.cum = isPC(); if (drawn) draw(); setSub(sub, 'now'); }
-  return { docked, sub:() => sub, go:i => setSub(i, 'now'), open:openTx, last:last6, layout, show, widget, home, openZar, openImp:() => openImp(false), setMonth, KEY:FKEY, SCHEMA, syncOk:() => !broken, syncDoc:() => FSYNC.build(F), syncMerge, syncDone, baseTxt, setBase, fromWindow, txs, catName, name:shown, city, kind:id => { const c = F.tx[id] && CAT.cls(P, id); return c ? c.ty : ''; } };
+  return { V:49, nopick, docked, sub:() => sub, go:i => setSub(i, 'now'), open:openTx, last:last6, layout, show, widget, home, openZar, openImp:() => openImp(false), setMonth, KEY:FKEY, SCHEMA, syncOk:() => !broken, syncDoc:() => FSYNC.build(F), syncMerge, syncDone, baseTxt, setBase, fromWindow, txs, catName, name:shown, city, kind:id => { const c = F.tx[id] && CAT.cls(P, id); return c ? c.ty : ''; } };
 })();
 if (PART === 'fin') FIN.show(); else if (PART === 'home') renderHome();   // widget Financií potrebuje FIN

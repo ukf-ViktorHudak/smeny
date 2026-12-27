@@ -315,7 +315,7 @@ body.light .fheat .hx{background:rgba(215,0,21,calc(var(--a) * .7))}
 .fhero .v small{font-size:20px;font-weight:600;color:var(--mut)}.fhero .prog{margin:4px 0 10px;height:10px;border-radius:5px}.fhero .v.pos{color:var(--green)}.fhero .v.neg{color:var(--red)}.fhero .v.vt{font-size:32px}
 .fbig .s,.fhero .s{font-size:14px;color:var(--mut);line-height:1.45}.fhero .s b{color:var(--tx);font-weight:600}
 .fbig .s2{font-size:12.5px;color:var(--mut2);line-height:1.45;margin-top:4px}.fok{color:var(--green)}
-.fsplit{display:flex;height:12px;gap:2px;margin:14px 0 8px}.fsplit i{display:block;height:100%;min-width:2px}.fsplit i:first-child{border-radius:6px 0 0 6px}.fsplit i:last-child{border-radius:0 6px 6px 0}
+.fsplit{display:flex;height:12px;gap:2px;margin:14px 0 8px}.fsplit i{display:block;height:100%;min-width:2px}.fhero .fsplit i{margin:0}.fsplit i:first-child{border-radius:6px 0 0 6px}.fsplit i:last-child{border-radius:0 6px 6px 0}
 .fsplit .e,.fsplitl i.e{background:var(--red)}.fsplit .v,.fsplitl i.v{background:var(--acc)}.fsplit .z,.fsplitl i.z{background:var(--green)}
 .fsplitl{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:12.5px;color:var(--mut)}.fsplitl span{display:flex;align-items:center;gap:5px;white-space:nowrap}.fsplitl i{width:8px;height:8px;border-radius:2px}
 .fstat{display:flex;gap:8px;font-size:13px;color:var(--mut);line-height:1.4;padding:0 4px}.fstat i{width:8px;height:8px;border-radius:50%;background:#ffb340;flex:none;margin-top:5px}.fstat.bad i{background:var(--red)}.fstat .lnk{font-size:13px}
@@ -708,8 +708,14 @@ body.pc #home>.wrap,body.pc .view>.wrap,body.pc .fview>.wrap{max-width:var(--in)
 body.pc.lock #home>.wrap{max-width:560px}
 body.pc #vSet>.wrap,body.pc .push>.wrap{max-width:640px}
 body.pc #vCal>.wrap,body.pc #vFExp>.wrap{padding-right:calc(var(--in) - var(--lc))}
-.pc2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start}.pc2>.stack:only-child{grid-column:1/-1;max-width:640px}
+.pc2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start}.pc2>.stack:only-child{grid-column:1/-1}
 .pc2 .fh2:first-child{margin-top:0}
+/* detail bez vybranej platby (nič sa nenašlo); bez jediného pohybu je Výdavky len úzky stĺpec v strede */
+#fnone{display:none}
+body.pc.dnone #fnone{display:grid;place-items:center;position:fixed;z-index:13;left:calc(var(--cx) + 48px + var(--lc));top:22px;width:calc(var(--cw) - 72px - var(--lc));height:180px;border:1px dashed var(--glassB);border-radius:26px;color:var(--mut);font-size:15px}
+body.pc:not(.dtx):not(.dnone) #vFExp>.wrap{padding-right:0;max-width:640px}
+/* veľký monitor */
+@media(min-width:1700px){body.pc{--side:240px;--cw:min(100vw - var(--side),1680px)}body.pc .day{height:clamp(68px,9.2vh,112px);padding-top:9px}body.pc .day .c{font-size:13px}body.pc .day .h{font-size:12px}body.pc .day .n{font-size:17px}#side button{font-size:16px;min-height:48px}}
 body.pc .fchips{flex-wrap:wrap;gap:6px}body.pc .fchips .chip{min-height:32px;padding:0 10px;font-size:13px}
 #ftxb .li>.f{min-width:0;overflow-wrap:anywhere}
 .day.pick{outline:2px solid var(--acc);outline-offset:1px}.ftx.pick,.vrow.pick{box-shadow:inset 0 0 0 100vmax color-mix(in srgb,var(--acc) 16%,transparent)}
@@ -719,7 +725,7 @@ body.pc .sheet{left:calc(50% + var(--side) / 2);right:auto;top:50%;bottom:auto;w
 body.pc .sheet.on{opacity:1;visibility:visible;transform:translate(-50%,-50%);transition:transform .2s,opacity .2s}
 body.pc #selbar{left:calc(var(--cx) + 24px);right:auto;width:var(--lc);bottom:20px}
 /* detail dňa a platby stojí vedľa zoznamu */
-body.pc.dday:not(.multi) #sDay:not(.on),body.pc.dtx #sFTx:not(.on){left:calc(var(--cx) + 48px + var(--lc));top:22px;width:calc(var(--cw) - 72px - var(--lc));max-height:calc(100% - 44px);transform:none;opacity:1;visibility:visible;transition:none;z-index:13;background:var(--glass);border-color:var(--glassB);backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:inset 0 1px 0 var(--glassHi)}
+body.pc.dday:not(.multi) #sDay:not(.on),body.pc.dtx #sFTx:not(.on){left:calc(var(--cx) + 48px + var(--lc));top:22px;width:calc(var(--cw) - 72px - var(--lc));max-width:none;max-height:calc(100% - 44px);transform:none;opacity:1;visibility:visible;transition:none;z-index:13;background:var(--glass);border-color:var(--glassB);backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:inset 0 1px 0 var(--glassHi)}
 body.pc.dday #sDay:not(.on) .sfoot,body.pc.dtx #sFTx:not(.on) .sfoot{display:flex}
 body.pc.dday #sDay:not(.on) #dok,body.pc.dtx #sFTx:not(.on) #ftxok{display:none}
 body.pc.dday #sDay:not(.on) .sfoot .btn,body.pc.dtx #sFTx:not(.on) .sfoot .btn{flex:1;height:44px}
@@ -776,6 +782,7 @@ body.pc #vVD .ptop{justify-content:flex-end}
 
 <!-- POČÍTAČ: bočné menu -->
 <nav id="side" aria-label="Menu"></nav>
+<div id="fnone">Žiadna platba</div>
 
 <!-- HLAVNÉ MENU -->
 <div id="home" aria-label="Úvod" inert><div class="wrap hm" id="hm"></div></div>
@@ -858,6 +865,7 @@ const KEY = 'planovac-m';
 const HUES = [230, 150, 48, 215, 355, 185, 285, 330, 265, 30];
 const MN = ['Január','Február','Marec','Apríl','Máj','Jún','Júl','August','September','Október','November','December'];
 const DOW = ['PO','UT','ST','ŠT','PI','SO','NE'];
+const APPV = 49;   // verzia appky, rovnaká vo fin.js, vylety.js a sw.js
 const $ = id => document.getElementById(id);
 const PCQ = matchMedia('(min-width:1000px)'), isPC = () => PCQ.matches;   // široké okno (počítač)
 const pad = n => String(n).padStart(2, '0');
@@ -902,7 +910,7 @@ function fitName(name, avail) {
 }
 function fitLabels() {
   const any = CW.querySelector('.day:not(.out)'); if (!any) return;
-  const avail = any.clientWidth - 6; if (avail <= 0) return;
+  const big = matchMedia('(min-width:1700px)').matches, avail = (any.clientWidth - 6) / (big ? 1.3 : 1); if (avail <= 0) return;   // veľký monitor má písmo 13 px namiesto 10
   CW.querySelectorAll('.day .c').forEach(el => { const r = fitName(el.dataset.name, avail); el.textContent = r.t; el.style.fontSize = r.fs === 10 ? '' : r.fs + 'px'; });
 }
 const fmtM = mk => { const [y, m] = mk.split('-'); return +m + '/' + y; };
@@ -3008,9 +3016,10 @@ function syncPC() {
   B.toggle('pc', pc); B.toggle('lock', pc && needLogin());
   if (!day && B.contains('dday') && evEd !== -1) evClose();
   if (day && !B.contains('dday')) { dockDay(); drawDay(); }
-  B.toggle('dday', day); B.toggle('dtx', pc && typeof FIN !== 'undefined' && FIN.docked());
+  B.toggle('dday', day); B.toggle('dtx', pc && typeof FIN !== 'undefined' && !!FIN.docked && FIN.docked());
+  B.toggle('dnone', pc && typeof FIN !== 'undefined' && !!FIN.nopick && FIN.nopick());
   if (!pc) return;
-  const k = pushOpen === 'pApp' ? 'app' : PART === 'smeny' ? 'smeny:' + tab : PART === 'fin' ? 'fin:' + (typeof FIN !== 'undefined' ? FIN.sub() : 0) : PART;
+  const k = pushOpen === 'pApp' ? 'app' : PART === 'smeny' ? 'smeny:' + tab : PART === 'fin' ? 'fin:' + (typeof FIN !== 'undefined' && FIN.sub ? FIN.sub() : 0) : PART;
   $('side').querySelectorAll('button').forEach(b => { const on = b.dataset.nav === k; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
 }
 $('side').addEventListener('click', e => {
@@ -3036,7 +3045,27 @@ showPart(PART);
 if (SY) sync();
 checkLogin();                                   // hneď po otvorení načítaj zmeny z druhého zariadenia
 requestAnimationFrame(() => placeCap(0));
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').then(r => {
+  if (!r) return;
+  // stiahnutá nová verzia nastúpi, až keď je táto celá načítaná (inak by sa ich súbory pomiešali)
+  const go = () => { if (r.waiting && navigator.serviceWorker.controller) r.waiting.postMessage('nova'); };
+  const watch = w => { if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') go(); }); };
+  const start = () => { go(); watch(r.installing); r.addEventListener('updatefound', () => watch(r.installing)); };
+  if (document.readyState === 'complete') start(); else addEventListener('load', start);
+}).catch(() => {});
+// Poistka: ak sa predsa načítali súbory rôznych verzií, stiahni ich nanovo a raz načítaj appku znova. Dáta sa nemenia.
+async function fixMix() {
+  if (typeof FIN !== 'undefined' && typeof VYL !== 'undefined' && FIN.V === APPV && VYL.V === APPV) return;
+  try {
+    if (sessionStorage.getItem('smeny-oprava') === String(APPV)) return;
+    await fetch('login.json', { cache:'no-store' });              // bez internetu nič nemaž
+    sessionStorage.setItem('smeny-oprava', APPV);
+    if (window.caches) for (const k of await caches.keys()) if (k.startsWith('smeny-')) await caches.delete(k);
+    await Promise.all(['./', ...[...document.scripts].map(s => s.src).filter(Boolean)].map(u => fetch(u, { cache:'reload' })));
+    location.reload();
+  } catch (e) {}
+}
+addEventListener('load', fixMix);
 </script>
 <script src="fin-ofx.js"></script>
 <script src="fin-cat.js"></script>
