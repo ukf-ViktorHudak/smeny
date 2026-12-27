@@ -41,7 +41,9 @@ const { chromium, devices } = require('playwright');
   // Nastavenia → Zoznam platieb → Potiahnutie
   await p.click('#fexp [data-fset]'); await p.waitForTimeout(400);
   await p.click('#fset [data-sp="vz"]'); await p.waitForTimeout(400);
-  ok('Nastavenia: Zoznam platieb', /Zaraďovanie[\s\S]*Jedno ťuknutie[\s\S]*Potiahnutie[\s\S]*Zlučovať[\s\S]*Čisté názvy/i.test(await p.evaluate(() => $('fsub').innerText)));
+  t = await p.evaluate(() => $('fsub').innerText);
+  ok('Nastavenia: Zoznam platieb má len ovládanie', /Zaraďovanie[\s\S]*Jedno ťuknutie[\s\S]*Potiahnutie[\s\S]*Predvolené zoradenie[\s\S]*Zlučovať/i.test(t) && (await p.$$('#fsub input.sw')).length === 1, t);
+  ok('voľby vzhľadu riadku už v Nastaveniach nie sú', !/bodka|Čisté názvy|Čas platby|typu platby/i.test(t), t);
   await p.click('#fsub [data-vz="swipe"]'); await p.waitForTimeout(200);
   ok('nastavenie uložené v novom kľúči', await p.evaluate(() => JSON.parse(localStorage.getItem('planovac-fin-vzhlad')).zar === 'swipe'));
   await p.click('#fsub [data-back]'); await p.waitForTimeout(400); await p.click('#fset [data-back]'); await p.waitForTimeout(500);
@@ -60,7 +62,7 @@ const { chromium, devices } = require('playwright');
   await p.evaluate(() => { const v = JSON.parse(localStorage.getItem('planovac-fin-vzhlad')); v.merge = false; v.clean = false; localStorage.setItem('planovac-fin-vzhlad', JSON.stringify(v)); });
   await p.reload(); await p.waitForTimeout(800); await p.evaluate(() => showPart('fin')); await p.waitForTimeout(400); await p.click('#fexp .fstrip [data-fmi="2026-11"]'); await p.waitForTimeout(400);
   t = await L();
-  ok('bez zlučovania a čistých názvov: pôvodné názvy, žiadne skupiny', !(await p.$('#flist [data-grp]')) && /TESCO EXPRES/i.test(t));
+  ok('bez zlučovania nie sú skupiny; stará vypnutá voľba čistých názvov sa ignoruje', !(await p.$('#flist [data-grp]')) && !/TESCO EXPRES/.test(t) && /Tesco/.test(t), t.slice(0, 300));
 
   // zoradenie
   await p.click('#fexp [data-fsort]'); await p.waitForTimeout(200); await p.click('#fexp [data-fso="a"]'); await p.waitForTimeout(300);
@@ -69,13 +71,13 @@ const { chromium, devices } = require('playwright');
   ok('filtre ukazujú sumy', /Všetko\s*[\d\s]+\s*€/.test(await p.evaluate(() => $('fchips').innerText)));
 
   // ďalšie voľby vzhľadu
-  await p.evaluate(() => { const v = JSON.parse(localStorage.getItem('planovac-fin-vzhlad')); Object.assign(v, { ic:'dot', kind:false, sort:'n' }); localStorage.setItem('planovac-fin-vzhlad', JSON.stringify(v)); });
+  await p.evaluate(() => { const v = JSON.parse(localStorage.getItem('planovac-fin-vzhlad')); Object.assign(v, { ic:'dot', kind:false, time:false, sort:'n' }); localStorage.setItem('planovac-fin-vzhlad', JSON.stringify(v)); });
   await p.reload(); await p.waitForTimeout(800); await p.evaluate(() => showPart('fin')); await p.waitForTimeout(400); await p.click('#fexp .fstrip [data-fmi="2026-11"]'); await p.waitForTimeout(400);
-  ok('voľba bodka namiesto ikonky a bez typu platby', !(await p.$('#flist .ftx .fci')) && !!(await p.$('#flist .ftx .fdot')) && !(await p.$('#flist .ftx .s .fk')));
+  ok('staré voľby bodka, bez typu a bez času sa ignorujú', !!(await p.$('#flist .ftx .fci')) && !!(await p.$('#flist .ftx .s .fk')) && /\d{2}:\d{2}/.test(await L()));
   ok('predvolené zoradenie Obchod', /Obchod/.test(await p.evaluate(() => document.querySelector('[data-fsort]').textContent)) && !(await p.$('#flist .fday')));
   await p.click('#fexp [data-fset]'); await p.waitForTimeout(400); await p.click('#fset [data-sp="vz"]'); await p.waitForTimeout(400);
-  await p.click('#fsub [data-vzi="icon"]'); await p.waitForTimeout(200);
-  ok('prepnutie späť na ikonky v nastaveniach', await p.evaluate(() => JSON.parse(localStorage.getItem('planovac-fin-vzhlad')).ic === 'icon' && !!document.querySelector('#flist .fci')));
+  await p.click('#fsub [data-vzs="d"]'); await p.waitForTimeout(200); await p.click('#fsub [data-vzb="merge"]'); await p.waitForTimeout(200);
+  ok('zoradenie a zlučovanie sa dajú prepnúť v nastaveniach', await p.evaluate(() => { const v = JSON.parse(localStorage.getItem('planovac-fin-vzhlad')); return v.sort === 'd' && v.merge === true && !!document.querySelector('#flist .fday'); }));
   await p.click('#fsub [data-back]'); await p.waitForTimeout(400); await p.click('#fset [data-back]'); await p.waitForTimeout(400);
   const fin1 = await p.evaluate(() => JSON.parse(localStorage.getItem('planovac-fin')));
   ok('dáta pohybov: zmenila sa len ručná kategória jednej platby', Object.keys(fin1.tx).length === Object.keys(JSON.parse(fin0)).length);
