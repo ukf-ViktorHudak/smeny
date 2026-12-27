@@ -1635,6 +1635,6 @@ const FIN = (() => {
   const last6 = (y, m, n) => { const mk = `${y}-${String(m + 1).padStart(2, '0')}`, k = t => txDay(t) + (t.tm || '');
     return all().filter(([, t]) => t.t === 'D' && !t.off && txDay(t).slice(0, 7) === mk).sort((a, b) => k(b[1]).localeCompare(k(a[1]))).slice(0, n).map(x => txRow(x[0])).join(''); };
   function layout() { opn.cum = isPC(); if (drawn) draw(); setSub(sub, 'now'); }
-  return { V:49, nopick, docked, sub:() => sub, go:i => setSub(i, 'now'), open:openTx, last:last6, layout, show, widget, home, openZar, openImp:() => openImp(false), setMonth, KEY:FKEY, SCHEMA, syncOk:() => !broken, syncDoc:() => FSYNC.build(F), syncMerge, syncDone, baseTxt, setBase, fromWindow, txs, catName, name:shown, city, kind:id => { const c = F.tx[id] && CAT.cls(P, id); return c ? c.ty : ''; } };
+  return { V:50, nopick, docked, sub:() => sub, go:i => setSub(i, 'now'), open:openTx, last:last6, layout, show, widget, home, openZar, openImp:() => openImp(false), setMonth, KEY:FKEY, SCHEMA, syncOk:() => !broken, syncDoc:() => FSYNC.build(F), syncMerge, syncDone, baseTxt, setBase, fromWindow, txs, catName, name:shown, city, kind:id => { const c = F.tx[id] && CAT.cls(P, id); return c ? c.ty : ''; } };
 })();
 if (PART === 'fin') FIN.show(); else if (PART === 'home') renderHome();   // widget Financií potrebuje FIN

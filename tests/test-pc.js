@@ -57,6 +57,7 @@ const { chromium, devices } = require('playwright');
   ok('Kalendár: nič nie je stmavené, detail platby zmizol', !(await p.vis('#sFTx')) && await p.evaluate(() => !$('dim').classList.contains('on')));
   await p.click('#g [data-k="2026-11-12"]'); await p.waitForTimeout(100);
   ok('ťuknutie na deň vymení detail', /12\. novembra/.test(await p.txt('#dt')) && /8:00/.test(await p.txt('#db')) && await p.evaluate(() => !openSh));
+  ok('rámik vybraného dňa je celý v políčku (inak by ho okraj kalendára orezal)', await p.evaluate(() => { const c = getComputedStyle(document.querySelector('.day.pick')); return parseFloat(c.outlineWidth) >= 2 && parseFloat(c.outlineOffset) <= -parseFloat(c.outlineWidth); }));
   await p.fill('#dnote', 'Skúšobná'); await p.click('#g [data-k="2026-11-13"]'); await p.waitForTimeout(400);
   ok('poznámka sa uloží k správnemu dňu', await p.evaluate(() => S.t['2026-11-12'].n === 'Skúšobná' && !S.t['2026-11-13'] && dKey === '2026-11-13'));
   await p.click('#dch .chip'); await p.waitForTimeout(200);
