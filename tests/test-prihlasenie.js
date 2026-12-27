@@ -43,7 +43,7 @@ const res = []; const ok = (n, c, i = '') => { res.push([n, !!c]); console.log((
   await p.waitForTimeout(6000);
   let st = await p.evaluate(() => ({ only: document.body.dataset.only, part: document.body.dataset.part, sync: JSON.parse(sessionStorage.getItem('planovac-sync') || 'null'), lsSync: localStorage.getItem('planovac-sync'), lsProf: localStorage.getItem('planovac-prof'), homeb: getComputedStyle($('homeb')).display }));
   ok('Heslo 2 otvorí repozitár test-b', st.sync && st.sync.repo === 'test-b/data', JSON.stringify(st));
-  ok('Je v režime iba Financie', st.only === 'fin' && st.part === 'fin', JSON.stringify(st));
+  ok('Je v režime iba Financie', st.only === 'fin' && st.part === 'home', JSON.stringify(st));
   ok('Tlačidlo Úvod je viditeľné (nastavenia appky sú na Úvode)', st.homeb !== 'none');
   ok('Nič trvalé v localStorage', !st.lsSync && !st.lsProf);
   ok('Financie sa synchronizovali do jej repa', puts.some(x => /test-b\/data\/contents\/financie\.json/.test(x) && /tokB/.test(x)), puts.join(' | '));
@@ -88,7 +88,8 @@ const res = []; const ok = (n, c, i = '') => { res.push([n, !!c]); console.log((
   await p.evaluate(() => showPart('home')); await p.waitForTimeout(300); await p.click('#appb'); await p.waitForTimeout(400);
   await Promise.all([p.waitForNavigation(), p.click('#afonly')]); await p.waitForTimeout(1200);
   st = await p.evaluate(() => ({ only: document.body.dataset.only, part: document.body.dataset.part, prof: localStorage.getItem('planovac-prof') }));
-  ok('Prepnuté na iba Financie (nový kľúč planovac-prof)', st.only === 'fin' && st.part === 'fin' && st.prof === '{"mode":"fin"}', JSON.stringify(st));
+  ok('Prepnuté na iba Financie (nový kľúč planovac-prof)', st.only === 'fin' && st.part === 'home' && st.prof === '{"mode":"fin"}', JSON.stringify(st));
+  await p.evaluate(() => showPart('fin')); await p.waitForTimeout(500);
   const cred = await p.$$('#flist .ftx .am.in');
   ok('Vo výpise sú prichádzajúce pohyby', cred.length > 0);
   if (cred.length) {

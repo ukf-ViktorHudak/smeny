@@ -2490,8 +2490,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { re
 
 /* =====================================================================
    HLAVNÉ MENU – prepínanie častí Smeny / Financie
-   Posledná otvorená časť sa pamätá len v tomto zariadení (kľúč planovac-ui,
-   nesynchronizuje sa). Dáta smien (planovac-m) sa tu nečítajú ani nemenia.
+   Appka vždy začína na Úvode, naposledy otvorená časť sa nepamätá. Kľúč planovac-ui
+   (len v tomto zariadení) drží už iba voľbu „bez prihlásenia“.
    ===================================================================== */
 const UIKEY = 'planovac-ui';
 const UI = (() => { try { const o = JSON.parse(localStorage.getItem(UIKEY)); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } })();
@@ -2499,7 +2499,7 @@ function saveUI() { try { localStorage.setItem(UIKEY, JSON.stringify(UI)); } cat
 const PARTS = ['home', 'smeny', 'fin', 'vyl'];
 // treba sa prihlásiť? (nikto tu nie je prihlásený, v prehliadači nie sú žiadne dáta a nezvolil „bez prihlásenia“)
 const needLogin = () => !SY && !UI.local && !foreignData();
-let PART = FINONLY ? 'fin' : needLogin() ? 'home' : PARTS.includes(UI.part) ? UI.part : 'home';
+let PART = 'home';   // appka sa vždy otvorí na Úvode (Viktor, 27. 12. 2026), aj v režime „Iba Financie“
 ICO.home = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>';
 ICO.wal = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"/><path d="M3 7h16a2 2 0 0 1 2 2v3h-5a2 2 0 0 0 0 4h5"/><circle cx="16.5" cy="14" r=".6" fill="currentColor"/></svg>';
 document.querySelectorAll('.ico-l').forEach(e => { e.outerHTML = ICO.l; });
@@ -2660,7 +2660,7 @@ $('app').addEventListener('change', e => {
   if (e.target.id === 'afonly') {
     const on = e.target.checked;
     if (!confirm(on ? 'Prepnúť toto zariadenie na „Iba Financie“? Smeny sa skryjú (ich dáta ostanú), appka sa znova načíta.' : 'Vrátiť Smeny? Appka sa znova načíta.')) { e.target.checked = !on; return; }
-    setMode(on ? 'fin' : 'full'); UI.part = 'home'; saveUI(); location.reload();
+    setMode(on ? 'fin' : 'full'); location.reload();
   } else if (e.target.id === 'atheme') { S.theme = e.target.value; save(); applyTheme(); drawApp(); }
 });
 pushSwipe($('pApp'));
@@ -2676,7 +2676,6 @@ function showPart(p) {
   if (p === 'fin' && typeof FIN !== 'undefined') FIN.show();
   if (p === 'vyl' && typeof VYL !== 'undefined') VYL.show();
   if (p === 'home') { HMO = { s:0, f:0 }; renderHome(); }   // Úvod vždy začína aktuálnym mesiacom
-  if (!FINONLY && UI.part !== p) { UI.part = p; saveUI(); }   // v režime iba Financie sa nepamätá (planovac-ui je spoločné pre prehliadač)
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-go]'); if (b) { if (b.dataset.mo != null) openMonth(b.dataset.go, +b.dataset.mo); showPart(b.dataset.go); if (b.dataset.vt && PART === 'vyl') VYL.open(b.dataset.vt); return; }

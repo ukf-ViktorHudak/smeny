@@ -58,7 +58,7 @@ const { chromium, devices } = require('playwright');
 
   // zlučovanie vypnúť
   await p.evaluate(() => { const v = JSON.parse(localStorage.getItem('planovac-fin-vzhlad')); v.merge = false; v.clean = false; localStorage.setItem('planovac-fin-vzhlad', JSON.stringify(v)); });
-  await p.reload(); await p.waitForTimeout(800); await p.click('#fexp .fstrip [data-fmi="2026-11"]'); await p.waitForTimeout(400);
+  await p.reload(); await p.waitForTimeout(800); await p.evaluate(() => showPart('fin')); await p.waitForTimeout(400); await p.click('#fexp .fstrip [data-fmi="2026-11"]'); await p.waitForTimeout(400);
   t = await L();
   ok('bez zlučovania a čistých názvov: pôvodné názvy, žiadne skupiny', !(await p.$('#flist [data-grp]')) && /TESCO EXPRES/i.test(t));
 
@@ -70,7 +70,7 @@ const { chromium, devices } = require('playwright');
 
   // ďalšie voľby vzhľadu
   await p.evaluate(() => { const v = JSON.parse(localStorage.getItem('planovac-fin-vzhlad')); Object.assign(v, { ic:'dot', kind:false, sort:'n' }); localStorage.setItem('planovac-fin-vzhlad', JSON.stringify(v)); });
-  await p.reload(); await p.waitForTimeout(800); await p.click('#fexp .fstrip [data-fmi="2026-11"]'); await p.waitForTimeout(400);
+  await p.reload(); await p.waitForTimeout(800); await p.evaluate(() => showPart('fin')); await p.waitForTimeout(400); await p.click('#fexp .fstrip [data-fmi="2026-11"]'); await p.waitForTimeout(400);
   ok('voľba bodka namiesto ikonky a bez typu platby', !(await p.$('#flist .ftx .fci')) && !!(await p.$('#flist .ftx .fdot')) && !(await p.$('#flist .ftx .s .fk')));
   ok('predvolené zoradenie Obchod', /Obchod/.test(await p.evaluate(() => document.querySelector('[data-fsort]').textContent)) && !(await p.$('#flist .fday')));
   await p.click('#fexp [data-fset]'); await p.waitForTimeout(400); await p.click('#fset [data-sp="vz"]'); await p.waitForTimeout(400);
