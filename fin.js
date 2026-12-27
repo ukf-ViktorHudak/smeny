@@ -511,7 +511,20 @@ const FIN = (() => {
     if (OFX.month(F.imp, y, m).st === 'none') return { none:true };
     const s = SUM.totals(P, mk), I = smInc(y, m);
     const top = Object.entries(s.byCat).filter(([, a]) => a > 0).sort((a, b) => b[1] - a[1])[0];
-    return { spent:s.net, left:I ? Math.round((I.v - s.net) * 100) / 100 : null, top:top ? catOf(top[0]).name : '' };
+    let np = 0; for (const [id] of all()) { const c = CAT.cls(P, id); if (c.ty === 'exp' && c.mk === mk && !F.tx[id].off) np++; }
+    return { n:np, inc:I ? I.v : null, net:!!(I && I.net), vyp:!!(I && I.vyp), spent:s.net, left:I ? Math.round((I.v - s.net) * 100) / 100 : null, top:top ? catOf(top[0]).name : '' };
+  }
+  // podklady pre úlohy na Úvode (len čítanie): dokedy je výpis a platby bez kategórie v tomto alebo minulom mesiaci
+  const inboxOf = mk => all().filter(([id, t]) => isInbox(id, t, mk)).sort((a, b) => (txDay(b[1]) + (b[1].tm || '')).localeCompare(txDay(a[1]) + (a[1].tm || '')));
+  function inboxNow() {
+    const n = new Date();
+    for (const k of [0, -1]) { const d = new Date(n.getFullYear(), n.getMonth() + k, 1), mk = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, L = inboxOf(mk); if (L.length) return { L, mk, m:d.getMonth(), now:!k }; }
+    return null;
+  }
+  function home() {
+    const to = covInfo().mx || '', I = inboxNow();
+    const age = to ? Math.round((Date.UTC(...todayKey().split('-').map((x, i) => i === 1 ? x - 1 : +x)) - Date.UTC(...to.split('-').map((x, i) => i === 1 ? x - 1 : +x))) / 864e5) : 0;
+    return { to, age, un:I ? { n:I.L.length, names:I.L.slice(0, 2).map(([, t]) => shown(t)), m:I.m, now:I.now } : null };
   }
   let ptab = 0, selDay = null, opn = {};   // opn = rozbalené časti Prehľadu (len v pamäti)
   const PTABS = ['Mesiac', 'Trendy', 'Obdobie'];
@@ -894,6 +907,9 @@ const FIN = (() => {
     <div class="grab" data-grab><i></i></div><div class="shd" data-grab><h2 id="ftxh"></h2></div>
     <div class="sbody" id="ftxb"></div>
     <div class="sfoot"><button class="btn red" id="ftxr">Zrušiť ručné zmeny</button><button class="btn blue" id="ftxok">Hotovo</button></div></div>
+    <div class="sheet" id="sFZa" role="dialog" aria-label="Zaradiť platbu"><div class="grab" data-grab><i></i></div><div class="shd" data-grab><h2 id="fzah"></h2></div>
+    <div class="sbody" id="fzab"></div>
+    <div class="sfoot"><button class="btn gray" id="fzask">Preskočiť</button><button class="btn blue" id="fzaok">Zavrieť</button></div></div>
     <div class="push" id="pFSet"><div class="wrap stack" id="fset"></div></div>
     <div class="push" id="pFZar"><div class="wrap stack" id="fzar"></div></div>
     <div class="push" id="pFLim"><div class="wrap stack" id="flim"></div></div>
@@ -904,7 +920,25 @@ const FIN = (() => {
     <div class="grab" data-grab><i></i></div><div class="shd" data-grab><h2 id="fedh"></h2></div>
     <div class="sbody" id="fedb"></div>
     <div class="sfoot"><button class="btn gray" id="fedc">Zrušiť</button><button class="btn blue" id="fedok">Uložiť</button></div></div>`);
-  sheetDrag($('sFTx')); sheetDrag($('sFEd')); ['pFSet', 'pFZar', 'pFLim', 'pFImp', 'pFSub', 'pFRep'].forEach(id => pushSwipe($(id)));
+  // zaraďovanie z Úvodu: platby jedna po druhej, uloží sa rovnako ako v „Na zaradenie“ (quickCat)
+  let zaSkip = new Set(), zaId = null;
+  function openZar() { zaSkip = new Set(); if (nextZar()) openSheet('sFZa'); }
+  function nextZar() {
+    const I = inboxNow(), L = I ? I.L.filter(([id]) => !zaSkip.has(id)) : []; if (!L.length) return false;
+    const [id, t] = L[0], g = sugCats(t, I.mk), best = g.best, d = new Date(txDay(t) + 'T12:00'); zaId = id;
+    $('fzah').textContent = L.length === 1 ? 'Kam patrí?' : `Kam patrí? Ešte ${L.length}`;
+    const rest = [...new Set([...g.L, ...F.cats.map(c => c.id)])].filter(c => c !== NEZ && c !== best && P.cats[c]);
+    $('fzab').innerHTML = `<div class="card" style="padding:14px 16px"><b style="font-size:18px;overflow-wrap:anywhere">${esc(shown(t))}</b><div style="font-size:30px;font-weight:700;letter-spacing:-.02em">−${money(t.a, t.cur)}</div><span class="mut" style="font-size:14px">${esc(d.toLocaleDateString('sk-SK', { weekday:'long', day:'numeric', month:'numeric' }))}${t.tm ? ' o ' + esc(t.tm) : ''}${t.note ? ' · ' + esc(t.note) : ''}</span></div>
+      ${best ? `<button class="btn blue" data-zc="${esc(best)}">${esc(P.cats[best].name)} (môj návrh)</button>` : ''}
+      <div class="fzc">${rest.map(c => `<button class="chip gray" data-zc="${esc(c)}">${sq(c)}${esc(P.cats[c].name)}</button>`).join('')}</div>
+      <p class="note" style="margin:0">Pri obchode sa zaradia aj jeho ďalšie platby.</p>`;
+    $('fzab').scrollTop = 0; $('fzask').disabled = L.length < 2; return true;
+  }
+  const zaDone = m => { closeSheet(); if (m) toast(m); if (PART === 'home') renderHome(); };
+  $('fzab').addEventListener('click', e => { const b = e.target.closest('[data-zc]'); if (!b || !zaId) return; const id = zaId; zaId = null; if (!drawn) draw(); quickCat(id, b.dataset.zc); if (PART === 'home') renderHome(); if (!nextZar()) zaDone(inboxNow() ? '' : 'Hotovo, všetko je zaradené'); });
+  $('fzask').onclick = () => { if (zaId) zaSkip.add(zaId); if (!nextZar()) zaDone(''); };
+  $('fzaok').onclick = () => zaDone('');
+  sheetDrag($('sFZa')); sheetDrag($('sFTx')); sheetDrag($('sFEd')); ['pFSet', 'pFZar', 'pFLim', 'pFImp', 'pFSub', 'pFRep'].forEach(id => pushSwipe($(id)));
   $('frep').addEventListener('click', e => { const t = e.target; if (t.closest('[data-back]')) { closePush(); return; }
     const r = t.closest('[data-frep]'); if (r && !r.disabled) { openRep(r.dataset.frep); return; } const op = t.closest('[data-open]'); if (op) openTx(op.dataset.open); });
 
@@ -1565,6 +1599,6 @@ const FIN = (() => {
   // len čítanie pre Výlety (vylety.js): pohyby, ich mesačná kategória a zobrazovaný názov
   const txs = () => F.tx;
   const catName = id => { const c = F.tx[id] && CAT.cls(P, id); return c && c.cat ? catOf(c.cat).name : c ? TY[c.ty] || '' : ''; };
-  return { show, widget, setMonth, KEY:FKEY, SCHEMA, syncOk:() => !broken, syncDoc:() => FSYNC.build(F), syncMerge, syncDone, baseTxt, setBase, fromWindow, txs, catName, name:shown, city, kind:id => { const c = F.tx[id] && CAT.cls(P, id); return c ? c.ty : ''; } };
+  return { show, widget, home, openZar, openImp:() => openImp(false), setMonth, KEY:FKEY, SCHEMA, syncOk:() => !broken, syncDoc:() => FSYNC.build(F), syncMerge, syncDone, baseTxt, setBase, fromWindow, txs, catName, name:shown, city, kind:id => { const c = F.tx[id] && CAT.cls(P, id); return c ? c.ty : ''; } };
 })();
 if (PART === 'fin') FIN.show(); else if (PART === 'home') renderHome();   // widget Financií potrebuje FIN

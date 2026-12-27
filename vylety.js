@@ -561,7 +561,9 @@ const VYL = (() => {
 
   /* ---------- Widget na Úvode ---------- */
   // čísla len počas prebiehajúceho výletu, inak názov a počet výletov
-  function wg() {
+  const running = () => VYLC.order(D, today()).some(x => x.st === 'run');
+  // sm = jeden riadok na Úvode (výlet práve neprebieha), inak veľká karta s číslami
+  function wg(sm) {
     const L = VYLC.order(D, today()), run = L.find(x => x.st === 'run');
     let body, go = run ? run.id : '';
     const nk = n => `${cnt(n, 'platba', 'platby', 'platieb')} na kontrolu`;
@@ -573,6 +575,8 @@ const VYL = (() => {
       if (w) go = w[0].id;
       body = `<div class="k">${L.length ? cnt(L.length, 'výlet', 'výlety', 'výletov') : 'Zatiaľ žiadny výlet'}</div>${w ? `<div class="k vwk">${esc(w[0].T.name)}: ${nk(w[1])}</div>` : ''}`;
     }
+    if (sm) { const u = run ? `<div class="k">${esc(run.T.name)} práve prebieha</div>` : body;
+      return `<button class="wg v sm" data-go="vyl"${go ? ` data-vt="${go}"` : ''}><span class="ic">${IC.plane}</span><span class="f"><b>Výlety</b>${u}</span>${ICO.chev}</button>`; }
     return `<button class="wg v" data-go="vyl"${go ? ` data-vt="${go}"` : ''}><div class="h"><span>${IC.plane}</span>Výlety${ICO.chev}</div>${body}</button>`;
   }
 
@@ -602,6 +606,6 @@ const VYL = (() => {
     return Object.keys(trips).length;
   }
   const count = () => Object.keys(D.trips).length;
-  return { show, open:id => openTrip(id, true), wg, syncOk, syncDoc:() => VYLC.doc(D), syncMerge, syncDone, fromWindow, first:() => !D.done, has, backup, restore, count, KEY:VKEY };
+  return { show, open:id => openTrip(id, true), wg, running, syncOk, syncDoc:() => VYLC.doc(D), syncMerge, syncDone, fromWindow, first:() => !D.done, has, backup, restore, count, KEY:VKEY };
 })();
 if (PART === 'vyl') VYL.show(); else if (PART === 'home') renderHome();   // widget Výletov potrebuje VYL

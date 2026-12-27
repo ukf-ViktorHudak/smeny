@@ -47,9 +47,9 @@ const { chromium, devices } = require('playwright');
   ok('Detail: Príjem zo smien k dnešku (čistý) 774,97 €', /Príjem zo smien k dnešku \(čistý\)\s*774,97/.test(t), t);
   ok('Detail: plán do konca mesiaca 1 524,97 €', sp(t).includes('Akodrobíšplánzkalendáradokoncamesiaca,zarobíščisto1524,97€'), t);
   await p.evaluate(() => showPart('home')); await p.waitForTimeout(400);
-  let hm = await p.evaluate(() => document.querySelector('#hm').innerText);
-  ok('Úvod Smeny: Čisto k dnešku 774,97 €', /Čisto k dnešku\s*774,97/.test(hm), hm);
-  ok('Úvod Smeny: z plánu 1 524,97 € menším písmom', await p.evaluate(() => { const e = document.querySelector('#hm .wg.s .k.pl'); return e && /1\s?524,97/.test(e.textContent.replace(/[\u00a0\u202f]/g, ' ')); }), hm);
+  let hm = await p.evaluate(() => document.querySelector('#hm .hpn:not([inert])').innerText);
+  ok('Úvod Smeny: Čisto k dnešku 774,97 €', /774,97\s€\s*Čisto k dnešku/.test(hm), hm);
+  ok('Úvod Smeny: z plánu 1 524,97 € menším písmom', await p.evaluate(() => { const e = document.querySelector('#hm .hpn:not([inert]) .wg.s .k.pl'); return e && /1\s?524,97/.test(e.textContent.replace(/[\u00a0\u202f]/g, ' ')); }), hm);
   ok('Úvod Smeny: dni k dnešku „8 z 13 dní“', /8 z 13 dní/.test(hm), hm);
   ok('Úvod Financie: Ostáva počíta so zárobkom k dnešku', await p.evaluate(() => { const W = FIN.widget(); return W && Math.abs(W.left - (774.97 - W.spent)) < 0.01; }));
   // ručná faktúra má prednosť aj pri „k dnešku“

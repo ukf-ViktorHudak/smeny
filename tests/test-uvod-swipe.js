@@ -1,4 +1,4 @@
-// Test: Úvod – potiahnutie widgetu posunie jeho mesiac (každý widget zvlášť), ťuknutie otvorí appku v tom mesiaci,
+// Test: Úvod – potiahnutie do strany (aj šípka na karte) posunie mesiac čísla aj kariet naraz, ťuknutie otvorí appku v tom mesiaci,
 // návrat na Úvod a dlhší pobyt v pozadí vrátia aktuálny mesiac. Playwright, iPhone 13, vymyslené smeny +
 // tests/vzor-pohyby-ofx.xml (vymyslené pohyby, november 2026). Dátum v prehliadači je pevne nastavený na 17. 12. 2026.
 // Spustenie: v priečinku appky `python3 -m http.server 8765`, potom `node tests/test-uvod-swipe.js`.
@@ -25,7 +25,8 @@ const { chromium, devices } = require('playwright');
   await p.reload(); await p.waitForTimeout(800);
   const before = await p.evaluate(() => [localStorage.getItem('planovac-m'), localStorage.getItem('planovac-fin')]);
   const txt = sel => p.evaluate(s => { const e = document.querySelector(s); return e ? e.innerText.replace(/[\u00a0\u202f]/g, ' ') : ''; }, sel);
-  const cur = w => `#hm .hvp[data-hw="${w}"] .htrk > :nth-child(2)`;
+  const P0 = "#hm .hpn:not([inert])", cur = w => `${P0} .wg.${w}`, hero = `${P0} .hro`, off = () => p.evaluate(() => HMO);
+  const arrow = async d => { await p.click(`${P0} [data-hmv="${d}"]`); await p.waitForTimeout(450); };
   async function drag(w, dx) {
     const r = await p.locator(cur(w)).boundingBox(), x = r.x + r.width / 2, y = r.y + r.height / 2;
     await p.mouse.move(x, y); await p.mouse.down();
@@ -33,44 +34,41 @@ const { chromium, devices } = require('playwright');
     await p.mouse.up(); await p.waitForTimeout(450);
   }
 
-  ok('Úvod: dva widgety, aktuálny mesiac bez štítku', (await p.$$('#hm .hvp')).length === 2 && !(await p.$('#hm .htrk > :nth-child(2) .mtag')));
-  ok('Úvod: bez tlačidla „Späť na …“', !(await p.$('[data-hmnow]')));
+  ok('Úvod: aktuálny mesiac, bez tlačidla „Späť na …“', await off() === 0 && !(await p.$('[data-hmnow]')));
   let t = await txt(cur('s'));
-  ok('Smeny dnes: Hrubo k dnešku 800 € (8 dní do 17. 12.)', /Hrubo k dnešku\s*800 €/.test(t), t);
+  ok('Smeny dnes: 800 € Hrubo k dnešku (8 dní do 17. 12.)', /800 €\s*Hrubo k dnešku/.test(t), t);
 
   await drag('s', 200);   // doprava = predošlý mesiac
   t = await txt(cur('s'));
-  ok('Smeny po potiahnutí: november 2026', t.includes('november 2026'), t);
-  ok('Smeny november: Hrubo za november 1 400 € (14 dní), bez „z plánu“', /Hrubo za november\s*1 400 €/.test(t) && !t.includes('z plánu'), t);
+  ok('po potiahnutí: Smeny 1 400 € Hrubo za november (14 dní), bez „z plánu“', /1 400 €\s*Hrubo za november/.test(t) && !t.includes('z plánu') && t.includes('14 dní'), t);
   t = await txt(cur('f'));
-  ok('Financie ostali na decembri (každý widget zvlášť)', !t.includes('2026') && /december/i.test(t), t);
+  ok('Financie idú na november spolu so Smenami', t.includes('Minuté v novembri'), t);
+  const W = await p.evaluate(() => FIN.widget(2026, 10));
+  t = await txt(hero);
+  ok('číslo hore: november = zárobok − výdavky', Math.abs(W.left - (1400 - W.spent)) < 0.01 && (W.left < 0 ? /Minul si viac o/ : /Zostalo ti z novembra/).test(t) && t.replace(/\s/g, '').includes(String(Math.abs(W.left)).replace('.', ',')), t);
+  ok('v minulom mesiaci sa úlohy neukazujú', !(await p.$(`${P0} .tsk`)));
   ok('tlačidlo „Späť na december“ sa ukázalo', (await txt('[data-hmnow]')) === 'Späť na december');
 
-  await drag('f', 200);
-  t = await txt(cur('f'));
-  ok('Financie: Minul si v novembri + Zostalo / Nad zárobok', t.includes('november 2026') && t.includes('Minul si v novembri') && /Zostalo|Nad zárobok o/.test(t), t);
-  const W = await p.evaluate(() => FIN.widget(2026, 10));
-  ok('Financie november: Zostalo = zárobok novembra − výdavky', W && Math.abs(W.left - (1400 - W.spent)) < 0.01, JSON.stringify(W));
-
-  await drag('s', 60); await drag('s', -20);   // krátke ťahanie: mesiac sa nemení
-  ok('krátke potiahnutie mesiac nezmení', (await txt(cur('s'))).includes('november 2026'));
+  await drag('f', 60); await drag('s', -20);   // krátke ťahanie: mesiac sa nemení
+  ok('krátke potiahnutie mesiac nezmení', await off() === -1);
   ok('po potiahnutí sa appka neotvorila', await p.evaluate(() => PART === 'home'));
+  await arrow(1); ok('šípka doprava: december', await off() === 0);
+  await arrow(-1); ok('šípka doľava: november', await off() === -1);
 
   // ťuknutie: Smeny v novembri
   await p.click(cur('s')); await p.waitForTimeout(500);
   ok('ťuknutie otvorí Smeny v novembri 2026', await p.evaluate(() => PART === 'smeny' && V.getMonth() === 10 && V.getFullYear() === 2026));
   await p.click('#homeb'); await p.waitForTimeout(500);
-  ok('návrat na Úvod: oba widgety späť na aktuálnom mesiaci', !(await p.$('#hm .htrk > :nth-child(2) .mtag')) && !(await p.$('[data-hmnow]')));
+  ok('návrat na Úvod: znova aktuálny mesiac', await off() === 0 && !(await p.$('[data-hmnow]')));
 
   // budúci mesiac a Financie
-  await drag('s', -200); t = await txt(cur('s'));
-  ok('Smeny január 2027: Plán na január', t.includes('január 2027') && t.includes('Plán na január'), t);
-  await drag('f', 200); await drag('f', 200); t = await txt(cur('f'));
-  ok('Financie október 2026 bez výpisu', t.includes('október 2026') && t.includes('Výpis za október ešte nie je načítaný.'), t);
-  await drag('f', -200);
+  await drag('s', -200); t = await txt(P0);
+  ok('január 2027: Plán na január', t.includes('Plán na január 2027'), t);
+  await arrow(-1); await arrow(-1); await arrow(-1); t = await txt(cur('f'));
+  ok('Financie október 2026 bez výpisu', t.includes('Výpis za október ešte nie je načítaný.'), t);
+  await arrow(1);
   await p.click(cur('f')); await p.waitForTimeout(600);
   ok('ťuknutie otvorí Financie v novembri 2026', await p.evaluate(() => PART === 'fin' && !!document.querySelector('#fexp .fstrip [data-fmi="2026-11"].on')));
-  ok('ťuknutie na Financie mesiac Smien nemení', await p.evaluate(() => V.getMonth() === 10));
 
   // dlhší pobyt v pozadí: Financie aj Smeny späť na aktuálny mesiac; krátky odskok nič nemení
   const vis = async (hidden, at) => { if (at) await p.clock.setFixedTime(new Date(at));
@@ -85,18 +83,17 @@ const { chromium, devices } = require('playwright');
   ok('po 2 min v pozadí: Smeny na decembri', await p.evaluate(() => V.getMonth() === 11));
   await p.click('#homeb'); await p.waitForTimeout(400);
   await drag('f', 200); await vis(true, '2026-12-17T10:15:00'); await vis(false, '2026-12-17T10:17:00');
-  ok('po 2 min v pozadí: Úvod na aktuálnom mesiaci', !(await p.$('#hm .htrk > :nth-child(2) .mtag')));
+  ok('po 2 min v pozadí: Úvod na aktuálnom mesiaci', await off() === 0);
 
   // „Späť na december“ a okraj rozsahu
-  await drag('s', 200); await drag('f', -200);
-  await p.click('[data-hmnow]'); await p.waitForTimeout(300);
-  ok('„Späť na december“ vráti oba widgety', !(await p.$('#hm .htrk > :nth-child(2) .mtag')));
-  await p.evaluate(() => { HMO.s = hmRange()[1]; renderHome(); });
-  ok('rozsah končí decembrom 2027', (await txt(cur('s'))).includes('december 2027'));
+  await drag('s', 200); await p.click('[data-hmnow]'); await p.waitForTimeout(300);
+  ok('„Späť na december“ vráti aktuálny mesiac', await off() === 0);
+  await p.evaluate(() => { HMO = hmRange()[1]; renderHome(); });
+  ok('rozsah končí decembrom 2027, šípka je vypnutá', (await txt(hero)).includes('december 2027') && await p.isDisabled(`${P0} [data-hmv="1"]`));
   await drag('s', -200);
-  ok('za december 2027 sa ďalej nedá', (await txt(cur('s'))).includes('december 2027'));
-  await p.evaluate(() => { HMO.s = hmRange()[0]; renderHome(); });
-  ok('rozsah začína januárom 2025', (await txt(cur('s'))).includes('január 2025'));
+  ok('za december 2027 sa ďalej nedá', (await txt(hero)).includes('december 2027'));
+  await p.evaluate(() => { HMO = hmRange()[0]; renderHome(); });
+  ok('rozsah začína januárom 2025, šípka je vypnutá', (await txt(hero)).includes('2025') && await p.isDisabled(`${P0} [data-hmv="-1"]`));
 
   ok('dáta smien a Financií sa nezmenili', JSON.stringify(before) === JSON.stringify(await p.evaluate(() => [localStorage.getItem('planovac-m'), localStorage.getItem('planovac-fin')])));
   ok('bez chýb v konzole', !errs.length, errs.join(' | '));
