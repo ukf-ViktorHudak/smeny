@@ -63,8 +63,8 @@ const { chromium, devices } = require('playwright');
   // 3. 11.: 1 deň (150 €) − celé odvody = záporný čistý zárobok
   ({ p, c } = await open('2026-11-03T10:00:00', data));
   t = await hero(p, '2026-11');
-  ok('3. 11.: príjem k dnešku −275,03 €', /Príjem zo smien k dnešku \(čistý\)\s*[−-]275,03/.test(t), t);
-  ok('3. 11.: nadpis Minul si viac, ako si zarobil', /Minul si viac, ako si zarobil/.test(t), t);
+  ok('3. 11.: najprv odvody 150 € / 425 €, bez mínusu v čísle', /Najprv zarábaš na odvody\s*150\s€\s*\/\s*425\s€/.test(t) && !/Minul si viac/.test(t), t);
+  ok('3. 11.: Detail rozpíše 150 € a odvody −425,03 €', /Zarobené k dnešku \(hrubé\)\s*150,00\s€/.test(t) && /Odvody za celý mesiac\s*[−-]425,03/.test(t), t);
   await c.close();
 
   // 17. 12.: november je minulý mesiac → celý mesiac, bez riadku plánu

@@ -22,6 +22,7 @@ const { chromium, devices } = require('playwright');
   await p.reload(); await p.waitForTimeout(800);
   const before = await p.evaluate(() => localStorage.getItem('planovac-m'));
   await p.evaluate(() => { showPart('smeny'); V = new Date(2026, 10, 1); renderAll(); setTab(1); }); await p.waitForTimeout(700);
+  await p.click('#sum [data-zmo]'); await p.waitForTimeout(200);   // hrubý zárobok a priemer sú v „Viac o mesiaci“
   let t = await txt('#sum');
   ok('bez úprav: hrubý zárobok 1160 €', sp(t).includes('Hrubýzárobok1160'), t);
   ok('tlačidlo na úpravu je v Zárobku', /Upraviť podľa faktúry \/ pridať bonus/.test(t));

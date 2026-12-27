@@ -500,7 +500,7 @@ const FIN = (() => {
     const val = Q => Math.round((S.tax.on ? Q.net : Q.earn) * 100) / 100, n = new Date();
     // aktuálny mesiac: len to, čo je odpracované k dnešku (kalendár ďalej je len plán); celé mesačné odvody sa
     // odpočítajú hneď, takže na začiatku mesiaca môže byť čistý zárobok záporný. Ručná faktúra má prednosť (stats).
-    if (y === n.getFullYear() && m === n.getMonth()) { const T = stats(y, m, todayKey()); return { v:val(T), plan:val(R), cur:true, net:!!S.tax.on, tips:T.tips }; }
+    if (y === n.getFullYear() && m === n.getMonth()) { const T = stats(y, m, todayKey()); const od = T.zp + T.sp; return { v:val(T), plan:val(R), cur:true, T, od, odv:!!S.tax.on && od > 0 && T.earn < od, net:!!S.tax.on, tips:T.tips }; }
     return { v:val(R), net:!!S.tax.on, tips:R.tips };
   }
   // súhrn mesiaca pre widget na Úvode (len čítanie); bez argumentov aktuálny mesiac
@@ -636,10 +636,12 @@ const FIN = (() => {
   function tabMonth(X) {
     const { s, I, cov, mk } = X, has = cov.st !== 'none', sofar = !X.full ? 'zatiaľ ' : '';
     let h = '';
+    // začiatok mesiaca: kým zárobok nepokryje mesačné odvody, namiesto mínusu sa ukáže, koľko z nich už je (ako na Úvode)
+    const odv = I && I.odv ? `<div class="k">Najprv zarábaš na odvody</div><div class="v">${eur0(I.T.earn)} <small>/ ${eur0(I.od)}</small></div>${jobSegs(I.T.P, I.od)}` : '';
     if (has && I) {
       // zostatok = príjem − výdavky; sporenie nie je výdavok, ukazuje sa zvlášť
       const bal = r2(I.v - s.net), neg = bal < 0, sv = s.netSav;
-      h += `<div class="card fhero"><div class="k">${neg ? (I.vyp ? 'Výdavky sú vyššie ako príjem' : 'Minul si viac, ako si zarobil') : sofar ? 'Zatiaľ ti zostalo' : 'Zostalo ti'}</div>
+      h += odv ? `<div class="card fhero">${odv}<div class="s">Minuté zatiaľ <b>${eur0(s.net)}</b></div>` : `<div class="card fhero"><div class="k">${neg ? (I.vyp ? 'Výdavky sú vyššie ako príjem' : 'Minul si viac, ako si zarobil') : sofar ? 'Zatiaľ ti zostalo' : 'Zostalo ti'}</div>
         <div class="v ${neg ? 'neg' : 'pos'}">${eur(bal)}</div>
         <div class="s">${I.vyp ? `Prišlo ti <b>${eur0(I.v)}</b> a minul si <b>${eur0(s.net)}</b>.` : `Zarobil si <b>${eur0(I.v)}</b> a minul <b>${eur0(s.net)}</b>.`}</div>`;
       if (I.v > 0 && s.net >= 0 && !neg) {
@@ -651,6 +653,7 @@ const FIN = (() => {
           <div class="fsplitl"><span><i class="e"></i>Minuté ${Math.round(p(s.net))} %</span><span><i class="z"></i>Zostalo ${Math.round(p(bal))} %</span></div>`;
       }
       const D = [[I.vyp ? 'Príjem z výpisu' : `Príjem zo smien ${I.cur ? 'k dnešku ' : ''}(${I.net ? (I.cur ? 'čistý' : 'čistý odhad') : 'hrubý, bez odvodov'})`, eur(I.v)], ['Minuté', '−' + eur(s.net)]];
+      if (odv) D.splice(0, 1, ['Zarobené k dnešku (hrubé)', eur(I.T.earn)], ['Odvody za celý mesiac', '−' + eur(I.od)]);
       if (sv > 0) D.push(['Odložené na sporenie', eur(sv)]); else if (sv < 0) D.push(['Vybrané zo sporenia', eur(-sv)]);
       if (s.ref) D.push(['Vrátenia (už odpočítané)', '+' + eur(s.ref)]);
       if (I.tips) D.push(['Tringelty (nie sú v príjme)', '+' + eur(I.tips)]);
@@ -661,7 +664,7 @@ const FIN = (() => {
     } else if (has) {
       h += `<div class="card fhero"><div class="k">${sofar ? 'Zatiaľ minuté' : 'Minuté'}</div><div class="v">${eur(s.net)}</div><div class="s">${s.netSav ? `Odložené <b>${eur0(s.netSav)}</b>. ` : ''}${FO ? 'V tomto mesiaci zatiaľ nie je žiadny príjem, preto zostatok nepočítam.' : 'Za tento mesiac nie sú v Smenách žiadne smeny, preto zostatok nepočítam.'}</div></div>`;
     } else {
-      h += `<div class="card fhero"><div class="k">Za tento mesiac nie je výpis</div><div class="v">${I ? eur(I.v) : '—'}</div><div class="s">${I ? `Toľko si ${I.cur ? 'k dnešku ' : ''}${I.net ? (I.cur ? 'čisto ' : 'podľa odhadu čisto ') : ''}zarobil zo smien. Výdavky uvidíš po importe výpisu.` : 'Importuj výpis vo Výdavkoch.'}</div></div>`;
+      h += odv ? `<div class="card fhero">${odv}<div class="s">Za tento mesiac nie je výpis.</div></div>` : `<div class="card fhero"><div class="k">Za tento mesiac nie je výpis</div><div class="v">${I ? eur(I.v) : '—'}</div><div class="s">${I ? `Toľko si ${I.cur ? 'k dnešku ' : ''}${I.net ? (I.cur ? 'čisto ' : 'podľa odhadu čisto ') : ''}zarobil zo smien. Výdavky uvidíš po importe výpisu.` : 'Importuj výpis vo Výdavkoch.'}</div></div>`;
       return h + statLine(X);
     }
     h += statLine(X);
