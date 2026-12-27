@@ -100,7 +100,7 @@ const VYL = (() => {
         if (s !== st) { h += `${st ? '</div>' : ''}<div class="sec">${G[s]}</div><div class="list vlst">`; st = s; }
         const R = rep(id), nS = sug(id).length;
         h += `<div class="vsw" data-vt="${id}"><div class="vsa"><button class="ed" data-ved="${id}" tabindex="-1">${IC.pen}Upraviť</button><button class="del" data-vdel="${id}" tabindex="-1">${IC.trash}Zmazať</button></div>
-          <button class="li vrow" data-vopen="${id}"><span class="vfi" style="--c:${T.col}">${esc(ini(T.name))}</span><div class="f"><div class="nm">${esc(T.name)}</div><div class="s">${range(T)} · ${stTxt(T, s)}</div></div><div class="r am">${R.n ? fmt(R.total) : ''}${nS ? `<span class="vbadge" title="Na kontrolu">${nS}</span>` : ''}</div>${ICO.chev}</button></div>`;
+          <button class="li vrow${isPC() && id === cur ? ' pick' : ''}" data-vopen="${id}"><span class="vfi" style="--c:${T.col}">${esc(ini(T.name))}</span><div class="f"><div class="nm">${esc(T.name)}</div><div class="s">${range(T)} · ${stTxt(T, s)}</div></div><div class="r am">${R.n ? fmt(R.total) : ''}${nS ? `<span class="vbadge" title="Na kontrolu">${nS}</span>` : ''}</div>${ICO.chev}</button></div>`;
       }
       h += `</div><button class="btn blue vnew" data-vnew>${IC.plus}Nový výlet</button><p class="note">Potiahni výlet doľava a môžeš ho upraviť alebo zmazať.</p>`;
     }
@@ -210,12 +210,15 @@ const VYL = (() => {
     if (!D.trips[id]) return;
     const nS = sug(id).length;
     cur = id; sel = {}; tab = nS && (!rep(id).n || (w && VYLC.state(D.trips[id], today()) !== 'run')) ? 2 : 0; drawDet(); $('vVD').scrollTop = 0;
-    const v = $('vyl'); v.classList.add('det'); $('vVD').style.transform = ''; $('vVL').inert = true; $('vVD').inert = false;
+    const v = $('vyl'); v.classList.add('det'); $('vVD').style.transform = ''; $('vVL').inert = !isPC(); $('vVD').inert = false; if (isPC()) drawList();
   }
   function closeDet() {
     const v = $('vyl'); v.classList.remove('det'); $('vVD').style.transform = ''; $('vVL').inert = false; $('vVD').inert = true;
-    cur = null; drawList();
+    cur = null; if (!openFirst()) drawList();
   }
+  // počítač: zoznam aj výlet sú vedľa seba, preto je vždy jeden výlet otvorený
+  function openFirst() { const L = isPC() ? VYLC.order(D, today()) : []; if (L.length) openTrip(L[0].id); return L.length > 0; }
+  function layout() { if (cur) $('vVL').inert = !isPC(); if (PART === 'vyl') show(); }
   function setTab(i, dir) {
     if (i === tab || i < 0 || i > 2) return;
     tab = i; const y = $('vVD').scrollTop; drawDet(); $('vVD').scrollTop = Math.min(y, $('vtabs').offsetTop - 8);
@@ -515,7 +518,7 @@ const VYL = (() => {
       G.axis = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'x' : 'y';
       if (G.axis === 'y') { G.x0 = null; return; }
       G.moved = true;
-      G.mode = G.row && (dx < 0 || G.base) ? 'row' : G.det && $('vyl').classList.contains('det') ? 'tab' : null;
+      G.mode = G.row && (dx < 0 || G.base) ? 'row' : G.det && !isPC() && $('vyl').classList.contains('det') ? 'tab' : null;
       if (!G.mode) { G.x0 = null; return; }
       try { V.setPointerCapture(e.pointerId); } catch (_) {}
     }
@@ -581,7 +584,7 @@ const VYL = (() => {
   }
 
   /* ---------- Rozhranie pre index.html ---------- */
-  function show() { if (cur && D.trips[cur]) drawDet(); else { if (cur) closeDet(); drawList(); } }
+  function show() { if (cur && D.trips[cur]) drawDet(); else if (cur) closeDet(); else if (!openFirst()) drawList(); }
   const syncOk = () => !broken;
   function syncMerge(doc, first) {
     const r = VYLC.merge(D, doc, first);
@@ -606,6 +609,6 @@ const VYL = (() => {
     return Object.keys(trips).length;
   }
   const count = () => Object.keys(D.trips).length;
-  return { show, open:id => openTrip(id, true), wg, running, syncOk, syncDoc:() => VYLC.doc(D), syncMerge, syncDone, fromWindow, first:() => !D.done, has, backup, restore, count, KEY:VKEY };
+  return { show, layout, open:id => openTrip(id, true), wg, running, syncOk, syncDoc:() => VYLC.doc(D), syncMerge, syncDone, fromWindow, first:() => !D.done, has, backup, restore, count, KEY:VKEY };
 })();
 if (PART === 'vyl') VYL.show(); else if (PART === 'home') renderHome();   // widget Výletov potrebuje VYL
