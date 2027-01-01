@@ -89,6 +89,23 @@ const wrap = (from, to, body) => `<?xml version="1.0" encoding="UTF-8"?><OFX><ST
     const h3 = OFX.merge(H, OFX.parse(wrap('20261203', '20261207', STT({ d:7, a:'4.20', n:RN('BILLA 1', 5, '16:02:11'), m:'Platba kartou' }) + STT({ d:7, a:'4.20', n:RN('BILLA 1', 5, '16:02:11'), m:'Platba kartou' }) + STT({ d:7, a:'2.99', n:RN('APPLE.COM/BILL', 5, '12:58:03'), m:'Platba kartou' }) + STT({ d:7, a:'4.20', n:RN('BILLA 1', 5, '16:02:50'), m:'Platba kartou' }) + STT({ d:6, a:'5.00', n:RN('BILLA 1', 5, '16:02:30'), m:'Platba kartou' }))), 3);
     eq('Ten istý súbor znova: nič nové', [h3.n, h3.dup], [0, 5]);
 
+    // rezervácia má kratší názov obchodu než zaúčtovaná platba (vymyslené, podľa tvaru z reálneho výpisu)
+    const SN = (s, d, tm) => `400000******0000 TESTOVO TEST USER 2026120${d} ${tm} ${s}`;
+    const J = { tx:{}, imp:[] };
+    OFX.merge(J, OFX.parse(wrap('20261201', '20261202', STT({ d:2, a:'42.50', n:SN('PUMPA', 2, '07:12:33'), m:'Platba kartou' }))), 1);
+    const j2 = OFX.merge(J, OFX.parse(wrap('20261202', '20261205', STT({ d:5, a:'42.50', n:SN('PUMPA 1234', 2, '07:12:33'), m:'AP nakup POS' }))), 2);
+    eq('Rezervácia „PUMPA“ a zaúčtovaná „PUMPA 1234“ = tá istá platba', [j2.n, j2.dup, Object.keys(J.tx).length], [0, 1, 1]);
+    const K = { tx:{}, imp:[] };
+    const k1 = OFX.merge(K, OFX.parse(wrap('20261201', '20261205', STT({ d:2, a:'42.50', n:SN('PUMPA', 2, '07:12:33'), m:'Platba kartou' }) + STT({ d:5, a:'42.50', n:SN('PUMPA 1234', 2, '07:12:33'), m:'AP nakup POS' }))), 1);
+    eq('Rezervácia aj zaúčtovaná platba v jednom súbore = jedna platba', [k1.n, k1.dup], [1, 1]);
+    const k2 = OFX.merge(K, OFX.parse(wrap('20261201', '20261205', STT({ d:3, a:'2.10', n:SN('KAVA', 3, '08:00:05') }) + STT({ d:3, a:'2.10', n:SN('KAVA', 3, '08:00:40') }) + STT({ d:3, a:'2.10', n:SN('PEKAREN', 3, '08:00:05') }))), 2);
+    eq('Dve kávy v tej istej minúte (iná sekunda) a iný obchod v tej istej sekunde ostanú zvlášť', k2.n, 3);
+    const Q = { tx:{}, imp:[] };
+    Q.tx.q1 = { d:'2026-12-02', t:'D', a:42.50, cur:'EUR', shop:'PUMPA', memo:'Platba kartou', cat:null, card:1, pd:'2026-12-02', tm:'07:12', at:1 };
+    Q.tx.q2 = { d:'2026-12-05', t:'D', a:42.50, cur:'EUR', shop:'PUMPA 1234', memo:'AP nakup POS', cat:null, card:1, pd:'2026-12-02', tm:'07:12', at:2 };
+    Q.tx.q3 = { d:'2026-12-05', t:'D', a:42.50, cur:'EUR', shop:'INY OBCHOD', memo:'', cat:null, card:1, pd:'2026-12-02', tm:'07:12', at:2 };
+    eq('Už uložená dvojica s rôznym názvom obchodu sa nájde, iný obchod nie', OFX.twins(Q).map(g => [g.keep, g.extra]), [[['q1'], ['q2']]]);
+
     // už uložené zdvojenia zo starej verzie appky (vymyslené): hľadanie nič nemení
     const O = { tx:{}, imp:[] }, put = (i, at, d, extra) => { O.tx[i] = Object.assign({ d, t:'D', a:4.2, cur:'EUR', shop:'BILLA 1', memo:'', cat:null, card:1, pd:'2026-12-05', tm:'16:02', at }, extra); };
     put('a1', 1, '2026-12-05'); put('a2', 1, '2026-12-05'); put('b1', 2, '2026-12-07'); put('b2', 2, '2026-12-07'); put('b3', 2, '2026-12-07');

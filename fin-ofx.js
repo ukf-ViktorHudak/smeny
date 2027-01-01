@@ -85,7 +85,7 @@ const OFX = (() => {
   function card(name) {
     const m = clean(name).match(CARD); if (!m) return null;
     const pd = d8(m[1]);
-    return { pd, tm:`${m[2]}:${m[3]}`, fa:m[5] ? +('0' + m[5].replace(',', '.')) : NaN, fcur:m[6] || '', shop:m[7].trim() };
+    return { pd, tm:`${m[2]}:${m[3]}`, sec:`${m[2]}:${m[3]}:${m[4]}`, fa:m[5] ? +('0' + m[5].replace(',', '.')) : NaN, fcur:m[6] || '', shop:m[7].trim() };
   }
 
   /* ---------- Mesto platby kartou ---------- */
@@ -161,30 +161,42 @@ const OFX = (() => {
   /* ---------- Import do existujúcich dát ---------- */
   // Platba kartou má v NAME vlastný dátum a čas platby. Banka ju pri zaúčtovaní môže poslať s iným
   // DTPOSTED, MEMO alebo TRNTYPE (najprv rezervácia, potom zaúčtovaná platba), takže hlavný kľúč sa líši.
-  // Druhý kľúč preto berie len to, čo sa nemení: smer, sumu, dátum a čas platby a obchod.
-  const twin = t => t && t.card && t.pd && t.tm ? [t.t, (+t.a).toFixed(2), t.pd, t.tm, CARD_NRM(t.shop)].join('|') : null;
-  const CARD_NRM = s => clean(s).toUpperCase();
+  // Druhý kľúč preto berie len to, čo sa nemení: smer, sumu, dátum a čas platby. Názov obchodu sa porovná
+  // voľnejšie, lebo rezervácia môže mať kratší názov než zaúčtovaná platba („PUMPA“ → „PUMPA 1234“).
+  const twin = t => t && t.card && t.pd && t.tm ? [t.t, (+t.a).toFixed(2), t.pd, t.tm].join('|') : null;
+  const words = s => clean(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
+  // rovnaký obchod: rovnaké prvé slovo, alebo všetky slová kratšieho názvu sú aj v dlhšom
+  function sameShop(a, b) {
+    const A = words(a), B = words(b);
+    if (!A.length || !B.length || A[0] === B[0]) return true;
+    const [S, L] = A.length <= B.length ? [A, B] : [B, A];
+    return S.every(w => L.includes(w));
+  }
   // fin = {tx:{}, imp:[]}; vráti súhrn. Opakovaný import toho istého súboru nepridá nič,
-  // ani keď banka medzitým zmenila dátum zaúčtovania alebo popis platby kartou.
+  // ani keď banka medzitým zmenila dátum zaúčtovania, popis alebo názov obchodu pri platbe kartou.
   function merge(fin, parsed, now, me) {
     const seen = {}, res = { n:0, dup:0, bad:0, from:parsed.from, to:parsed.to, est:parsed.est, ids:[], months:{}, city:{} };
     const CI = cities(parsed.tx, me);                                       // mesto aj pre už uložené platby (opätovný import)
     const TW = {};                                                        // druhý kľúč → staré pohyby
     for (const i in fin.tx) { const k = twin(fin.tx[i]); if (k) (TW[k] = TW[k] || []).push(i); }
-    const used = new Set(), fresh = [];
+    const used = new Set(), fresh = [], K0 = {}, SEC = {};               // pohyby pridané z tohto súboru: hlavný kľúč, čas so sekundami
     parsed.tx.forEach((raw, j) => {
       const k0 = key(raw, 0), occ = seen[k0] = (seen[k0] || 0) + 1;
       const tx = toTx(raw, parsed.CURDEF); if (!tx) { res.bad++; return; }
       const i = id(key(raw, occ - 1));
       if (fin.tx[i]) { res.dup++; used.add(i); if (CI[j]) res.city[i] = CI[j]; return; }
-      fresh.push([i, tx, CI[j]]);
+      const c = tx.card ? card(raw.NAME) : null;
+      fresh.push([i, tx, CI[j], k0, c ? c.sec : '']);
     });
-    // až po hlavnom kľúči: zvyšné platby kartou porovnať so starými pohybmi, ktoré tento súbor ešte nepokryl
-    for (const [i, tx, ci] of fresh) {
-      const k = twin(tx), old = k && (TW[k] || []).find(x => !used.has(x));
+    // až po hlavnom kľúči: zvyšné platby kartou porovnať so starými pohybmi, ktoré tento súbor ešte nepokryl.
+    // Aj rezervácia a zaúčtovaná platba v tom istom súbore sú jedna platba (iný hlavný kľúč, rovnaký čas na sekundu);
+    // úplne rovnaké riadky z jedného súboru alebo iná sekunda sú skutočné dve platby.
+    for (const [i, tx, ci, k0, sec] of fresh) {
+      const k = twin(tx), old = k && (TW[k] || []).find(x => !used.has(x) && sameShop(fin.tx[x].shop, tx.shop) && (!(x in K0) || K0[x] !== k0 && !!sec && SEC[x] === sec));
       if (old) { res.dup++; used.add(old); if (ci) res.city[old] = ci; continue; }
       if (ci) res.city[i] = ci;
       tx.at = now; fin.tx[i] = tx; res.n++; res.ids.push(i);
+      if (k) { (TW[k] = TW[k] || []).push(i); K0[i] = k0; SEC[i] = sec; }
       const mk = (tx.pd || tx.d).slice(0, 7); res.months[mk] = (res.months[mk] || 0) + 1;
     }
     fin.imp.push({ from:parsed.from, to:parsed.to, at:now, n:res.n, dup:res.dup, ...(parsed.est ? { est:1 } : {}) });
@@ -196,8 +208,12 @@ const OFX = (() => {
   // Vráti [{ keep:[id…], extra:[id…] }], extra = kópie navyše (bežne tie novšie). Nič nemení – len hľadá.
   function twins(fin) {
     const G = {}, out = [];
-    for (const i in fin.tx) { const k = twin(fin.tx[i]); if (k) (G[k] = G[k] || []).push(i); }
-    for (const g of Object.values(G)) {
+    for (const i in fin.tx) {
+      const k = twin(fin.tx[i]); if (!k) continue;
+      const C = G[k] = G[k] || [], c = C.find(c => sameShop(fin.tx[c[0]].shop, fin.tx[i].shop));
+      if (c) c.push(i); else C.push([i]);
+    }
+    for (const g of Object.values(G).flat()) {
       if (g.length < 2) continue;
       g.sort((a, b) => (fin.tx[a].at || 0) - (fin.tx[b].at || 0) || (a < b ? -1 : 1));
       const per = {}; for (const i of g) (per[fin.tx[i].at || 0] = per[fin.tx[i].at || 0] || []).push(i);
